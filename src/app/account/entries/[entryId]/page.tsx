@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getAccountContext } from "@/lib/account/context";
+import { activityHref } from "@/lib/account/activity";
 import { getOfferingAvailability } from "@/lib/catalog/availability-reader";
 import { availabilityStatus } from "@/lib/catalog/availability";
 import { activityOfferMetrics } from "@/lib/account/activity-progress";
@@ -15,6 +16,7 @@ import { EntryPageActions } from "@/components/account/EntryPageActions";
 import { EntryCountShortcut } from "@/components/account/EntryCountShortcut";
 import { EntryTicketRail } from "@/components/account/EntryTicketRail";
 import { PrizeNumberCopy } from "@/components/account/PrizeNumberCopy";
+import { ProductShareButton } from "@/components/product/ProductShareButton";
 import { getEntryRequestHead } from "@/lib/entries/request-head";
 import styles from "@/components/account/entry-page.module.css";
 
@@ -30,8 +32,23 @@ export default async function EntryPage({ params, searchParams }: { params: Prom
   if (!/^ent_[a-f0-9]{32}$/i.test(entryId)) notFound();
   const account = await getAccountContext();
   if (!account) redirect(authNavigationHref("/login", `/account/entries/${entryId}`));
-  const item = account.activity.activity.find(entry => entry.entryId === entryId && entry.status === "active");
-  if (!item || account.activity.source === "unavailable") notFound();
+  if (account.activity.source === "unavailable") {
+    console.warn("[entry-details] Account activity unavailable; showing retry instead of not found.");
+    return <main className={styles.page}><div className={styles.shell}>
+      <div className={styles.topline}><div className={styles.toplineHeading}><p className={styles.eyebrow}>MY ACTIVITY</p><h1>Your Entry Details</h1></div></div>
+      <section className={styles.playTicket} aria-labelledby="entry-unavailable-title">
+        <h2 id="entry-unavailable-title">We couldn’t load your entry right now</h2>
+        <p>Your account activity is temporarily unavailable. Try again to check this entry.</p>
+        {/* A full navigation retries the server read, including a previously cached failed response. */}
+        <a href={`/account/entries/${entryId}`} className={styles.primaryLink}>Try again</a>
+        <Link href="/account/entries" className={styles.returnButton}>Go to My Activity</Link>
+      </section>
+    </div></main>;
+  }
+  // A saved URL remains usable after this customer's entry receives an outcome.
+  const item = account.activity.activity.find(entry => entry.entryId === entryId);
+  if (!item) notFound();
+  if (item.status !== "active") redirect(activityHref(item));
   const relatedEntries = account.activity.activity
     .filter(entry => entry.status === "active" && entry.slug === item.slug && entry.entryId)
     .sort((left, right) => enteredTime(left.enteredAt) - enteredTime(right.enteredAt)
@@ -67,6 +84,7 @@ export default async function EntryPage({ params, searchParams }: { params: Prom
     }));
   const enteredAt = item.enteredAt && Number.isFinite(Date.parse(item.enteredAt)) ? item.enteredAt : null;
   const returnHref = `/account/entries?viewed=${encodeURIComponent(entryId)}`;
+  const shareItem = { slug: item.slug, title: item.title, image: item.image, retailer: item.retailer };
 
   return <main className={styles.page}>
     <div className={styles.shell}>
@@ -86,15 +104,18 @@ export default async function EntryPage({ params, searchParams }: { params: Prom
           <span className={styles.status}>◷ No winners yet. We will notify you when the pool is complete.</span>
           <dl className={styles.entryIdentity}>
             <div><dt>Entered</dt><dd>{enteredAt ? <time dateTime={enteredAt}>{new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(enteredAt))}</time> : "Date unavailable"}</dd><dd><EntryCountShortcut count={entryCount} /></dd></div>
-            <div><dt>Prize number</dt><PrizeNumberCopy number={prizeNumberForSlug(item.slug)} /></div>
+            <div><dt>Prize number</dt><PrizeNumberCopy number={prizeNumberForSlug(item.slug)}><ProductShareButton product={shareItem} label="Share" className={styles.mobileShare} /></PrizeNumberCopy></div>
           </dl>
         </div>
-        {metrics ? <div className={styles.progressCorner}>
+        <div className={styles.progressCorner}>
+          {metrics ? <>
           <div role="progressbar" aria-label={`${item.title} prize pool filled`} aria-valuenow={metrics.percentFilled} aria-valuemin={0} aria-valuemax={100} className={styles.progressCircle} style={{ background: `conic-gradient(${progressColor} ${metrics.percentFilled}%, #dbe9f3 0)` }}><span>{metrics.percentFilled}%</span></div>
           <strong>{metrics.remaining === 0 ? "Pool full" : `${metrics.remaining.toLocaleString("en-US")} tickets left`}</strong>
-        </div> : <p className={styles.progressUnavailable}>Current pool count unavailable</p>}
+          </> : <p>Current pool count unavailable</p>}
+          <ProductShareButton product={shareItem} className={styles.desktopShare} />
+        </div>
       </section>
-      <EntryTicketRail key={`${entryId}:${entryView}`} title={item.title} tickets={savedTickets} selectedEntryId={entryView === "open" ? entryId : savedTickets[0].entryId} initiallyExpanded={expandEntries} />
+      <EntryTicketRail key={`${entryId}:${entryView}`} title={item.title} tickets={savedTickets} selectedEntryId={entryView === "first" ? savedTickets[0].entryId : entryId} initiallyExpanded={expandEntries} />
       <section className={styles.playTicket} aria-labelledby="in-play-title">
         <p className={styles.eyebrow}>IN PLAY</p>
         <h2 id="in-play-title">{item.title} prize pool {metrics ? metrics.remaining === 0 ? "is full and awaiting a result" : "still has tickets available" : "status is temporarily unavailable"}.</h2>
