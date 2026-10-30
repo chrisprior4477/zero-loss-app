@@ -23,17 +23,19 @@ import { SearchResultsAutoScroll } from "@/components/catalog/SearchResultsAutoS
 import { GroceryInspiration } from "@/components/catalog/GroceryInspiration";
 import { groceryInspirationOfferSlugs } from "@/lib/catalog/grocery-themes";
 import { groceryStoreFirst } from "@/lib/catalog/grocery-order";
+import { entryDesignHref, parseEntryDesign } from "@/lib/catalog/entry-designs";
 
 export const metadata: Metadata = {
   title: "Browse",
 };
 
 type BrowsePageProps = {
-  searchParams: Promise<{ category?: string; sort?: string; subcategory?: string; q?: string | string[]; type?: string; retailer?: string; partnerCategory?: string; available?: string; minValue?: string; maxValue?: string }>;
+  searchParams: Promise<{ category?: string; sort?: string; subcategory?: string; q?: string | string[]; type?: string; retailer?: string; partnerCategory?: string; available?: string; minValue?: string; maxValue?: string; entryDesign?: string }>;
 };
 
 export default async function BrowsePage({ searchParams }: BrowsePageProps) {
   const query = await searchParams;
+  const previewDesign = parseEntryDesign(query.entryDesign);
   const [availability, partnerGroups, account] = await Promise.all([getOfferingAvailability(), getGiftCardPartnerGroups(), getAccountContext()]);
   const resolved = new Set(resolvedCatalogSlugs(account?.activity));
   const availableProducts = demoProducts.filter(product => !resolved.has(product.slug)).map(product => {
@@ -79,15 +81,17 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
   }
   if (searchTerm) returnParams.set("q", searchTerm);
   const browseReturnHref = `/browse${returnParams.size ? `?${returnParams}` : ""}`;
+  const itemHref = (slug: string) => previewDesign ? entryDesignHref(slug, previewDesign, browseReturnHref) : productHrefWithBrowseReturn(slug, browseReturnHref);
   const showGroceryInspiration = selectedCategory === "groceries" && !searchTerm && !activeFilters;
   const groceryOffers = products.filter(product => groceryInspirationOfferSlugs.has(product.slug)).flatMap(product => {
     const { remaining } = availabilityStatus(product.capacity, product.sold);
-    return remaining > 0 ? [{ slug: product.slug, title: product.title, entryPrice: product.entryPrice, remaining, href: productHrefWithBrowseReturn(product.slug, browseReturnHref) }] : [];
+    return remaining > 0 ? [{ slug: product.slug, title: product.title, entryPrice: product.entryPrice, remaining, href: itemHref(product.slug) }] : [];
   });
 
   return (
     <main className="min-h-screen bg-[radial-gradient(circle_at_50%_0%,#0a3970_0%,#031b44_44%,#00132e_100%)] px-4 py-8 text-white sm:px-7 sm:py-12 lg:px-12">
       <div className="mx-auto max-w-7xl">
+        {previewDesign ? <p className="mb-4 rounded-xl bg-cyan-100 px-4 py-3 text-xs font-bold text-[#102344]">Entry design {previewDesign} preview · Choose a product to try the click-through. <Link href="/entry-designs" className="underline">Compare all six</Link></p> : null}
         <p className="text-xs font-black uppercase tracking-[0.16em] text-cyan-300">Zero Loss Marketplace</p>
         <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -128,7 +132,7 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
               const status = availabilityStatus(product.capacity, product.sold);
               return (
                 <article key={product.slug} className="relative overflow-hidden rounded-2xl bg-white text-[#00132e] shadow-[0_18px_42px_rgba(0,0,0,.18)]">
-                  <Link href={productHrefWithBrowseReturn(product.slug, browseReturnHref)} className="group flex h-full flex-col p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-cyan-500 sm:p-4">
+                  <Link href={itemHref(product.slug)} className="group flex h-full flex-col p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-cyan-500 sm:p-4">
                     <div className="relative aspect-[1.28/1] overflow-hidden rounded-xl bg-[#f1f4f7]">
                       <Image src={product.gallery[0].src} alt="" fill sizes="(max-width: 640px) 50vw, 25vw" className="object-contain p-2 transition-transform group-hover:scale-105" />
                     </div>

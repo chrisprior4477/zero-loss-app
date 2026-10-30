@@ -22,6 +22,16 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); account.get.mockResolvedValue(null); });
 
 describe("Browse search results", () => {
+  test("only an explicit entry-design trial routes grocery cards into the selected preview", async () => {
+    render(await BrowsePage({ searchParams: Promise.resolve({ category: "groceries", entryDesign: "3" }) }));
+    const productLink = within(screen.getByRole("region", { name: "Products" })).getAllByRole("link")[0];
+    const url = new URL(productLink.getAttribute("href")!, "https://example.test");
+    expect(url.pathname).toContain("/entry-preview");
+    expect(url.searchParams.get("design")).toBe("3");
+    expect(url.searchParams.get("from")).toBe("/browse?category=groceries");
+    expect(url.searchParams.get("wallet")).toBe("empty");
+  });
+
   test("Movie Night opens the selected collection and preserves it in product links", async () => {
     render(await BrowsePage({ searchParams: Promise.resolve({ category: "movie-night" }) }));
     expect(screen.getByRole("heading", { name: "Movie Night" })).toBeTruthy();
