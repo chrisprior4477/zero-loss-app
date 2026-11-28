@@ -2,6 +2,7 @@
 
 import { startTransition, useEffect, useRef, useState } from "react";
 import { saveEntryOutcomeEmailPreference, type EntryOutcomeEmailState } from "@/lib/account/entry-outcome-email-actions";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { useVerifiedEmailPreference } from "./useVerifiedEmailPreference";
 import styles from "./showroom.module.css";
 import entryStyles from "./entry-page.module.css";
@@ -18,6 +19,12 @@ async function savePreference(previous: EntryOutcomeEmailState, formData: FormDa
 }
 
 export function EntryOutcomeEmailPreference({ initialEnabled, placement = "entry" }: { initialEnabled: boolean | null; placement?: "entry" | "account" | "entry-page" }) {
+  const personalDemo = usePersonalDemoSession();
+  if (personalDemo) return <p id={placement === "account" ? "email-preferences" : undefined}>We’ll notify you here when {placement === "account" ? "your entries close" : "this entry closes"}. Your demo has no connected email.</p>;
+  return <EmailPreferenceForm initialEnabled={initialEnabled} placement={placement} />;
+}
+
+function EmailPreferenceForm({ initialEnabled, placement }: { initialEnabled: boolean | null; placement: "entry" | "account" | "entry-page" }) {
   const { preference, feedback, action, pending, checkSavedPreference } = useVerifiedEmailPreference("outcome", initialEnabled, savePreference, initialState);
   const enabled = preference.value ?? false;
   const setEnabled = preference.setValue;

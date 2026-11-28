@@ -125,7 +125,7 @@ export default async function MyZeroLossPage({ searchParams }: { searchParams: P
         </Link>
         {accountLinks.map(([title, detail, href, imageSrc, treatment]) => <Link key={title} href={href} className={styles.accountTool}>
           <span className={styles.accountToolIcon} data-treatment={treatment}><Image src={imageSrc} alt="" fill sizes="(max-width: 600px) 80px, 112px" className={styles.accountToolIllustration} /></span>
-          <span className={styles.accountToolText}><strong>{title}</strong><span>{detail}</span>{title === "Account & Security" && <small>{account.emailConfirmed ? "Email confirmed" : "Confirmation pending"}</small>}</span>
+          <span className={styles.accountToolText}><strong>{title}</strong><span>{detail}</span>{title === "Account & Security" && <small>{account.personalDemo ? "Anonymous demo · No email connected" : account.emailConfirmed ? "Email confirmed" : "Confirmation pending"}</small>}</span>
           <AccountIcon name="chevron" className={styles.accountToolArrow} />
         </Link>)}
         <Link id="activity-declined-offers" href={declinedHref.pathname + declinedHref.search} data-history-return className={`${styles.accountTool} ${styles.declinedTool}`}>

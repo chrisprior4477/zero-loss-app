@@ -89,7 +89,11 @@ export default async function LiveAccountSection({
   const content = liveSections[section as LiveSection];
 
   if (section === "security") {
-    if (account.personalDemo) redirect(authNavigationHref("/login", "/account/security"));
+    if (account.personalDemo) return <section className="mx-auto max-w-xl p-5 text-white">
+      <h1 className="text-2xl font-bold">Account &amp; security</h1>
+      <p className="my-4">Anonymous demo · No email connected. Your updates appear on the site.</p>
+      <Link href="/account/entries">Back to My Activity</Link>
+    </section>;
     return <AccountSecurityDashboard
       accountId={account.userId}
       timeZone={account.timezone}

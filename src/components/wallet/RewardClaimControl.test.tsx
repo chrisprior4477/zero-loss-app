@@ -2,11 +2,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { RewardClaimControl } from "./RewardClaimControl";
 
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
+
 const mocks = vi.hoisted(() => ({ claimReward: vi.fn(), refresh: vi.fn(), begin: vi.fn(), skip: vi.fn() }));
 vi.mock("@/lib/identity/demo-verification-actions", () => ({ beginDemoVerification: mocks.begin, skipDemoVerificationForPresentation: mocks.skip }));
 vi.mock("@/lib/account/lifecycle-actions", () => ({ claimReward: mocks.claimReward }));
 vi.mock("next/navigation", async importOriginal => ({ ...await importOriginal<typeof import('next/navigation')>(), useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock("@/components/identity/DemoVerificationDialog", () => ({
+  DemoIdentityPreviewButton: () => <button>Preview identity check</button>,
   DemoVerificationDialog: () => <div role="dialog" aria-label="Sample identity check">Sample identity check</div>,
 }));
 
@@ -29,6 +32,25 @@ test("a first-time claim shows the explanation before the identity walkthrough",
   fireEvent.click(screen.getByRole("button", { name: "Continue to identity check" }));
   expect(await screen.findByRole("dialog", { name: "Sample identity check" })).toBeTruthy();
   expect(screen.queryByRole("dialog", { name: "Before you claim your reward" })).toBeNull();
+});
+
+test("a visitor with a personal demo claims the exact reward without opening the optional identity walkthrough", async () => {
+  mocks.claimReward.mockResolvedValue({ status: "succeeded", message: "Reward claimed" });
+  render(<PersonalDemoSession active><RewardClaimControl rewardId="reward-2" previewShown /></PersonalDemoSession>);
+  expect(screen.getByRole("button", { name: "Preview identity check" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Claim demo reward" }));
+  await screen.findByRole("button", { name: "Reward claimed" });
+  expect(mocks.skip).toHaveBeenCalledWith("reward-2", "verification-1");
+  expect(mocks.claimReward.mock.calls[0][1].get("rewardId")).toBe("reward-2");
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a personal demo cannot claim when its saved verification is unavailable", async () => {
+  mocks.begin.mockResolvedValue({ error: "Could not verify this reward" });
+  render(<PersonalDemoSession active><RewardClaimControl rewardId="reward-2" previewShown /></PersonalDemoSession>);
+  fireEvent.click(screen.getByRole("button", { name: "Claim demo reward" }));
+  expect(await screen.findByRole("alert")).toHaveProperty("textContent", "Could not verify this reward");
+  expect(mocks.claimReward).not.toHaveBeenCalled();
 });
 
 test("Not now leaves the existing claim available without starting the check", async () => {

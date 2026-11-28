@@ -68,21 +68,23 @@ function paint(view: DemoView) {
 export function SharedDemoView({
   code,
   canLeadInitially,
+  onFundingReview,
   view,
   paused,
   send,
 }: {
   code: string;
   canLeadInitially: boolean;
+  onFundingReview?: (cents: number) => void;
   view: DemoView | null;
   paused: boolean;
   send: (value: ViewMessage) => Promise<DemoView | null>;
 }) {
   const router = useRouter();
-  const latest = useRef({ canLeadInitially, view, paused });
+  const latest = useRef({ canLeadInitially, view, paused, onFundingReview });
   useEffect(() => {
-    latest.current = { canLeadInitially, view, paused };
-  }, [canLeadInitially, view, paused]);
+    latest.current = { canLeadInitially, view, paused, onFundingReview };
+  }, [canLeadInitially, view, paused, onFundingReview]);
   useEffect(() => {
     const source = (tabId ??= crypto.randomUUID());
     let live = true,
@@ -159,6 +161,12 @@ export function SharedDemoView({
         x: Math.round(Math.max(0, Math.min(1, event.clientX / innerWidth)) * 1000),
         y: Math.round(Math.max(0, Math.min(1, event.clientY / innerHeight)) * 1000),
       };
+    }
+    function fundingReview(event: Event) {
+      const amount = (event as CustomEvent<number>).detail;
+      if (!Number.isSafeInteger(amount) || amount < 100 || location.pathname !== "/account/wallet") return;
+      pendingTap = { mark: "fund" + amount, x: 500, y: 500 };
+      localIntent = true;
     }
     function back() {
       localIntent = true;
@@ -270,11 +278,14 @@ export function SharedDemoView({
         if (panel !== "page") visible(disclosures[panel][1])?.click();
         if (target.surface !== "page") visible(disclosures[target.surface][0])?.click();
       }
-      if (target.mark) paint(target);
+      if (/^fund[1-9]\d{2,15}$/.test(target.mark) && target.url.startsWith("/account/wallet")) {
+        state.onFundingReview?.(Number(target.mark.slice(4)));
+      } else if (target.mark) paint(target);
       target = null;
       lastUrl = url;
       lastSurface = surface();
     }
+    window.addEventListener("zl-demo-funding-review", fundingReview);
     document.addEventListener("click", click, true);
     document.addEventListener("keydown", key, true);
     document.addEventListener("input", edit, true);
@@ -286,6 +297,7 @@ export function SharedDemoView({
       live = false;
       clearInterval(interval);
       clearTimeout(timer);
+      window.removeEventListener("zl-demo-funding-review", fundingReview);
       document.removeEventListener("click", click, true);
       document.removeEventListener("keydown", key, true);
       document.removeEventListener("input", edit, true);

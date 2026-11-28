@@ -92,7 +92,7 @@ test("empty Expired leads back to rewards and still offers Declined Offers", asy
   expect(screen.queryByRole("region", { name: "Available rewards" })).toBeNull();
   expect(screen.getByText("No expired rewards or purchase options.")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Back to Gift Cards & Rewards" }).getAttribute("href")).toBe("/account/wallet#ready-rewards");
-  expect(screen.getByRole("link", { name: "Declined Offers" }).getAttribute("href")).toBe("/account/declined-offers");
+  expect(screen.getByRole("link", { name: "Declined Offers" }).getAttribute("href")).toBe("/account/declined-offers?from=expired-rewards");
   expect(screen.getByRole("link", { name: "Continue Shopping" }).getAttribute("href")).toBe("/");
 });
 

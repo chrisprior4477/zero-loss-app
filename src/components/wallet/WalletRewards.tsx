@@ -1,3 +1,4 @@
+import { ContinueShoppingLink } from "@/components/product/ContinueShoppingLink";
 import { AccountReadRetryLink } from "@/components/account/AccountReadRetryLink";
 import Image from "next/image";
 import Link from "next/link";
@@ -18,6 +19,7 @@ import { rewardSupportHref } from "@/lib/support/references";
 import { RewardRedemptionActions } from "./RewardRedemptionActions";
 import { SampleRewardBarcode } from "./SampleRewardBarcode";
 import { AccountSettingsLandingScroll } from "@/components/account/AccountSettingsLandingScroll";
+import { VisibleOutcomeRead } from "@/components/notifications/VisibleOutcomeRead";
 import { RewardPassAutoScroll } from "./RewardPassAutoScroll";
 import { WalletRewardLink } from "./WalletRewardLink";
 import { WalletLandingScroll } from "./WalletLandingScroll";
@@ -232,7 +234,7 @@ function sampleRewardNumber(slug: string) {
 type CheckoutContext = { receipt: string; cards: CheckoutCard[]; current: CheckoutCard; count: number };
 
 /** Responsive reward destination. Preview codes are visibly non-redeemable. */
-export function WalletRewardDetail({ item, isPreview, fromPurchase = false, orderFilter = "all", returnView: sourceView, returnPrize, returnTile = false, returnHistory = false, returnLink, fulfillmentReturn, claimedCode = null, overview: accountOverview, crewMembers = [], sharedCrewRecipients = [], timeZone = "America/New_York", checkoutContext, claimCheckHref, locale }: { timeZone?: string; locale?: string | null; item: ActivityItem; isPreview: boolean; fromPurchase?: boolean; orderFilter?: FulfillmentFilter; returnView?: RewardView; returnPrize?: string; returnTile?: boolean; returnHistory?: boolean; returnLink?: { href: string; label: string }; fulfillmentReturn?: string; claimedCode?: string | null; overview?: { activity: AccountActivity; balanceLabel: string; fundingEnabled: boolean }; crewMembers?: WinShareCrewMember[] | null; sharedCrewRecipients?: string[] | null; checkoutContext?: CheckoutContext; claimCheckHref?: string }) {
+export function WalletRewardDetail({ firstWin = false, item, isPreview, fromPurchase = false, orderFilter = "all", returnView: sourceView, returnPrize, returnTile = false, returnHistory = false, returnLink, fulfillmentReturn, claimedCode = null, overview: accountOverview, crewMembers = [], sharedCrewRecipients = [], timeZone = "America/New_York", checkoutContext, claimCheckHref, locale }: { timeZone?: string; locale?: string | null; firstWin?: boolean; item: ActivityItem; isPreview: boolean; fromPurchase?: boolean; orderFilter?: FulfillmentFilter; returnView?: RewardView; returnPrize?: string; returnTile?: boolean; returnHistory?: boolean; returnLink?: { href: string; label: string }; fulfillmentReturn?: string; claimedCode?: string | null; overview?: { activity: AccountActivity; balanceLabel: string; fundingEnabled: boolean }; crewMembers?: WinShareCrewMember[] | null; sharedCrewRecipients?: string[] | null; checkoutContext?: CheckoutContext; claimCheckHref?: string }) {
   const returnPrizeQuery = returnPrize ? `prize=${encodeURIComponent(returnPrize)}&` : "";
   const returnView = sourceView === "ready" && item.rewardStatus === "expired" ? "expired" : sourceView;
   const directPurchase = item.rewardSource === "purchase" && !item.entryId;
@@ -292,8 +294,10 @@ export function WalletRewardDetail({ item, isPreview, fromPurchase = false, orde
   const singleReady = !accountOverview?.activity.incomplete && ready.length === 1 ? ready[0] : null;
 
   return <div key={item.rewardId ?? item.slug} className={styles.detailPage}>
+    {isWin && item.rewardId && available && <VisibleOutcomeRead id={"reward-" + item.rewardId} heading="winning-reward-heading" />}
     {fromPurchase
       ? <AccountSettingsLandingScroll target="reward-pass" initialTarget="reward-pass" focusTarget="reward-pass-title" visitKey={item.rewardId ?? item.slug} settleAfterNavigation allScreens />
+      : firstWin ? <AccountSettingsLandingScroll target="winning-reward-heading" initialTarget="winning-reward-heading" focusTarget="winning-reward-heading" settleAfterNavigation />
       : <RewardPassAutoScroll rewardKey={item.rewardId ?? item.slug} />}
     <section aria-label="Reward redemption details" className={styles.detailShell}>
       {accountOverview ? <section aria-label="Your account overview" className={`${stripStyles.row} ${styles.detailStatusStrip}`}>
@@ -304,9 +308,9 @@ export function WalletRewardDetail({ item, isPreview, fromPurchase = false, orde
       <header className={styles.detailHeading}>
         <div>
           <p className={styles.readyLabel} data-unavailable={!available || (!rewardReady && !canClaim)}><span aria-hidden="true">{rewardReady || canClaim ? "✓" : "!"}</span>{rewardReady ? "Ready to use" : canClaim ? "Reward earned" : notice.title}</p>
-          <h1>Your {formatUsdFromCents(item.priceCents)} {item.retailer} reward</h1>
+          <h1 id="winning-reward-heading" tabIndex={-1}>Your {formatUsdFromCents(item.priceCents)} {item.retailer} reward</h1>
         </div>
-        <Link href="/" className={styles.detailShoppingButton}>Continue shopping</Link>
+        <ContinueShoppingLink slug={item.slug} className={styles.detailShoppingButton} />
       </header>
 
       <div className={styles.rewardSplit}>
@@ -381,7 +385,7 @@ export function WalletRewardDetail({ item, isPreview, fromPurchase = false, orde
       <nav aria-label="Reward detail exits" className={styles.detailExitActions}>
         {item.rewardId ? <Link href={fulfillmentReturn ?? fulfillmentHref(item.rewardId, orderFilter)} className={styles.backToRewards}>View fulfillment status</Link> : null}
         {orderFilter !== "all" && !returnLink?.href.startsWith("/account/orders?") ? <Link href={fulfillmentHref(undefined, orderFilter, false, item.rewardId ?? undefined)} className={styles.backToRewards}>Return to {fulfillmentFilterLabel[orderFilter]}</Link> : null}
-        <Link href="/" className={styles.detailShoppingButton}>Continue shopping</Link>
+        <ContinueShoppingLink slug={item.slug} className={styles.detailShoppingButton} />
         <Link href={returnLink?.href ?? walletReturnHref} className={styles.backToRewards}>{returnLink?.label ?? "Back to Gift Cards & Rewards"}</Link>
       </nav>
     </section>

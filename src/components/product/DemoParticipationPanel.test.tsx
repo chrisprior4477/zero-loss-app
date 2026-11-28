@@ -223,18 +223,18 @@ test("30-second Undo appears inline by the entry controls, not in a floating toa
   rerender(<DemoParticipationPanel {...props} sold={18} isSignedIn />);
   expect(screen.getByText(/7 tickets · \$7\.00 reserved/)).toBeTruthy();
   expect(screen.getByTestId("entry-quantity")).toHaveProperty("value", "7");
-  expect(screen.getByText(/Entry submitted · Undo available/).closest("aside")?.id).toBe("enter-entry");
+  expect(screen.getByText(/will confirm when the timer ends/).closest("aside")?.id).toBe("enter-entry");
   expect(screen.getByRole("timer", { name: "30 seconds left to undo" }).textContent).toBe("30sec");
   expect(screen.getByText(/header counts active entries after confirmation/)).toBeTruthy();
-  expect(screen.getByText(/Entry submitted · Undo available/).closest("[role=status]")?.className).toContain("bg-[#ff6a00]");
+  expect(screen.getByText(/will confirm when the timer ends/).closest("[role=status]")?.className).toContain("bg-[#ff6a00]");
   expect(screen.getByRole("button", { name: "Undo all 7 entries" }).className).toContain("bg-[#bcecff]");
-  expect(screen.getByRole("button", { name: "Confirm entry" }).className).toContain("bg-[#31e800]");
+  expect(screen.getByRole("button", { name: "Confirm now" }).className).toContain("bg-[#31e800]");
   expect(document.querySelector(".fixed[aria-label='Entry confirmations']")).toBeNull();
   actionMocks.resolve.mockResolvedValue({ request: { ...receipt, status: "cancelled" } });
   fireEvent.click(screen.getByRole("button", { name: "Undo all 7 entries" }));
   await waitFor(() => expect(actionMocks.resolve).toHaveBeenCalledWith(receipt.requestId, true));
 });
-test.each(["Undo entry", "Confirm entry"])("a refreshed holder can use %s on the final reserved ticket", async action => {
+test.each(["Undo entry", "Confirm now"])("a refreshed holder can use %s on the final reserved ticket", async action => {
   const receipt = { requestId: "41414141-4141-4141-8141-414141414141", slug: props.productSlug, title: props.productTitle,
     quantity: 1, amountCents: 100, status: "pending", undoUntil: "2026-11-08T12:00:30Z", serverNow: "2026-11-08T12:00:05Z", href: null };
   actionMocks.list.mockResolvedValue({ requests: [receipt] });
@@ -250,13 +250,13 @@ test.each(["Undo entry", "Confirm entry"])("a refreshed holder can use %s on the
   expect(actionMocks.enter).not.toHaveBeenCalled();
 });
 
-test("Confirm entry accepts the saved request and opens My Activity with its exact-entry marker", async () => {
+test("Confirm now accepts the saved request and opens My Activity with its exact-entry marker", async () => {
   render(<DemoParticipationPanel {...props} isSignedIn />);
   const receipt = { requestId: "41414141-4141-4141-8141-414141414141", slug: props.productSlug, title: props.productTitle,
     quantity: 1, amountCents: 100, status: "pending" as const, undoUntil: "2026-09-20T12:00:30Z", serverNow: "2026-09-20T12:00:00Z", href: null };
   act(() => window.dispatchEvent(new CustomEvent(ENTRY_REQUEST_EVENT, { detail: receipt })));
   actionMocks.confirm.mockResolvedValue({ request: { ...receipt, status: "accepted", href: "/account/entries?item=test-product&entry=ent_1234" } });
-  fireEvent.click(screen.getByRole("button", { name: "Confirm entry" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm now" }));
   await waitFor(() => expect(actionMocks.confirm).toHaveBeenCalledWith(receipt.requestId));
   await waitFor(() => expect(actionMocks.replace).toHaveBeenCalledWith("/account/entries?item=test-product&entry=ent_1234"));
   expect(JSON.parse(sessionStorage.getItem(RECENT_ENTRY_STORAGE_KEY) ?? "null")).toMatchObject({ slug: "test-product", entryId: "ent_1234" });

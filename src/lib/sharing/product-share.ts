@@ -27,7 +27,7 @@ export function productShareText(title: string, item?: ProductShareItem): string
   if (item?.win) {
     const value = typeof item.value === "number" ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(item.value).replace(/\.00$/, "") : "";
     const reward = [value, item.retailer, "gift card"].filter(Boolean).join(" ");
-    return item.win.demo ? `I tried the Zero Loss demo and got a sample ${reward}! Take a look:` : `I won a ${reward} on Zero Loss! Take a look:`;
+    return item.win.demo ? `I won a sample ${reward} in the Zero Loss demo. Here’s the prize I tried:` : `I won a ${reward} on Zero Loss! Take a look:`;
   }
   return `Thought you might like ${title} on Zero Loss. Take a look:`;
 }

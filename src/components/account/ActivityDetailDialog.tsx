@@ -1,5 +1,8 @@
 "use client";
 
+import { ContinueShoppingLink } from "@/components/product/ContinueShoppingLink";
+import { VisibleOutcomeRead } from "@/components/notifications/VisibleOutcomeRead";
+
 import popupStyles from "@/components/layout/responsive-popup.module.css";
 
 import Image from "next/image";
@@ -85,6 +88,9 @@ export function ActivityDetailDialog({ item, destination, filter = "all", offerM
       if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close();
     }}
     className={`${styles.detailDialog} ${popupStyles.dialog}`} data-status={item.status}>
+    {item.status === "completion" && item.completionOptionStatus === "available" && item.completionOptionId && <VisibleOutcomeRead id={"completion-" + item.completionOptionId} heading={titleId} />}
+    {item.status === "prize" && (item.rewardStatus === "ready" || !item.rewardId) && (item.rewardId || item.entryId) &&
+      <VisibleOutcomeRead id={"reward-" + (item.rewardId ?? item.entryId)} heading={titleId} />}
     <header className={styles.detailHeader}>
       <div><p className={styles.detailEyebrow}>MY ACTIVITY</p><p className={styles.detailHeaderLabel}>{item.status === "completion" ? "Purchase option" : item.status === "prize" ? "Winning outcome" : item.status === "active" ? "Entry details" : "Activity history"}</p></div>
       <button ref={closeRef} type="button" onClick={close} aria-label="Close activity details" className={styles.detailClose}>×</button>
@@ -154,7 +160,7 @@ export function ActivityDetailDialog({ item, destination, filter = "all", offerM
       <div className={styles.detailFooter}><button disabled type="button">{disabledAction} — not enabled</button><p>This action is not available yet.</p></div>
       </>}
       <nav aria-label="Activity detail exits" className={styles.detailExits}>
-        <Link href="/">Continue shopping</Link>
+        <ContinueShoppingLink slug={item.slug} />
         <Link href={returnHref}>{returnToOptions ? "Return to Purchase Options" : expiredWalletReturn?.includes("view=history") ? "Back to this transaction" : expiredWalletReturn ? "Back to expired rewards" : "Return to My Activity"}</Link>
       </nav>
     </div>

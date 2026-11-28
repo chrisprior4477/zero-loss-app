@@ -1,5 +1,8 @@
 "use client";
 
+import { ContinueShoppingLink } from "@/components/product/ContinueShoppingLink";
+import { VisibleOutcomeRead } from "@/components/notifications/VisibleOutcomeRead";
+
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -569,7 +572,8 @@ export function PurchaseCheckout({ ownerId, walletId, options, ticketLabels = of
   const money = (onPage = false) => <div className={styles.facts}><div><span>Purchase total</span><strong>{usd(total)}</strong></div><div><span>In your wallet</span><strong>{usd(balance)}</strong></div>{onPage
     ? <div className={shortfall ? styles.balanceNeeded : styles.balanceReady}>{shortfall ? <><span>Still needed to continue</span><strong>{usd(required)}</strong></> : <><span aria-hidden="true">✓</span><strong>Your wallet covers this purchase.</strong></>}</div>
     : <div className={shortfall ? styles.shortfall : styles.covered}><strong>{shortfall ? `Please add ${usd(required)} to continue.` : "Your wallet covers this purchase."}</strong></div>}</div>;
-  return <div className={styles.page}><AccountSettingsLandingScroll target="purchase-option-rail" focusTarget="purchase-options-title" allScreens restrictToTargetHash /><AccountSettingsLandingScroll target="purchase-options-intro" landingAlias="purchase-option-rail" focusTarget="purchase-options-title" skipForHash="purchase-option-rail" settleAfterNavigation allScreens /><div id="purchase-option-rail" className={styles.shell}>
+  const viewedOffer = initiallySelectedEntryId ? options.find(option => option.entryId === initiallySelectedEntryId) : singleOffer ? item : undefined;
+  return <div className={styles.page}>{!overlay && viewedOffer?.completionOptionId && <VisibleOutcomeRead id={"completion-" + viewedOffer.completionOptionId} heading="purchase-options-title" />}<AccountSettingsLandingScroll target="purchase-option-rail" focusTarget="purchase-options-title" allScreens restrictToTargetHash /><AccountSettingsLandingScroll target="purchase-options-intro" landingAlias="purchase-option-rail" focusTarget="purchase-options-title" skipForHash="purchase-option-rail" settleAfterNavigation allScreens /><div id="purchase-option-rail" className={styles.shell}>
     <section id="purchase-options-intro" className={`${styles.ticket} ${styles.content} ${styles.refined}`} aria-label="Your purchase options">
       <h1 id="purchase-options-title" tabIndex={-1}>Your {options.length} purchase {options.length === 1 ? "option" : "options"}</h1><Product item={item} />
       <div className={singleOffer ? `${styles.quantity} ${styles.singleQuantity}` : styles.quantity}>
@@ -610,7 +614,7 @@ export function PurchaseCheckout({ ownerId, walletId, options, ticketLabels = of
       {receipt?.status !== "ready" && <button type="button" className={`${styles.primary} ${needsReview ? "" : styles.purchaseAction}`} aria-label={needsReview ? "Review updated options" : shortfall ? `Add funds: ${usd(required)} to continue` : `Make purchase: ${usd(total)}`} disabled={locked || offerExpired} onClick={() => review()}>{needsReview ? "Review updated options" : <><span>{shortfall ? "Add funds" : "Make purchase"}</span><span className={styles.actionAmount}>{usd(shortfall ? required : total)}</span></>}</button>}
       {offerExpired ? <p role="status">A selected offer reached its deadline. <button type="button" className={styles.backLink} onClick={refreshExpired}>Check available offers</button></p> : null}
       {!needsReview && recovery !== "purchase" && <p className={`${styles.footnote} ${styles.actionHelp}`}>{shortfall ? "Add funds first. Confirm your purchase next." : "Confirm your purchase in the next step."}</p>}
-      <div className={styles.utility}>{notificationReturnHref && <Link href={notificationReturnHref}>← Back to this notification</Link>}{returnTransactionHref && <Link href={returnTransactionHref}>← Back to this transaction</Link>}<Link href={returnActivityHref} scroll={false}><span aria-hidden="true">←</span> My Activity</Link><Link href="/">Continue shopping</Link></div>
+      <div className={styles.utility}>{notificationReturnHref && <Link href={notificationReturnHref}>← Back to this notification</Link>}{returnTransactionHref && <Link href={returnTransactionHref}>← Back to this transaction</Link>}<Link href={returnActivityHref} scroll={false}><span aria-hidden="true">←</span> My Activity</Link><ContinueShoppingLink slug={item.slug} /></div>
       <div className={singleOffer ? `${styles.utilityTools} ${styles.singleOfferTools}` : styles.utilityTools}><button type="button" disabled={locked || overlay !== null} onClick={() => setOverlay("decline")}>{singleOffer ? "Decline this offer" : "Decline all offers"}</button><ProductShareButton product={{ slug: item.slug, title: item.title, image: item.image, retailer: item.retailer, value: item.priceCents / 100 }} label="Share" /></div>
     </section>
     </div>{overlay === "decline" ? <DeclinePurchaseOffersDialog ownerId={ownerId} item={item} offeredOptionIds={available} ticketLabels={ticketLabels} handleBrowserBack historyScope={declineDraft ? undefined : declineHistoryScope}

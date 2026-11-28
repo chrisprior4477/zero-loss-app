@@ -37,6 +37,24 @@ export function readViewedProduct(): ViewedProduct | null {
   return null;
 }
 
+// This navigation hint survives the separate unfinished-entry reminder being cleared.
+const resultOriginKey = "zl-result-shopping-origin";
+export function rememberResultOrigin(slug: string, origin?: string | null) {
+  try {
+    const browseReturn = productBrowseReturnPath(origin);
+    if (browseReturn && /^(?:\/\?|\/#|\/browse(?:[?#]|$)|\/rewards\/|\/account\/favorites(?:[?#]|$))/.test(browseReturn))
+      sessionStorage.setItem(resultOriginKey, JSON.stringify({ slug, browseReturn, savedAt: Date.now() }));
+    else sessionStorage.removeItem(resultOriginKey);
+  } catch { /* Navigation still works without tab storage. */ }
+}
+export function resultShoppingHref(slug: string) {
+  try {
+    const hint: unknown = JSON.parse(sessionStorage.getItem(resultOriginKey) ?? "null");
+    if (valid(hint) && hint.slug === slug && hint.browseReturn) return hint.browseReturn;
+  } catch {}
+  return "/";
+}
+
 export function clearViewedProduct(slug?: string): void {
   if (typeof window === "undefined") return;
   try {

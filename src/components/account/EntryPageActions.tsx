@@ -1,5 +1,7 @@
 "use client";
 
+import { entryCountdownMessage } from "@/lib/entries/request";
+
 import { remainingEntryUndoMilliseconds } from "@/lib/entries/request";
 import Image from "next/image";
 import Link from "next/link";
@@ -455,7 +457,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
             </InsufficientFundsNotice> : null}
             {!requestHead.ready ? <p className={styles.checkoutError}>We couldn’t check your latest saved submission. Refresh to check it before entering again.</p> : !canEnter ? <p className={styles.checkoutError}>This demo checkout is unavailable for this account right now.</p> : null}
             </> : null}
-            {receipt?.status === "pending" ? <div className={styles.receiptBox} role="status"><div className={styles.receiptHeader}><div className={styles.receiptCopy}><strong>{createdHereRequestId === receipt.requestId ? "Entry submitted · Undo available" : "Your pending entry"}</strong><span>{receipt.quantity} {receipt.quantity === 1 ? "entry" : "entries"} · {formatUsdFromCents(receipt.amountCents)} reserved.</span></div><EntryUndoCountdown seconds={secondsLeft} compact /></div><small>These funds are already reserved. The header counts active entries after confirmation. Undo releases this hold.</small><div className={styles.receiptActions}><button type="button" onClick={() => void resolveEntry(true)} disabled={working || secondsLeft === 0}>{undoEntryLabel(receipt.quantity)}</button><button type="button" onClick={() => void resolveEntry(false)} disabled={working}>Confirm entry</button></div></div> : null}
+            {receipt?.status === "pending" ? <div className={styles.receiptBox} role="status"><div className={styles.receiptHeader}><div className={styles.receiptCopy}><strong>{secondsLeft > 0 ? entryCountdownMessage(receipt) : "Checking your saved entry…"}</strong><span>{receipt.quantity} {receipt.quantity === 1 ? "entry" : "entries"} · {formatUsdFromCents(receipt.amountCents)} reserved.</span></div><EntryUndoCountdown seconds={secondsLeft} compact /></div><small>These funds are already reserved. The header counts active entries after confirmation. Undo releases this hold.</small><div className={styles.receiptActions}><button type="button" onClick={() => void resolveEntry(true)} disabled={working || secondsLeft === 0}>{undoEntryLabel(receipt.quantity)}</button><button type="button" onClick={() => void resolveEntry(false)} disabled={working}>Confirm now</button></div></div> : null}
             {receipt?.status === "accepted" ? <p role="status" className={styles.checkoutSuccess}>{createdHereRequestId === receipt.requestId ? `Your ${receipt.quantity === 1 ? "new entry is" : `${receipt.quantity} new entries are`} confirmed and saved in My Activity. You can stay on this page.` : "That earlier submission was already saved. No additional entries were added or charged by this attempt. Refresh to review your entries."}</p> : null}
             {receipt?.status === "cancelled" || receipt?.status === "rejected" ? <p role="status" className={styles.checkoutError}>This submission was not entered. Any reservation was released.</p> : null}
             {result.status === "succeeded" ? <p role="status" className={styles.checkoutSuccess}>{result.message} You can stay on this page.</p> : null}

@@ -103,7 +103,7 @@ test("a sold-out quantity error is not misidentified as a funding error", async 
 test("winning batches link to the exact stored reward", async () => {
   mocks.rpc.mockResolvedValue({ data: { status: "winner", quantity: 3, entryId: "ent_abcdef123", rewardId: "11111111-2222-4333-8444-555555555555" } });
   expect(await createPreviewEntry({ status: "idle" }, entryForm())).toMatchObject({
-    status: "succeeded", href: "/account/wallet?reward=samsung-m70h-tv&rewardId=11111111-2222-4333-8444-555555555555",
+    status: "succeeded", href: "/account/wallet?reward=samsung-m70h-tv&rewardId=11111111-2222-4333-8444-555555555555&landing=win",
   });
 });
 

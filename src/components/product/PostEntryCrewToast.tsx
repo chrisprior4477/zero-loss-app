@@ -175,6 +175,7 @@ export function PostEntryCrewToast({ request, product, onClose, focusOnOpen = fa
   });
   const url = origin && linkReady ? productShareUrl(origin, item.slug, shareToken) : "";
   const text = productShareText(item.title, item);
+  const clipboardText = item.win ? `${text}\n${url}` : url;
   const body = url ? `${text}\n${url}` : "";
   const members = options?.members ?? [];
   const selectedGroups = options?.groups.filter(group => selectedGroupIds.includes(group.id)) ?? [];
@@ -328,7 +329,7 @@ export function PostEntryCrewToast({ request, product, onClose, focusOnOpen = fa
   async function copyLink() {
     if (!copyReady) return;
     try {
-      await navigator.clipboard.writeText(productShareUrl(window.location.origin, item.slug, shareToken));
+      await navigator.clipboard.writeText(clipboardText);
       if (alive.current) feedback("Link copied. Paste it into your conversation.");
     } catch {
       if (alive.current) {
@@ -829,7 +830,7 @@ export function PostEntryCrewToast({ request, product, onClose, focusOnOpen = fa
         <p className={styles.note}>You review and send. Nothing sends automatically.</p>
       </> : null}
 
-      {step === "copy" ? <>{pictureLink}<div className={styles.field}><label htmlFor={`${id}-link`}>Product link</label><textarea ref={manualLink} id={`${id}-link`} readOnly value={url} onFocus={event => event.target.select()} /></div>{shortcuts}</> : null}
+      {step === "copy" ? <>{pictureLink}<div className={styles.field}><label htmlFor={`${id}-link`}>Product link</label><textarea ref={manualLink} id={`${id}-link`} readOnly value={clipboardText} onFocus={event => event.target.select()} /></div>{shortcuts}</> : null}
 
       {step === "find" ? <>
         <form className={styles.field} onSubmit={event => { event.preventDefault(); search(); }}>

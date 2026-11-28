@@ -195,7 +195,7 @@ function ledgerBody(entryType: string, amount: number, balanceCents: number) {
 }
 
 /** Builds display-only notifications from the authenticated account snapshot. */
-export function buildAccountNotifications(activity: AccountActivity, wallet: WalletSnapshot | null, emailConfirmed: boolean, hiddenWalletIds: readonly string[] = [], timeZone = "America/New_York"): AccountNotification[] {
+export function buildAccountNotifications(activity: AccountActivity, wallet: WalletSnapshot | null, emailConfirmed: boolean | null, hiddenWalletIds: readonly string[] = [], timeZone = "America/New_York"): AccountNotification[] {
   const activityPriority = { prize: 0, completion: 1, active: 2, completed: 3 } as const;
   const notifications: AccountNotification[] = activity.source === "unavailable" ? [] : [...activity.activity]
     .sort((left, right) => activityPriority[left.status] - activityPriority[right.status])
@@ -240,7 +240,7 @@ export function buildAccountNotifications(activity: AccountActivity, wallet: Wal
       } : {}),
     });
   }
-  notifications.push({
+  if (emailConfirmed !== null) notifications.push({
     id: emailConfirmed ? "account-email-confirmed" : "account-email-unconfirmed",
     category: "account",
     title: emailConfirmed ? "Your email is confirmed" : "Confirm your email address",

@@ -29,6 +29,12 @@ export const ENTRY_REQUEST_ROUTED_EVENT = "zero-loss-entry-request-routed-in-act
 export const RECENT_ENTRY_STORAGE_KEY = "zero-loss:recent-entry";
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
+export function entryCountdownMessage(receipt: Pick<EntryRequest, "quantity" | "amountCents">) {
+  const amount = (receipt.amountCents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const subject = receipt.quantity === 1 ? "Your " + amount + " entry" : "Your " + receipt.quantity + " entries (" + amount + ")";
+  return subject + " will confirm when the timer ends.";
+}
+
 export function undoEntryLabel(quantity: number): string {
   return quantity === 1 ? "Undo entry" : `Undo all ${quantity.toLocaleString("en-US")} entries`;
 }
@@ -37,7 +43,7 @@ export function entryReceiptHref(data: Record<string, unknown>, slug: string): s
   const entryId = typeof data.entryId === "string" && /^ent_[0-9a-f]+$/.test(data.entryId) ? data.entryId : null;
   const rewardId = typeof data.rewardId === "string" && uuid.test(data.rewardId) ? data.rewardId : null;
   return data.status === "winner"
-    ? rewardId ? `/account/wallet?${new URLSearchParams({ reward: slug, rewardId })}` : "/account/wallet"
+    ? rewardId ? `/account/wallet?${new URLSearchParams({ reward: slug, rewardId, landing: "win" })}` : "/account/wallet"
     : data.status === "not_selected"
       ? `/account/entries?${new URLSearchParams({ filter: "completion", ...(entryId ? { item: slug, entry: entryId } : {}) })}`
       : entryId ? `/account/entries?${new URLSearchParams({ filter: "active", item: slug, entry: entryId })}` : "/account/entries?filter=active";

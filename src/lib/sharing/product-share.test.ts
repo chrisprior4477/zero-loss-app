@@ -23,7 +23,7 @@ test("win sharing announces the gift card and exposes only the public listing", 
   expect(data.text).toBe("I won a $400 Best Buy gift card on Zero Loss! Take a look:");
   expect(JSON.stringify(data)).not.toContain("private-reward-id");
   expect(data.url).toBe("https://example.test/items/samsung-m70h-tv");
-  expect(nativeProductShareData({ ...item, win: { ...item.win, demo: true } }, "https://example.test", "Android").text).toContain("demo and got a sample");
+  expect(nativeProductShareData({ ...item, win: { ...item.win, demo: true } }, "https://example.test", "Android").text).toContain("in the Zero Loss demo");
 });
 test("SMS handoff encodes one body and supports choosing recipient in phone app", () => {
   expect(messageHref("+1 (202) 555-0123", "Shoes & baby\nhttps://example.test/items/shoes", true)).toBe("sms:+12025550123&body=Shoes%20%26%20baby%0Ahttps%3A%2F%2Fexample.test%2Fitems%2Fshoes");

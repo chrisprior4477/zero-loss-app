@@ -32,6 +32,15 @@
   line-height: 1.15;
   cursor: pointer;
 }
+.together {
+  composes: chip;
+  margin-right: auto;
+  color: #064771;
+  background: #def2ff;
+}
+.panel.sharePanel { left: 0; right: auto; }
+.panel .collapse { margin-top: 10px; background: #edf4f8; color: #214963; }
+.together, .chip { min-width: 44px; justify-content: center; }
 .panel,
 .tip {
   --paper: #fff;
@@ -213,6 +222,7 @@
   font-size: 24px;
   letter-spacing: 0.12em;
 }
+.fundsNotice { position: absolute; top: calc(100% + 4px); right: 0; max-width: 100%; padding: 8px 12px; border-radius: 8px; color: #084832; background: #e4faed; font-weight: 700; box-shadow: 0 3px 10px #001a3338; }
 .error {
   color: #842709;
 }

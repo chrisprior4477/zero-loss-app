@@ -138,14 +138,14 @@ test("funding keeps shopping filters through expired-session login and Back to t
   mocks.getAccountContext.mockResolvedValue({ wallet: null, fundingEnabled: false, activity: { source: "customer-empty", activity: [] } });
   render(await WalletPage({ searchParams: Promise.resolve(query) }));
   expect(screen.getByRole("link", { name: "Back to this prize" }).getAttribute("href"))
-    .toBe(`/items/samsung-m70h-tv?quantity=4&from=${encodeURIComponent(browse)}#enter-entry`);
+    .toBe(`/items/samsung-m70h-tv?quantity=4&from=${encodeURIComponent(browse)}#entry-action`);
   expect(screen.getByRole("link", { name: "Back to 4 selected entries" }).closest("#balance")).toBeTruthy();
 });
 
 test.each([{ browse: "https://evil.test/browse" }, { browse: ["/browse?category=electronics", "/browse?category=gas"] }])("invalid shopping context is not forwarded: %j", async ({ browse }) => {
   mocks.getAccountContext.mockResolvedValue({ wallet: null, fundingEnabled: false, activity: { source: "customer-empty", activity: [] } });
   render(await WalletPage({ searchParams: Promise.resolve({ view: "history", from: "samsung-m70h-tv", browse }) }));
-  expect(screen.getByRole("link", { name: "Back to this prize" }).getAttribute("href")).toBe("/items/samsung-m70h-tv#enter-entry");
+  expect(screen.getByRole("link", { name: "Back to this prize" }).getAttribute("href")).toBe("/items/samsung-m70h-tv#entry-action");
 });
 test("funding returns to the exact authorized option even with another entry for the same product", async () => {
   mocks.getAccountContext.mockResolvedValue({ wallet: null, fundingEnabled: false, activity: { source: "stored", activity: [{ ...purchaseActivity, entryId: "ent_22222222222222222222222222222222" }, purchaseActivity] } });
@@ -202,7 +202,7 @@ test("funding preserves the selected count through login and back to the product
     wallet: null, fundingEnabled: false,
   });
   render(await WalletPage({ searchParams: Promise.resolve({ view: "history", from: "samsung-m70h-tv", quantity: "4" }) }));
-  expect(screen.getByRole("link", { name: "Back to this prize" }).getAttribute("href")).toBe("/items/samsung-m70h-tv?quantity=4#enter-entry");
+  expect(screen.getByRole("link", { name: "Back to this prize" }).getAttribute("href")).toBe("/items/samsung-m70h-tv?quantity=4#entry-action");
 });
 
 test.each(["expired", "cancelled", "redeemed", "issuance_pending", "issuance_failed"])("%s never requests a saved code", async rewardStatus => {
@@ -260,7 +260,7 @@ test.each(["samsung-m70h-tv", "not-in-the-catalog", "https://evil.test", ["samsu
   render(await WalletPage({ searchParams: Promise.resolve({ view: "history", from }) }));
   const link = screen.queryByRole("link", { name: "Back to this prize" });
   if (from === "samsung-m70h-tv") {
-    expect(link?.getAttribute("href")).toBe("/items/samsung-m70h-tv#enter-entry");
+    expect(link?.getAttribute("href")).toBe("/items/samsung-m70h-tv#entry-action");
   } else {
     expect(link).toBeNull();
   }

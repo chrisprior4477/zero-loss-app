@@ -17,6 +17,8 @@ import { useEntryWalletFunding } from "@/lib/wallet/wallet-funding-context";
 import { acknowledgeExtraEntryExplainer, confirmPendingEntryRequest, createPreviewEntry, listPendingEntryRequests, resetExtraEntryExplainer, resolvePendingEntryRequest } from "@/lib/entries/actions";
 import { ENTRY_REQUEST_CREATED_EVENT, ENTRY_REQUEST_EVENT, RECENT_ENTRY_STORAGE_KEY, undoEntryLabel, type EntryRequest } from "@/lib/entries/request";
 import type { EntryRequestHead } from "@/lib/entries/request-head";
+import { entryCountdownMessage } from "@/lib/entries/request";
+import { rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import { clearEntryIntent, productEntryHref, readEntryIntent, saveEntryIntent } from "@/lib/entries/return-intent";
 import { restoreDialogTrigger } from "@/components/account/dialog-keyboard";
 import quantityTicketStyles from "./entry-quantity-ticket.module.css";
@@ -313,8 +315,11 @@ export function DemoParticipationPanel({
   }, [router, state]);
 
   useEffect(() => {
-    if (state.status === "request" || state.status === "succeeded") clearEntryIntent(productSlug);
-  }, [productSlug, state.status]);
+    if (state.status === "request" || state.status === "succeeded") {
+      rememberResultOrigin(productSlug, browseReturnHref);
+      clearEntryIntent(productSlug);
+    }
+  }, [productSlug, browseReturnHref, state.status]);
 
   useEffect(() => {
     const receive = (event: Event) => {
@@ -399,6 +404,7 @@ export function DemoParticipationPanel({
           const entryId = result.request.href ? new URL(result.request.href, window.location.origin).searchParams.get("entry") : null;
           sessionStorage.setItem(RECENT_ENTRY_STORAGE_KEY, JSON.stringify({ slug: result.request.slug, entryId, at: Date.now() }));
         } catch { /* The accepted entry is still saved in the database. */ }
+        rememberResultOrigin(productSlug, browseReturnHref);
         router.replace(result.request.href ?? "/account/entries");
       } else if (result.request.status === "pending") {
         setUndoError("Still checking this saved request. Confirm again or wait for the automatic result.");
@@ -465,7 +471,7 @@ export function DemoParticipationPanel({
       {requestReceipt?.status === "pending" ? <div ref={pendingReceiptRef} className="mt-3 rounded-xl border border-[#ff9a45] bg-[#ff6a00] p-3 text-sm text-[#00132e]" role="status">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <p className="font-extrabold">{undoSeconds > 0 ? "Entry submitted · Undo available" : "Checking your saved entry…"}</p>
+            <p className="font-extrabold">{undoSeconds > 0 ? entryCountdownMessage(requestReceipt) : "Checking your saved entry…"}</p>
             <p className="mt-1 text-xs text-[#00132e]/80">{requestReceipt.quantity} {requestReceipt.quantity === 1 ? "ticket" : "tickets"} · ${(requestReceipt.amountCents / 100).toFixed(2)} reserved from your Playable Wallet.</p>
             <p className="mt-1 text-xs text-[#00132e]/80">The header counts active entries after confirmation. Undo releases this hold.</p>
           </div>
@@ -474,7 +480,7 @@ export function DemoParticipationPanel({
         {undoError ? <p role="alert" className="mt-2 text-xs font-bold text-[#00132e]">{undoError}</p> : null}
         <div className={`mt-2 grid gap-2 ${undoSeconds > 0 ? "grid-cols-2" : "grid-cols-1"}`}>
           {undoSeconds > 0 ? <button type="button" disabled={undoBusy} onClick={() => void undoEntry()} className="min-h-11 rounded-lg bg-[#bcecff] px-2 font-bold text-[#00132e] transition hover:bg-[#def6ff] disabled:opacity-60">{undoEntryLabel(requestReceipt.quantity)}</button> : null}
-          <button type="button" disabled={undoBusy} onClick={() => void confirmEntry()} className="min-h-11 rounded-lg bg-[#31e800] px-2 font-extrabold text-[#002719] transition hover:bg-[#66f34c] disabled:opacity-60">{undoBusy ? "Checking…" : "Confirm entry"}</button>
+          <button type="button" disabled={undoBusy} onClick={() => void confirmEntry()} className="min-h-11 rounded-lg bg-[#31e800] px-2 font-extrabold text-[#002719] transition hover:bg-[#66f34c] disabled:opacity-60">{undoBusy ? "Checking…" : "Confirm now"}</button>
         </div>
       </div> : null}
       {requestReceipt && requestReceipt.status !== "pending" ? <div className="mt-2 flex flex-wrap items-baseline gap-x-2 rounded-lg bg-[#062b4d] px-3 py-2 text-xs leading-4" role="status">
@@ -526,7 +532,7 @@ export function DemoParticipationPanel({
           <input type="hidden" name="reviewedEntryPrice" value={Math.round(entryPrice * 100)} />
           <input type="hidden" name="shareWithCrew" value="no" />
           <button ref={recoveryAction} id="entry-action" type="submit" disabled={entryBusy || !requestHead.ready || (!uncertain && invalidQuantity !== null)} data-funding-cue={showFundingSweep ? "light-sweep" : undefined} className={`${compact ? compactStyles.enter : "mt-3"} min-h-12 w-full rounded-xl bg-[#31e800] px-5 py-3 text-base font-extrabold text-[#00132e] transition hover:bg-[#66f34c] disabled:cursor-wait disabled:opacity-60 ${showFundingSweep ? entryActionStyles.fundingSweep : ""}`}>
-            <span className={showFundingSweep ? entryActionStyles.buttonLabel : undefined}>{pending ? `Confirming ${quantity === 1 ? "entry" : "entries"}…` : uncertain ? "Check saved submission" : requestReceipt?.status === "pending" ? "Entry awaiting confirmation…" : state.status === "succeeded" ? `${quantity === 1 ? "Entry" : "Entries"} confirmed` : `Enter for $${total.toFixed(2)}`}</span>
+            <span className={showFundingSweep ? entryActionStyles.buttonLabel : undefined}>{pending ? `Confirming ${quantity === 1 ? "entry" : "entries"}…` : uncertain ? "Check saved submission" : requestReceipt?.status === "pending" ? "Countdown in progress…" : state.status === "succeeded" ? `${quantity === 1 ? "Entry" : "Entries"} confirmed` : `Enter for $${total.toFixed(2)}`}</span>
           </button>
         </form>
       ) : invalidQuantity !== null ? (

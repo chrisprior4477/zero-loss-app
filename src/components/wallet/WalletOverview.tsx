@@ -25,7 +25,8 @@ import type { DemoWalletHistoryVisibility } from "@/lib/wallet/demo-history";
 import type { FundingContinuation } from "@/lib/wallet/funding-navigation";
 import { depositRequestKeyPattern } from "@/lib/payments/provider";
 
-export function WalletOverview({ wallet, ledgerEntries, demoHistoryVisibility, activity, selectedTransaction, fundingEnabled = false, requestKey = "", recoveryKey, depositRow, depositAction, weeklyDeposit, fromDeposits, depositList, requests = null, savedCard = null, savedCards, cardUnavailable = false, returnToProduct, returnUnavailable = false, displayName, initialSection, timeZone, restoreLedgerView, transactionRetryHref, hiddenProducts, notificationReturnHref, ordersReturnHref, ordersFilter, transactionSearch, landOnBalance = false, unavailablePanel = false }:   {
+export function WalletOverview({ personalDemo = false, wallet, ledgerEntries, demoHistoryVisibility, activity, selectedTransaction, fundingEnabled = false, requestKey = "", recoveryKey, depositRow, depositAction, weeklyDeposit, fromDeposits, depositList, requests = null, savedCard = null, savedCards, cardUnavailable = false, returnToProduct, returnUnavailable = false, displayName, initialSection, timeZone, restoreLedgerView, transactionRetryHref, hiddenProducts, notificationReturnHref, ordersReturnHref, ordersFilter, transactionSearch, landOnBalance = false, unavailablePanel = false }:   {
+  personalDemo?: boolean;
   timeZone?: string;
   restoreLedgerView?: boolean;
   hiddenProducts?: ReadonlySet<string>;
@@ -144,7 +145,7 @@ export function WalletOverview({ wallet, ledgerEntries, demoHistoryVisibility, a
 
       <section id="add-funds" className={`${styles.ticketPanel} ${styles.funding} ${demo ? styles.fundingDashboard : ""}`} aria-labelledby="funding-heading">
         <div className={styles.fundingBody}>
-        <div className={styles.sectionHeading}><div><h2 id="funding-heading" tabIndex={-1}>Add funds</h2><p>{canFund ? "Choose an amount and confirm your preview deposit." : "Add playable balance when funding is available for your account."}</p></div>{!demo && <span className={styles.fundingBadge}>Funding</span>}</div>
+        <div className={styles.sectionHeading}><div><h2 id="funding-heading" tabIndex={-1}>Add funds</h2><p>{personalDemo && canFund && !cardUnavailable ? "A sample card is ready. No real money is charged." : canFund ? "Choose an amount and confirm your preview deposit." : "Add playable balance when funding is available for your account."}</p></div>{!demo && <span className={styles.fundingBadge}>Funding</span>}</div>
         {returnToProduct && !recoveryKey ? <div className={styles.fundingReturn}><p>{returnToProduct.invalidQuantity
           ? "This link has an invalid entry quantity. Return to the prize or saved entry to choose a quantity before funding it."
           : returnToProduct.selectionUnavailable

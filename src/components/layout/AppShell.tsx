@@ -19,6 +19,7 @@ import { MobileLogoSizeProvider } from "./MobileLogoSizeProvider";
 import { MobileLogoSizeTrialBar } from "./MobileLogoSizeTrialBar";
 import { isPreviewDataEnvironment } from "@/lib/preview/environment";
 import { demoEnabled } from "@/lib/personal-demo/server";
+import { PersonalDemoSession } from "./PersonalDemoSession";
 import { PersonalDemo } from "./PersonalDemo";
 import { TimeZoneProvider } from "@/components/account/TimeZoneProvider";
 import { AccountStateSync } from "@/components/account/AccountStateSync";
@@ -39,9 +40,11 @@ export async function AppShell({ children }: AppShellProps) {
     account ? getNotificationSnapshot() : Promise.resolve(null),
     getOfferingAvailability(),
   ]);
+  const deposit = account?.personalDemo ? account.wallet?.entries.find(entry => entry.entry_type === "DEPOSIT") : undefined;
   const demoOutcomeMarks = getDemoOutcomeMarks(availability);
   for (const slug of resolvedCatalogSlugs(account?.activity)) delete demoOutcomeMarks[slug];
   return (
+    <PersonalDemoSession active={Boolean(account?.personalDemo)}>
     <DemoOutcomeMarksProvider value={demoOutcomeMarks}>
     <TimeZoneProvider value={account?.timezone ?? "America/New_York"} locale={account?.preferredLocale}>
     <NotificationProvider key={account?.userId ?? "guest"} initial={notifications} initialPopupStyle={account?.notificationPopupStyle ?? "rounded"} initialSpeed={account?.notificationBannerSpeed ?? 5} initialDisplaySeconds={account?.notificationBannerDisplaySeconds ?? 6} initialEnabled={account?.headerNotificationsEnabled ?? true} initialStyle={account?.notificationBannerStyle ?? "capsule"}>
@@ -56,7 +59,7 @@ export async function AppShell({ children }: AppShellProps) {
         Skip to content
       </a>
       <SiteHeader />
-      {demoEnabled() && (!account || account.personalDemo) && !sessionUnavailable ? <PersonalDemo hasDemoAccount={Boolean(account?.personalDemo)} /> : null}
+      {demoEnabled() && (!account || account.personalDemo) ? <PersonalDemo inviteOnly={sessionUnavailable} walletBalance={account?.wallet?.balanceCents} latestDeposit={deposit && { id: deposit.id, amount: deposit.amount }} hasDemoAccount={Boolean(account?.personalDemo)} /> : null}
       <AccountHistoryReturn accountLinks={Boolean(account)} />
       {account ? <AccountStateSync key={account.userId} accountId={account.userId} balanceCents={account.wallet?.balanceCents ?? null} activeCount={account.activity.activeCount}
         offerRevision={JSON.stringify(account.activity.activity.filter(item => item.completionOptionId)
@@ -79,5 +82,6 @@ export async function AppShell({ children }: AppShellProps) {
     </NotificationProvider>
     </TimeZoneProvider>
     </DemoOutcomeMarksProvider>
+    </PersonalDemoSession>
   );
 }

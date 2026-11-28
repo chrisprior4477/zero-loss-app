@@ -59,7 +59,7 @@ test("a refreshed entry exposes an owner-scoped hold even while the latest reque
   fireEvent.click(screen.getByRole("button", { name: "Add more entries to PlayStation 5" }));
   fireEvent.click(screen.getByRole("checkbox", { name: /approve this demo entry transaction/i }));
   view.rerender(<EntryPageActions {...props} balanceCents={2200} requestHead={{ ready: false, requestId: null }} initialReceipt={pending} />);
-  expect(screen.getByText("Your pending entry")).toBeTruthy();
+  expect(screen.getByText(/will confirm when the timer ends/)).toBeTruthy();
   expect(screen.getByRole("button", { name: /undo.*entr/i })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Confirm entry for $1" })).toBeNull();
   expect(createPreviewEntry).not.toHaveBeenCalled();
@@ -140,7 +140,7 @@ test("reserving the full balance never asks to fund the same 24 entries a second
   const view = render(<EntryPageActions {...props} remaining={100} initialQuantity={24} resumeReview />);
   fireEvent.click(screen.getByRole("checkbox", { name: /approve this demo entry transaction/i }));
   fireEvent.click(screen.getByRole("button", { name: "Confirm 24 entries for $24" }));
-  await screen.findByRole("button", { name: "Confirm entry" });
+  await screen.findByRole("button", { name: "Confirm now" });
   // Revalidation sees the hold deducted, including when it fills the pool.
   view.rerender(<EntryPageActions {...props} remaining={0} balanceCents={0} initialQuantity={24} resumeReview />);
   expect(screen.queryByRole("link", { name: "Add funds" })).toBeNull();
@@ -155,9 +155,9 @@ test("a reloaded pending hold is recovered even with zero balance and no unreser
   const request = pendingReceipt();
   confirmPendingEntryRequest.mockResolvedValue({ request: { ...request, status: "accepted", href: "/account/entries", entryId: props.entryId } });
   render(<EntryPageActions {...props} remaining={0} balanceCents={0} initialReceipt={request} resumeReview />);
-  expect(screen.getByText("Your pending entry")).toBeTruthy();
+  expect(screen.getByText(/will confirm when the timer ends/)).toBeTruthy();
   expect(screen.queryByRole("link", { name: "Add funds" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Confirm entry" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm now" }));
   await waitFor(() => expect(replace).toHaveBeenCalledWith(`/account/entries/${props.entryId}#entry-details-intro`));
   expect(createPreviewEntry).not.toHaveBeenCalled();
   expect(screen.queryByRole("link", { name: "Add funds" })).toBeNull();
@@ -351,12 +351,12 @@ test("pending entry can be confirmed here without a checkout redirect", async ()
   fireEvent.click(screen.getByRole("button", { name: "Add more entries to PlayStation 5" }));
   fireEvent.click(screen.getByRole("checkbox", { name: /approve this demo entry transaction/i }));
   fireEvent.click(screen.getByRole("button", { name: "Confirm entry for $1" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Confirm entry" })).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Confirm now" })).toBeTruthy());
   expect(screen.getByText(/header counts active entries after confirmation/)).toBeTruthy();
-  expect(screen.getByText(/Entry submitted · Undo available/).closest("[role='status']")?.className).toContain("receiptBox");
+  expect(screen.getByText(/will confirm when the timer ends/).closest("[role='status']")?.className).toContain("receiptBox");
   expect(screen.getByRole("timer", { name: /seconds left to undo/ })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Undo entry" })).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Confirm entry" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm now" }));
   await waitFor(() => expect(screen.getByText(/new entry is confirmed and saved in My Activity/)).toBeTruthy());
   expect(confirmPendingEntryRequest).toHaveBeenCalledWith(request.requestId);
   expect(refresh).toHaveBeenCalled();
@@ -376,8 +376,8 @@ test("an additional entry that closes the pool opens its purchase option", async
   fireEvent.click(screen.getByRole("button", { name: "Add more entries to PlayStation 5" }));
   fireEvent.click(screen.getByRole("checkbox", { name: /approve this demo entry transaction/i }));
   fireEvent.click(screen.getByRole("button", { name: "Confirm entry for $1" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Confirm entry" })).toBeTruthy());
-  fireEvent.click(screen.getByRole("button", { name: "Confirm entry" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Confirm now" })).toBeTruthy());
+  fireEvent.click(screen.getByRole("button", { name: "Confirm now" }));
   await waitFor(() => expect(replace).toHaveBeenCalledWith(destination));
 });
 
@@ -395,8 +395,8 @@ test("an additional winning entry goes to the highlighted win in My Activity", a
   fireEvent.click(screen.getByRole("button", { name: "Add more entries to PlayStation 5" }));
   fireEvent.click(screen.getByRole("checkbox", { name: /approve this demo entry transaction/i }));
   fireEvent.click(screen.getByRole("button", { name: "Confirm entry for $1" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Confirm entry" })).toBeTruthy());
-  fireEvent.click(screen.getByRole("button", { name: "Confirm entry" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Confirm now" })).toBeTruthy());
+  fireEvent.click(screen.getByRole("button", { name: "Confirm now" }));
   await waitFor(() => expect(replace).toHaveBeenCalledWith("/account/entries?filter=prize&viewed=ent_1234"));
 });
 
@@ -425,8 +425,8 @@ test("a pending last-ticket purchase returns to My Activity after confirmation",
   fireEvent.click(screen.getByRole("button", { name: "Add more entries to PlayStation 5" }));
   fireEvent.click(screen.getByRole("checkbox", { name: /approve this demo entry transaction/i }));
   fireEvent.click(screen.getByRole("button", { name: "Confirm entry for $1" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Confirm entry" })).toBeTruthy());
-  fireEvent.click(screen.getByRole("button", { name: "Confirm entry" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Confirm now" })).toBeTruthy());
+  fireEvent.click(screen.getByRole("button", { name: "Confirm now" }));
   await waitFor(() => expect(replace).toHaveBeenCalledWith("/account/entries?viewed=ent_1234"));
 });
 
