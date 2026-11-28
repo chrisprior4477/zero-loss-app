@@ -73,7 +73,7 @@ export function sharedDestination(input: string): string | null {
   const result = new URL(url.pathname, origin);
   for (const [key, value] of url.searchParams) {
     if ((key === "from" && url.pathname.startsWith("/items/") ||
-         key === "browse" && url.pathname === "/account/wallet") && isPublicShoppingOrigin(value)) {
+         (key === "browse" || key === "rewardBrowse") && url.pathname === "/account/wallet") && isPublicShoppingOrigin(value)) {
       const browse = sharedDestination(value);
       if (browse) result.searchParams.set(key, browse);
     }
@@ -89,7 +89,10 @@ export function sharedDestination(input: string): string | null {
   if (/^#[a-z][a-z0-9_-]{0,90}$/.test(url.hash)) result.hash = url.hash;
   if ((result.pathname + result.search + result.hash).length > 600 &&
       isPublicShoppingOrigin(result.searchParams.get("from") ?? "")) result.searchParams.delete("from");
-  if ((result.pathname + result.search + result.hash).length > 600) result.searchParams.delete("browse");
+  if ((result.pathname + result.search + result.hash).length > 600) {
+    result.searchParams.delete("browse");
+    result.searchParams.delete("rewardBrowse");
+  }
   const path = result.pathname + result.search + result.hash;
   return path.length <= 600 ? path : null;
 }

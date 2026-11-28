@@ -167,7 +167,7 @@ test("an accepted scripted winner keeps its public shopping origin on the wallet
     window.dispatchEvent(new CustomEvent(ENTRY_REQUEST_EVENT, { detail: { ...request, status: "accepted",
       href: "/account/wallet?reward=dunkin-25-gift-card&rewardId=11111111-1111-4111-8111-111111111111" } }));
   });
-  await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/account/wallet?reward=dunkin-25-gift-card&rewardId=11111111-1111-4111-8111-111111111111&browse=" + encodeURIComponent(browse)));
+  await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/account/wallet?reward=dunkin-25-gift-card&rewardId=11111111-1111-4111-8111-111111111111&rewardBrowse=" + encodeURIComponent(browse)));
   expect(screen.queryByRole("heading", { name: "Share this find" })).toBeNull();
 });
 

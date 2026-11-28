@@ -12,7 +12,7 @@ describe("shopping views shared between demo devices", () => {
   });
   it("keeps the Ending Soon card in rewards and funding without sending private return routes", () => {
     const browse = "/?ending-prize=headphones#ending-soon";
-    for (const [path, key] of [["/items/headphones", "from"], ["/account/wallet", "browse"]]) {
+    for (const [path, key] of [["/items/headphones", "from"], ["/account/wallet", "browse"], ["/account/wallet", "rewardBrowse"]]) {
       const destination = path + "?" + new URLSearchParams({ [key]: browse });
       expect(sharedDestination(destination)).toBe(destination);
       expect(sharedDestination(path + "?" + new URLSearchParams({ [key]: "/account/favorites?tab=shared" }))).toBe(path);

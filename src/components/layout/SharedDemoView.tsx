@@ -303,7 +303,7 @@ export function SharedDemoView({
         return;
       }
       const destination = new URL(target.url, location.origin);
-      const browse = destination.searchParams.get("browse");
+      const browse = destination.searchParams.get("rewardBrowse");
       const reward = destination.searchParams.get("reward");
       if (destination.pathname === "/account/wallet" && browse && reward) rememberResultOrigin(reward, browse);
       if (target.url !== url) {

@@ -61,7 +61,7 @@ export function rewardResultWithShoppingOrigin(href: string, browseReturn?: stri
     ? productBrowseReturnPath(sharedDestination(browseReturn))
     : null;
   if (!origin || origin === "/" || !href.startsWith("/account/wallet?reward=")) return href;
-  return href + "&browse=" + encodeURIComponent(origin);
+  return href + "&rewardBrowse=" + encodeURIComponent(origin);
 }
 
 export function clearViewedProduct(slug?: string): void {
