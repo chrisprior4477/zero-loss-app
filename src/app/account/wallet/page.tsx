@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/personal-demo/shopper";
 import { DemoPaymentProvider } from "@/lib/payments/demo-provider";
 import { getDemoProduct } from "@/lib/catalog/demo-products";
+import { isPublicShoppingOrigin } from "@/lib/personal-demo/shared-view";
 import { productBrowseReturnLabel, productBrowseReturnPath } from "@/lib/catalog/product-return";
 import { depositRequestKeyPattern } from "@/lib/payments/provider";
 import { entryFundingAmounts, entryReviewContext, entryReviewFundingHref, entryReviewHref, fundingHref, purchaseOptionHref, type FundingContinuation } from "@/lib/wallet/funding-navigation";
@@ -275,7 +276,10 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
       const fulfillmentReturn = sourceOrder
         ? exactOrderHref(sourceOrder.orderNumber, orderFilter, false, orderNotification, orderContext?.filter, notice)
         : orderContext ? fulfillmentHref(reward.rewardId ?? undefined, orderFilter, false, undefined, orderContext) : undefined;
-      return <WalletRewardDetail firstWin={query.landing === "win" && reward.status === "prize"} claimCheckHref={accountPageReturnPath("/account/wallet", query, "#reward-pass")} orderFilter={orderFilter} fulfillmentReturn={fulfillmentReturn} fromPurchase={fromPurchase} returnTile={query.tile === "1"} returnHistory={fromRewardHistory} returnPrize={rewardPrize === reward.slug ? rewardPrize : undefined} returnView={query.rewards === rewardView ? rewardView : undefined} timeZone={account.timezone} locale={account.preferredLocale} item={reward}
+      const shoppingOrigin = typeof query.browse === "string" && isPublicShoppingOrigin(query.browse)
+        ? productBrowseReturnPath(query.browse) ?? undefined
+        : undefined;
+      return <WalletRewardDetail shoppingOrigin={shoppingOrigin} firstWin={query.landing === "win" && reward.status === "prize"} claimCheckHref={accountPageReturnPath("/account/wallet", query, "#reward-pass")} orderFilter={orderFilter} fulfillmentReturn={fulfillmentReturn} fromPurchase={fromPurchase} returnTile={query.tile === "1"} returnHistory={fromRewardHistory} returnPrize={rewardPrize === reward.slug ? rewardPrize : undefined} returnView={query.rewards === rewardView ? rewardView : undefined} timeZone={account.timezone} locale={account.preferredLocale} item={reward}
         isPreview={account.activity.isPreview} claimedCode={claimedCode} crewMembers={crewMembers} sharedCrewRecipients={sharedCrewRecipients} returnLink={returnLink} checkoutContext={checkoutContext}
         overview={{ activity: account.activity, balanceLabel: account.balanceLabel, fundingEnabled: account.fundingEnabled }} />;
     }
