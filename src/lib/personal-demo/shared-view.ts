@@ -5,6 +5,7 @@ const pages =
   /^\/(?:|browse|rewards\/[a-z0-9-]+|items\/[a-z0-9-]+|faq|about|how-it-works|account(?:\/(?:entries(?:\/ent_[a-f0-9]+)?|favorites|orders|declined-offers|purchase-options\/[a-z0-9-]+|wallet|notifications))?)$/;
 const option = /^[a-zA-Z0-9_.,-]{1,90}$/;
 const keys = new Set([
+  "ending-prize",
   "filter",
   "view",
   "panel",
@@ -71,7 +72,8 @@ export function sharedDestination(input: string): string | null {
   if (url.origin !== origin || !pages.test(url.pathname)) return null;
   const result = new URL(url.pathname, origin);
   for (const [key, value] of url.searchParams) {
-    if (key === "from" && url.pathname.startsWith("/items/") && /^\/browse(?:[?#]|$)/.test(value)) {
+    if ((key === "from" && url.pathname.startsWith("/items/") ||
+         key === "browse" && url.pathname === "/account/wallet") && isPublicShoppingOrigin(value)) {
       const browse = sharedDestination(value);
       if (browse) result.searchParams.set(key, browse);
     }
@@ -79,19 +81,24 @@ export function sharedDestination(input: string): string | null {
     if (
       ["q", "retailer", "subcategory"].includes(key) &&
       url.pathname === "/browse" &&
-      /^[\p{L}\p{N} .’'$&-]{1,80}$/u.test(value)
+      /^[\p{L}\p{N} .’'"“”″$&-]{1,80}$/u.test(value)
     )
       result.searchParams.set(key, value);
   }
   result.searchParams.sort();
   if (/^#[a-z][a-z0-9_-]{0,90}$/.test(url.hash)) result.hash = url.hash;
   if ((result.pathname + result.search + result.hash).length > 600 &&
-      result.searchParams.get("from")?.startsWith("/browse")) result.searchParams.delete("from");
+      isPublicShoppingOrigin(result.searchParams.get("from") ?? "")) result.searchParams.delete("from");
+  if ((result.pathname + result.search + result.hash).length > 600) result.searchParams.delete("browse");
   const path = result.pathname + result.search + result.hash;
   return path.length <= 600 ? path : null;
 }
 
-const surfaces = ["page", "menu", "categories", "filters", "info"] as const;
+export function isPublicShoppingOrigin(value: string) {
+  return /^\/(?:browse(?:[?#]|$)|rewards\/[a-z0-9-]+(?:[?#]|$)|[?#]|$)/.test(value);
+}
+
+const surfaces = ["page", "menu", "categories", "retailers", "filters", "info"] as const;
 export type Surface = (typeof surfaces)[number];
 export type DemoView = {
   seq: number;
@@ -103,6 +110,7 @@ export type DemoView = {
   y: number;
 };
 export type ViewMessage = Omit<DemoView, "seq"> & { code: string };
+export const SHARED_FUNDING_SHORTFALL = "zl-demo-funding-shortfall";
 export const SHARED_ENTRY_SELECTION = "zl-demo-entry-selection";
 
 export function entrySelectionMark(quantity: number, totalCents: number) {

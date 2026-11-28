@@ -192,8 +192,14 @@ export const faqItems: FaqItem[] = [
   },
   {
     id: "enter-a-prize", category: "entries", question: "What is the quickest way to enter a prize?",
-    answer: "You can browse the marketplace and open prize details without an account. To submit a demo entry, sign in or create an account and use the prize’s entry controls. Choose your quantity, check the displayed total, and submit. If you need to sign in or create an account, the selected prize is kept so you can return to it afterward.",
+    answer: "On the demo site, you can browse, add demo funds, and enter a prize without signing up. Choose a prize and the number of entries, check the total, then confirm. If you need demo funds, the site brings you back to the same prize to confirm your entry.",
     keywords: "ticket tickets enter one dollar signup sign up", action: { label: "Browse prizes", href: "/browse" },
+  },
+  {
+    id: "personal-demo-code", category: "account", question: "What is my four-digit demo code?",
+    answer: "The white Demo box shows the four-digit code for your demo. To use your wallet on another device, open Demo on that device, enter the code, then approve the connection on the original device. To share the same demo wallet with a friend, choose Try together and copy the demo link.",
+    keywords: "demo code four digits four digit anonymous guest without signing up try together shared demo phone desktop pairing",
+    action: { label: "Open Zero Loss", href: "/" },
   },
   {
     id: "multiple-entries", category: "entries", question: "Can I enter more than one ticket at a time?",
@@ -940,6 +946,8 @@ export function filterFaqs(query: string, category: FaqCategory): FaqItem[] {
     const text = normalizeFaq(value);
     return (word.length > 3 && text.includes(word)) || (text.match(/[a-z0-9]+/g) ?? []).some(token => singular(token) === singular(word));
   };
+  if (/^(?:demo code|four digits|four digit|try together|shared demo)$/.test(query.trim().toLowerCase()))
+    return category === "all" || category === "account" ? faqItems.filter(item => item.id === "personal-demo-code") : [];
   if (words.join(" ") === "order history") return category === "all" || category === "rewards" ? faqItems.filter(item => item.id === "order-receipt") : [];
   const questionScore = (item: FaqItem) => words.filter(word => matches(item.question, word)).length;
   return faqItems.filter(item => (category === "all" || item.category === category) && (item.id === intent || item.id === related || words.every(word =>

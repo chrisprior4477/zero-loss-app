@@ -10,6 +10,15 @@ describe("shopping views shared between demo devices", () => {
     );
     expect(sharedDestination(asProduct("/account/wallet?reward=secret"))).toBe("/items/headphones");
   });
+  it("keeps the Ending Soon card in rewards and funding without sending private return routes", () => {
+    const browse = "/?ending-prize=headphones#ending-soon";
+    for (const [path, key] of [["/items/headphones", "from"], ["/account/wallet", "browse"]]) {
+      const destination = path + "?" + new URLSearchParams({ [key]: browse });
+      expect(sharedDestination(destination)).toBe(destination);
+      expect(sharedDestination(path + "?" + new URLSearchParams({ [key]: "/account/favorites?tab=shared" }))).toBe(path);
+    }
+    expect(sharedDestination('/browse?q=50%22+TV')).toBe('/browse?q=50%22+TV');
+  });
   it("passes an exact ticket count and price in a marker without changing the selection", () => {
     for (const [quantity, totalCents] of [[3, 300], [2147483647, Number.MAX_SAFE_INTEGER]]) {
       const mark = entrySelectionMark(quantity, totalCents);

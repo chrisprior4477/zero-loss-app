@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ACCOUNT_REFRESH_RELEASED_EVENT, isAccountRefreshHeld } from "@/lib/account/account-state-events";
+import { useDialogBack } from "@/components/account/useDialogBack";
 import { SharedDemoView } from "./SharedDemoView";
 import { OPEN_PRIVATE_DEMO, OPEN_TRY_TOGETHER, usePersonalDemoGuest } from "./PersonalDemoSession";
 import type { DemoView, ViewMessage } from "@/lib/personal-demo/shared-view";
@@ -25,7 +26,7 @@ type Demo = {
   token?: string;
   sharedCode?: string;
 };
-type Panel = "" | "menu" | "device" | "entry" | "wait" | "approve" | "join" | "end" | "ended" | "tip" | "share" | "opening" | "invite-ended";
+type Panel = "" | "menu" | "device" | "entry" | "wait" | "approve" | "join" | "end" | "ended" | "tip" | "share" | "opening" | "invite-ended" | "registered-invite";
 type CopyResult = { personal: boolean; manual: string | null };
 const site = "https://zero-loss-app-git-openai-homepage-experiment-zero-loss.vercel.app/";
 const money = (cents: number) =>
@@ -108,7 +109,7 @@ function onShoppingForm() {
     isAccountRefreshHeld()
   );
 }
-export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inviteOnly = false }: { hasDemoAccount: boolean; latestDeposit?: { id: string; amount: number }; walletBalance?: number; inviteOnly?: boolean }) {
+export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inviteOnly = false, registered = false }: { registered?: boolean; hasDemoAccount: boolean; latestDeposit?: { id: string; amount: number }; walletBalance?: number; inviteOnly?: boolean }) {
   const pathname = usePathname(),
     router = useRouter();
   const [demo, setDemo] = useState<Demo | null>(null),
@@ -169,7 +170,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     setPanel("tip");
   }, []);
   const close = useCallback(() => {
-    if (panel === "join" || panel === "opening" || panel === "invite-ended") {
+    if (panel === "join" || panel === "opening" || panel === "invite-ended" || panel === "registered-invite") {
       finishLink();
       invite.current = "";
       if (!hasDemoAccount && current.current) router.refresh();
@@ -181,6 +182,18 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     setMessage("");
     (originChip.current ?? chip.current)?.focus({ preventScroll: true });
   }, [panel, hasDemoAccount, router]);
+  const transientPanel = ["menu", "share", "device", "entry", "end"].includes(panel);
+  useDialogBack(transientPanel && !authPage, close, busy, true, false, "personal-demo-tools");
+  useEffect(() => {
+    if (!registered || authPage) return;
+    function checkInvitation() {
+      const token = linkInAddress();
+      setPanel(/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(token) ? "registered-invite" : "");
+    }
+    checkInvitation();
+    window.addEventListener("hashchange", checkInvitation);
+    return () => window.removeEventListener("hashchange", checkInvitation);
+  }, [registered, authPage, pathname]);
   const update = useCallback(
     (data: Demo, action = "state") => {
       const previous = current.current;
@@ -193,7 +206,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       )
         setPanel("ended");
       else if (data.pending && previous?.pending !== data.pending) setPanel("approve");
-      else if (data.notice?.kind === "connected" && previous?.notice?.kind !== "connected") {
+      else if (data.notice?.kind === "connected" && (previous?.notice?.kind !== "connected" || previous?.code !== data.code || previous?.waiting)) {
         setPanel("menu");
         setMessage("Connected. Both devices now use demo " + data.code + ".");
       } else if (data.notice?.kind === "declined" && previous?.notice?.kind !== "declined") {
@@ -250,7 +263,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     return () => media.removeEventListener("change", sync);
   }, []);
   useEffect(() => {
-    if (authPage || inviteOnly && !linkInAddress()) return;
+    if (registered || authPage || inviteOnly && !linkInAddress()) return;
     if (linkInAddress() && !invite.current) setPanel("opening");
     let live = true,
       timer: ReturnType<typeof setTimeout>,
@@ -327,7 +340,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("hashchange", onFocus);
     };
-  }, [authPage, hasDemoAccount, inviteOnly, router, update, attempt]);
+  }, [registered, authPage, hasDemoAccount, inviteOnly, router, update, attempt]);
   useEffect(() => {
     if (authPage || collapsed || !hasDemoAccount || !demo || panel || tipSeen.current || seenTip() || demo.guest) return;
     let seconds = 0;
@@ -486,7 +499,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       window.removeEventListener(OPEN_TRY_TOGETHER, openTryTogether);
     };
   }, []);
-  if (authPage || (!demo && !error && panel !== "opening" && panel !== "invite-ended")) return null;
+  if (authPage || registered && panel !== "registered-invite" ||
+      (!demo && !error && panel !== "opening" && panel !== "invite-ended" && panel !== "registered-invite")) return null;
   const openMenu = () => {
     if (panel) close();
     else
@@ -511,6 +525,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     join: "Join demo " + offer + "?",
     end: demo && demo.guests > 1 ? "End sharing for all " + demo.guests + " guests?" : "End guest sharing?",
     "invite-ended": "Your friend’s shared demo has ended",
+    "registered-invite": "Join your friend’s demo",
     ended: "Your friend ended sharing",
     tip: "Your demo code is " + demo?.code,
   }[panel || "menu"];
@@ -521,6 +536,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           key={demo.code}
           code={demo.code}
           canLeadInitially={!demo.guest && demo.notice?.kind !== "connected"}
+          following={watchingSharedDemo}
+          followExistingView={demo.guest || demo.notice?.kind === "connected"}
+          onShortfall={(kind, cents) => showFunds("Your friend needs " + money(cents) + " more to " + (kind === "entry" ? "enter this prize." : "complete this purchase."))}
           view={demo.view}
           paused={["opening", "invite-ended", "join", "entry", "end", "ended", "approve", "wait"].includes(panel)}
           onFundingReview={amount => showFunds("Your friend selected " + money(amount) + " in demo funds.")}
@@ -529,13 +547,13 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         />
       )}
       <div className={styles.anchor}>
-        {demo && <button type="button" disabled={panel === "join" || panel === "opening"} className={styles.together} aria-label={collapsed ? "Expand demo tabs" : "Try together"} aria-expanded={!collapsed && panel === "share"} onClick={event => {
+        {demo && !registered && <button type="button" disabled={panel === "join" || panel === "opening"} className={styles.together} aria-label={collapsed ? "Expand demo tabs" : "Try together"} aria-expanded={!collapsed && panel === "share"} onClick={event => {
           originChip.current = event.currentTarget;
           if (collapsed) collapseTabs(false);
           else if (panel === "share") close();
           else open("share");
         }}><LinkIcon />{!collapsed && "Try together"}</button>}
-        <button
+        {!registered && <button
           ref={chip}
           className={styles.chip}
           type="button"
@@ -551,7 +569,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         >
           <LinkIcon />
           {!collapsed && <span>{demo?.guest ? "Shared demo" : "Demo"} · <b ref={digits}>{demo?.code ?? "…"}</b></span>}
-        </button>
+        </button>}
         {!panel && watchingSharedDemo && fundsNotice && <div role="status" className={styles.fundsNotice}>{fundsNotice}</div>}
         {panel && (
           <section
@@ -635,7 +653,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                 </div>
                 {!demo.guest && demo.sharing && (
                   <div className={styles.manage}>
-                    <span>{demo.guests > 1 ? demo.guests + " guests connected" : demo.guests === 1 ? "Guest connected" : "Sharing link active"}</span>
+                    <span>{demo.guests > 1 ? demo.guests + " guests have access" : demo.guests === 1 ? "1 guest has access" : "Sharing link active"}</span>
                     <button onClick={() => open("end")}>End guest sharing</button>
                   </div>
                 )}
@@ -650,6 +668,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                   On your desktop, open <b>Demo</b> and choose <b>Enter code from my phone</b>. Then approve
                   the connection on this phone.
                 </p>
+                <button type="button" onClick={() => { setCode(""); open("entry"); }}>Enter a code on this device</button>
               </>
             )}
             {panel === "entry" && (
@@ -662,6 +681,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                 <label htmlFor="personal-demo-code">
                   Use the four digits in the white Demo box on your phone.
                 </label>
+                {demo && demo.balance > 0 && <p>This device will switch from its {money(demo.balance)} demo wallet to the wallet on your phone. These balances stay separate.</p>}
                 <div className={styles.row}>
                   <input
                     id="personal-demo-code"
@@ -738,6 +758,19 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                   </button>
                   <button onClick={() => open("menu")}>Keep sharing</button>
                 </div>
+              </>
+            )}
+            {panel === "registered-invite" && (
+              <>
+                <p>You’re signed in to your Zero Loss account. Open this invitation in a private or incognito window to join your friend’s demo and keep this account open here.</p>
+                <button type="button" onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(location.href);
+                    setMessage("Invitation link copied.");
+                  } catch {
+                    setMessage("Copy the invitation link from your browser’s address bar.");
+                  }
+                }}>Copy invitation link</button>
               </>
             )}
             {panel === "invite-ended" && (

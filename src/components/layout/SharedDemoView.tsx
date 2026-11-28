@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import {
   entrySelectionMark,
+  SHARED_FUNDING_SHORTFALL,
   readEntrySelectionMark,
   SHARED_ENTRY_SELECTION,
   sharedDestination,
@@ -12,6 +13,7 @@ import {
   type Surface,
   type ViewMessage,
 } from "@/lib/personal-demo/shared-view";
+import { rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import styles from "./personal-demo.module.css";
 
 // Only these read-only disclosures can open on the other screen. Every
@@ -19,6 +21,7 @@ import styles from "./personal-demo.module.css";
 const disclosures = {
   menu: ['button[aria-label="Open account menu"]', 'button[aria-label="Close account menu"]'],
   categories: ["button[data-browse-categories]", 'dialog[open] button[aria-label="Close browse options"]'],
+  retailers: ["button[data-browse-categories]", 'dialog[open] button[aria-label="Close browse options"]'],
   filters: ["button[data-browse-filter]", 'dialog[open] button[aria-label="Close browse options"]'],
   info: ["button[data-demo-product-info]", "dialog[open] button[data-demo-close-info]"],
 } as const;
@@ -31,7 +34,10 @@ function visible(selector: string) {
 }
 function surface(): Surface {
   for (const [name, [opener]] of Object.entries(disclosures)) {
-    if (document.querySelector(opener + '[aria-expanded="true"]')) return name as Surface;
+    if (!document.querySelector(opener + '[aria-expanded="true"]')) continue;
+    if (name === "categories" && visible('dialog[open] button[data-demo-picker-mode="retailers"][aria-pressed="true"]'))
+      return "retailers";
+    return name as Surface;
   }
   return "page";
 }
@@ -71,6 +77,9 @@ function paint(view: DemoView) {
 export function SharedDemoView({
   code,
   canLeadInitially,
+  followExistingView,
+  following,
+  onShortfall,
   onFundingReview,
   onEntrySelection,
   view,
@@ -79,6 +88,9 @@ export function SharedDemoView({
 }: {
   code: string;
   canLeadInitially: boolean;
+  followExistingView: boolean;
+  following: boolean;
+  onShortfall: (kind: "entry" | "purchase", cents: number) => void;
   onFundingReview?: (cents: number) => void;
   onEntrySelection?: (quantity: number, totalCents: number) => void;
   view: DemoView | null;
@@ -86,10 +98,10 @@ export function SharedDemoView({
   send: (value: ViewMessage) => Promise<DemoView | null>;
 }) {
   const router = useRouter();
-  const latest = useRef({ canLeadInitially, view, paused, onFundingReview, onEntrySelection });
+  const latest = useRef({ canLeadInitially, followExistingView, following, view, paused, onFundingReview, onEntrySelection, onShortfall });
   useEffect(() => {
-    latest.current = { canLeadInitially, view, paused, onFundingReview, onEntrySelection };
-  }, [canLeadInitially, view, paused, onFundingReview, onEntrySelection]);
+    latest.current = { canLeadInitially, followExistingView, following, view, paused, onFundingReview, onEntrySelection, onShortfall };
+  }, [canLeadInitially, followExistingView, following, view, paused, onFundingReview, onEntrySelection, onShortfall]);
   useEffect(() => {
     const source = (tabId ??= crypto.randomUUID());
     let live = true,
@@ -104,6 +116,7 @@ export function SharedDemoView({
     let target: DemoView | null = null,
       navigating = "",
       navigateStarted = 0;
+    let pickerOpenStarted = 0;
     let pendingTap: Pick<DemoView, "mark" | "x" | "y"> | null = null;
     let lastPulse: Pick<DemoView, "mark" | "x" | "y"> | null = null,
       pulseTime = 0;
@@ -173,6 +186,13 @@ export function SharedDemoView({
       pendingTap = { mark: "fund" + amount, x: 500, y: 500 };
       localIntent = true;
     }
+    function shortfall(event: Event) {
+      const { kind, cents } = (event as CustomEvent<{ kind: string; cents: number }>).detail ?? {};
+      if ((kind !== "entry" && kind !== "purchase") || !Number.isSafeInteger(cents) || cents < 1) return;
+      if (kind === "entry" ? !location.pathname.startsWith("/items/") : !location.pathname.startsWith("/account/purchase-options/")) return;
+      pendingTap = { mark: (kind === "entry" ? "need" : "buy") + cents, x: 500, y: 500 };
+      localIntent = true;
+    }
     function entrySelection(event: Event) {
       const selection = (event as CustomEvent<{ quantity: number; totalCents: number }>).detail;
       if (!selection || !location.pathname.startsWith("/items/")) return;
@@ -229,13 +249,13 @@ export function SharedDemoView({
           sessionStorage.removeItem(handoffKey);
           arrived = handoff?.url === url && Date.now() - handoff.at < 30000;
         } catch {}
-        // Keep a product opened directly in this document ahead of an older shared view.
+        // A guest joining or a newly paired device can start from the presenter’s current page.
         const navigation = performance.getEntriesByType("navigation")[0];
-        if (!arrived && url.startsWith("/items/") && navigation &&
+        if (!arrived && (!state.followExistingView || url.startsWith("/items/")) && navigation &&
             new URL(navigation.name).pathname === location.pathname && remote) {
           seen = remote.seq;
         }
-        if (arrived || (!remote && state.canLeadInitially)) publish(url, panel, null);
+        if (arrived || (state.canLeadInitially && (!remote || !state.following))) publish(url, panel, null);
       }
       // Re-establish the current page if a visitor joins after the previous
       // view expired during a long idle period.
@@ -264,14 +284,16 @@ export function SharedDemoView({
       if (!sending && !queued && remote && remote.seq > seen) {
         seen = remote.seq;
         lastSharedAt = Date.now();
-        if (remote.source !== source && sharedDestination(remote.url) === remote.url) {
+        if (state.following && remote.source !== source && sharedDestination(remote.url) === remote.url) {
           target = remote;
           navigating = "";
+          pickerOpenStarted = 0;
           localIntent = false;
         }
       }
       if (
         !target ||
+        !state.following ||
         state.paused ||
         (editingField && editingField === document.activeElement) ||
         isAccountRefreshHeld()
@@ -280,6 +302,10 @@ export function SharedDemoView({
         lastSurface = panel;
         return;
       }
+      const destination = new URL(target.url, location.origin);
+      const browse = destination.searchParams.get("browse");
+      const reward = destination.searchParams.get("reward");
+      if (destination.pathname === "/account/wallet" && browse && reward) rememberResultOrigin(reward, browse);
       if (target.url !== url) {
         if (navigating !== target.url) {
           navigating = target.url;
@@ -293,23 +319,41 @@ export function SharedDemoView({
         return;
       }
       navigating = "";
-      if (panel !== target.surface) {
-        if (panel !== "page") visible(disclosures[panel][1])?.click();
-        if (target.surface !== "page") visible(disclosures[target.surface][0])?.click();
+      const targetPanel = target.surface;
+      if (panel !== targetPanel) {
+        const browsingMode = panel === "categories" || panel === "retailers";
+        const targetMode = targetPanel === "categories" || targetPanel === "retailers";
+        if (!(browsingMode && targetMode)) {
+          if (panel !== "page") visible(disclosures[panel][1])?.click();
+          if (target.surface !== "page" && !pickerOpenStarted) {
+            visible(disclosures[target.surface][0])?.click();
+            if (targetMode) pickerOpenStarted = Date.now();
+          }
+        }
+        if (targetMode) {
+          const choice = visible('dialog[open] button[data-demo-picker-mode="' + targetPanel + '"]');
+          if (choice?.getAttribute("aria-pressed") === "false") choice.click();
+          if (!choice && pickerOpenStarted && Date.now() - pickerOpenStarted < 1200) return;
+        }
       }
-      if (/^fund[1-9]\d{2,15}$/.test(target.mark) && target.url.startsWith("/account/wallet")) {
+      const short = /^(need|buy)([1-9]\d{0,15})$/.exec(target.mark);
+      if (short) {
+        state.onShortfall(short[1] === "need" ? "entry" : "purchase", Number(short[2]));
+      } else if (/^fund[1-9]\d{2,15}$/.test(target.mark) && target.url.startsWith("/account/wallet")) {
         state.onFundingReview?.(Number(target.mark.slice(4)));
       } else if (target.url.startsWith("/items/")) {
         const selection = readEntrySelectionMark(target.mark);
         if (selection) state.onEntrySelection?.(selection.quantity, selection.totalCents);
         else if (target.mark) paint(target);
       } else if (target.mark) paint(target);
+
       target = null;
       lastUrl = url;
       lastSurface = surface();
     }
     window.addEventListener("zl-demo-funding-review", fundingReview);
     window.addEventListener(SHARED_ENTRY_SELECTION, entrySelection);
+    window.addEventListener(SHARED_FUNDING_SHORTFALL, shortfall);
     document.addEventListener("click", click, true);
     document.addEventListener("keydown", key, true);
     document.addEventListener("input", edit, true);
@@ -323,6 +367,7 @@ export function SharedDemoView({
       clearTimeout(timer);
       window.removeEventListener("zl-demo-funding-review", fundingReview);
       window.removeEventListener(SHARED_ENTRY_SELECTION, entrySelection);
+      window.removeEventListener(SHARED_FUNDING_SHORTFALL, shortfall);
       document.removeEventListener("click", click, true);
       document.removeEventListener("keydown", key, true);
       document.removeEventListener("input", edit, true);

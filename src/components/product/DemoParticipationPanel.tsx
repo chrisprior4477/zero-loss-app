@@ -22,7 +22,7 @@ import { rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import { clearEntryIntent, productEntryHref, readEntryIntent, saveEntryIntent } from "@/lib/entries/return-intent";
 import { restoreDialogTrigger } from "@/components/account/dialog-keyboard";
 import quantityTicketStyles from "./entry-quantity-ticket.module.css";
-import { SHARED_ENTRY_SELECTION } from "@/lib/personal-demo/shared-view";
+import { isPublicShoppingOrigin, SHARED_ENTRY_SELECTION, SHARED_FUNDING_SHORTFALL } from "@/lib/personal-demo/shared-view";
 import entryActionStyles from "./entry-action.module.css";
 import compactStyles from "./product-entry-layout.module.css";
 
@@ -52,6 +52,11 @@ type Props = {
   signedOutCompact?: boolean;
   compact?: boolean;
 };
+
+function resultHref(href: string, browseReturn?: string) {
+  if (!href.startsWith("/account/wallet?reward=") || !browseReturn || !isPublicShoppingOrigin(browseReturn)) return href;
+  return href + "&browse=" + encodeURIComponent(browseReturn);
+}
 
 export function DemoParticipationPanel({
   productSlug,
@@ -147,6 +152,10 @@ export function DemoParticipationPanel({
   const serverBalanceError = state.status === "error" && state.code === "insufficient_balance";
   const showBalanceNotice = canAdjustQuantity && remaining > 0 && !quantityReduced
     && (balanceNoticeOpen || (serverBalanceError && dismissedBalanceError !== state));
+  useEffect(() => {
+    if (!isDemoWallet || !showBalanceNotice || serverBalanceError || knownBalance === null || totalCents <= knownBalance) return;
+    window.dispatchEvent(new CustomEvent(SHARED_FUNDING_SHORTFALL, { detail: { kind: "entry", cents: totalCents - knownBalance } }));
+  }, [isDemoWallet, showBalanceNotice, serverBalanceError, knownBalance, totalCents]);
   function closeBalanceNotice() {
     setBalanceNoticeOpen(false);
     setDismissedBalanceError(state);
@@ -317,9 +326,9 @@ export function DemoParticipationPanel({
 
   useEffect(() => {
     if (state.status !== "succeeded") return;
-    const timer = window.setTimeout(() => router.push(state.href), 350);
+    const timer = window.setTimeout(() => router.push(resultHref(state.href, browseReturnHref)), 350);
     return () => window.clearTimeout(timer);
-  }, [router, state]);
+  }, [router, state, browseReturnHref]);
 
   useEffect(() => {
     if (state.status === "request" || state.status === "succeeded") {
@@ -412,7 +421,7 @@ export function DemoParticipationPanel({
           sessionStorage.setItem(RECENT_ENTRY_STORAGE_KEY, JSON.stringify({ slug: result.request.slug, entryId, at: Date.now() }));
         } catch { /* The accepted entry is still saved in the database. */ }
         rememberResultOrigin(productSlug, browseReturnHref);
-        router.replace(result.request.href ?? "/account/entries");
+        router.replace(resultHref(result.request.href ?? "/account/entries", browseReturnHref));
       } else if (result.request.status === "pending") {
         setUndoError("Still checking this saved request. Confirm again or wait for the automatic result.");
       } else {

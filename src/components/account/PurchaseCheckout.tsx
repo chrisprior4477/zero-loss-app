@@ -1,5 +1,7 @@
 "use client";
 
+import { SHARED_FUNDING_SHORTFALL } from "@/lib/personal-demo/shared-view";
+
 import { ContinueShoppingLink } from "@/components/product/ContinueShoppingLink";
 import { VisibleOutcomeRead } from "@/components/notifications/VisibleOutcomeRead";
 
@@ -359,6 +361,7 @@ export function PurchaseCheckout({ ownerId, walletId, options, ticketLabels = of
     if (shortfall) {
       if (restoredExtra) setExtra(restoredExtra);
       setOverlay("fund");
+      window.dispatchEvent(new CustomEvent(SHARED_FUNDING_SHORTFALL, { detail: { kind: "purchase", cents: required } }));
       return;
     }
     setPurchaseRequest({ slug: item.slug, purchaseIds: [...selected], declineIds: decline ? options.filter(option => !selected.includes(option.completionOptionId!)).map(option => option.completionOptionId!) : [], totalCents: total, requestId: crypto.randomUUID(), confirmed: true });
