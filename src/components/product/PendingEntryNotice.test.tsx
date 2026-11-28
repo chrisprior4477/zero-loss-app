@@ -6,7 +6,7 @@ vi.mock("@/lib/entries/actions", () => ({ listPendingEntryRequests: mocks.list, 
 vi.mock("@/lib/sharing/actions", () => ({ getProductShareItem: async () => null }));
 import { PRODUCT_SHARE_EVENT, shareDismissalKey } from "@/lib/sharing/product-share";
 import { readEntryIntent, saveEntryIntent } from "@/lib/entries/return-intent";
-import { readViewedProduct, rememberViewedProduct } from "@/lib/catalog/viewed-product";
+import { readViewedProduct, rememberResultOrigin, rememberViewedProduct } from "@/lib/catalog/viewed-product";
 import { PendingEntryNotice as AccountPendingEntryNotice } from "./PendingEntryNotice";
 const PendingEntryNotice = ({ accountId = "test" }: { accountId?: string }) => <AccountPendingEntryNotice accountId={accountId} />;
 import { ENTRY_REQUEST_CREATED_EVENT, ENTRY_REQUEST_EVENT, ENTRY_REQUEST_ROUTED_EVENT, RECENT_ENTRY_STORAGE_KEY, type EntryRequest } from "@/lib/entries/request";
@@ -156,7 +156,9 @@ test("an accepted close-out goes straight to its purchase option", async () => {
   expect(screen.queryByRole("heading", { name: "Share this find" })).toBeNull();
 });
 
-test("an accepted scripted winner goes straight to its wallet reward", async () => {
+test("an accepted scripted winner keeps its public shopping origin on the wallet reward URL", async () => {
+  const browse = "/?ending-prize=test-prize#ending-soon";
+  rememberResultOrigin(request.slug, browse);
   render(<PendingEntryNotice />);
   await waitFor(() => expect(mocks.list).toHaveBeenCalled());
   act(() => {
@@ -165,7 +167,7 @@ test("an accepted scripted winner goes straight to its wallet reward", async () 
     window.dispatchEvent(new CustomEvent(ENTRY_REQUEST_EVENT, { detail: { ...request, status: "accepted",
       href: "/account/wallet?reward=dunkin-25-gift-card&rewardId=11111111-1111-4111-8111-111111111111" } }));
   });
-  await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/account/wallet?reward=dunkin-25-gift-card&rewardId=11111111-1111-4111-8111-111111111111"));
+  await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/account/wallet?reward=dunkin-25-gift-card&rewardId=11111111-1111-4111-8111-111111111111&browse=" + encodeURIComponent(browse)));
   expect(screen.queryByRole("heading", { name: "Share this find" })).toBeNull();
 });
 

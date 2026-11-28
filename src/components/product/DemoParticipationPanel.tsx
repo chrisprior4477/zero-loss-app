@@ -18,11 +18,11 @@ import { acknowledgeExtraEntryExplainer, confirmPendingEntryRequest, createPrevi
 import { ENTRY_REQUEST_CREATED_EVENT, ENTRY_REQUEST_EVENT, RECENT_ENTRY_STORAGE_KEY, undoEntryLabel, type EntryRequest } from "@/lib/entries/request";
 import type { EntryRequestHead } from "@/lib/entries/request-head";
 import { entryCountdownMessage } from "@/lib/entries/request";
-import { rememberResultOrigin } from "@/lib/catalog/viewed-product";
+import { rememberResultOrigin, rewardResultWithShoppingOrigin } from "@/lib/catalog/viewed-product";
 import { clearEntryIntent, productEntryHref, readEntryIntent, saveEntryIntent } from "@/lib/entries/return-intent";
 import { restoreDialogTrigger } from "@/components/account/dialog-keyboard";
 import quantityTicketStyles from "./entry-quantity-ticket.module.css";
-import { isPublicShoppingOrigin, SHARED_ENTRY_SELECTION, SHARED_FUNDING_SHORTFALL } from "@/lib/personal-demo/shared-view";
+import { SHARED_ENTRY_SELECTION, SHARED_FUNDING_SHORTFALL } from "@/lib/personal-demo/shared-view";
 import entryActionStyles from "./entry-action.module.css";
 import compactStyles from "./product-entry-layout.module.css";
 
@@ -52,11 +52,6 @@ type Props = {
   signedOutCompact?: boolean;
   compact?: boolean;
 };
-
-function resultHref(href: string, browseReturn?: string) {
-  if (!href.startsWith("/account/wallet?reward=") || !browseReturn || !isPublicShoppingOrigin(browseReturn)) return href;
-  return href + "&browse=" + encodeURIComponent(browseReturn);
-}
 
 export function DemoParticipationPanel({
   productSlug,
@@ -326,7 +321,7 @@ export function DemoParticipationPanel({
 
   useEffect(() => {
     if (state.status !== "succeeded") return;
-    const timer = window.setTimeout(() => router.push(resultHref(state.href, browseReturnHref)), 350);
+    const timer = window.setTimeout(() => router.push(rewardResultWithShoppingOrigin(state.href, browseReturnHref)), 350);
     return () => window.clearTimeout(timer);
   }, [router, state, browseReturnHref]);
 
@@ -421,7 +416,7 @@ export function DemoParticipationPanel({
           sessionStorage.setItem(RECENT_ENTRY_STORAGE_KEY, JSON.stringify({ slug: result.request.slug, entryId, at: Date.now() }));
         } catch { /* The accepted entry is still saved in the database. */ }
         rememberResultOrigin(productSlug, browseReturnHref);
-        router.replace(resultHref(result.request.href ?? "/account/entries", browseReturnHref));
+        router.replace(rewardResultWithShoppingOrigin(result.request.href ?? "/account/entries", browseReturnHref));
       } else if (result.request.status === "pending") {
         setUndoError("Still checking this saved request. Confirm again or wait for the automatic result.");
       } else {

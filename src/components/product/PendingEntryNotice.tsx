@@ -7,6 +7,7 @@ import { acknowledgeEntryReceipt, listPendingEntryRequests, resolvePendingEntryR
 import { ENTRY_REQUEST_CREATED_EVENT, ENTRY_REQUEST_EVENT, ENTRY_REQUEST_ROUTED_EVENT, RECENT_ENTRY_STORAGE_KEY, type EntryRequest } from "@/lib/entries/request";
 import { useDialogBack } from "@/components/account/useDialogBack";
 import { PostEntryCrewToast } from "./PostEntryCrewToast";
+import { resultShoppingHref, rewardResultWithShoppingOrigin } from "@/lib/catalog/viewed-product";
 import { clearEntryIntent } from "@/lib/entries/return-intent";
 import { PRODUCT_SHARE_EVENT, isProductShareItem, shareDismissalKey, type ProductShareItem } from "@/lib/sharing/product-share";
 
@@ -78,7 +79,10 @@ export function PendingEntryNotice({ accountId }: { accountId: string }) {
       const entryId = request.href ? new URL(request.href, window.location.origin).searchParams.get("entry") : null;
       sessionStorage.setItem(RECENT_ENTRY_STORAGE_KEY, JSON.stringify({ slug: request.slug, entryId, at: Date.now() }));
     } catch { /* The confirmed entry remains in the account database. */ }
-    router.replace(request.href ?? "/account/entries");
+    const browseReturn = location.pathname === "/items/" + request.slug
+      ? new URLSearchParams(location.search).get("from") ?? resultShoppingHref(request.slug)
+      : resultShoppingHref(request.slug);
+    router.replace(rewardResultWithShoppingOrigin(request.href ?? "/account/entries", browseReturn));
     return true;
   }, [router, accountId]);
 

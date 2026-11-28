@@ -1,3 +1,4 @@
+import { isPublicShoppingOrigin, sharedDestination } from "@/lib/personal-demo/shared-view";
 import { productBrowseReturnPath } from "./product-return";
 
 const storageKey = "zero-loss-viewed-product-v1";
@@ -53,6 +54,14 @@ export function resultShoppingHref(slug: string) {
     if (valid(hint) && hint.slug === slug && hint.browseReturn) return hint.browseReturn;
   } catch {}
   return "/";
+}
+
+export function rewardResultWithShoppingOrigin(href: string, browseReturn?: string | null) {
+  const origin = browseReturn && isPublicShoppingOrigin(browseReturn)
+    ? productBrowseReturnPath(sharedDestination(browseReturn))
+    : null;
+  if (!origin || origin === "/" || !href.startsWith("/account/wallet?reward=")) return href;
+  return href + "&browse=" + encodeURIComponent(origin);
 }
 
 export function clearViewedProduct(slug?: string): void {
