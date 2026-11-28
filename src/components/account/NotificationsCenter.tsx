@@ -1,5 +1,7 @@
 "use client";
 
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
+
 import Link from "next/link";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { useRouter } from "next/navigation";
@@ -141,6 +143,7 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
       && notificationIsEnabled(notification, alertPreferences)
   )), [notifications, alertPreferences, preferencesKnown]);
   const attentionNotifications = useMemo(() => enabledNotifications.filter(notification => notification.category === "action" || !read.has(notification.id) || notification.id === focusedNotice), [enabledNotifications, read, focusedNotice]);
+  const personalDemo = usePersonalDemoSession();
   const actionCount = enabledNotifications.filter(notification => notification.category === "action").length;
   const unreadCount = enabledNotifications.filter(notification => !read.has(notification.id)).length;
   const visible = useMemo(() => filter === "all" ? enabledNotifications : filter === "action" ? attentionNotifications : enabledNotifications.filter(notification => notification.category === filter), [filter, enabledNotifications, attentionNotifications]);
@@ -550,18 +553,18 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
         setRetryingQueuedReads(true);
         setQueuedReadAttempt(attempt => attempt + 1);
       }}>{retryingQueuedReads ? "Trying again…" : "Try again"}</button></p> : null}
-      {counts.action > 0 ? <button type="button" className={styles.actionShortcut} onClick={() => selectFilter("action", true)}><AccountIcon name="alert" /> <strong>{actionCount} {actionCount === 1 ? "action" : "actions"} needed · {unreadCount} unread {unreadCount === 1 ? "update" : "updates"}</strong><span>See what needs your attention</span><AccountIcon name="arrow" /></button> : null}
+      {counts.action > 0 ? <button type="button" className={styles.actionShortcut} onClick={() => selectFilter("action", true)}><AccountIcon name="alert" /> <strong>{actionCount} {actionCount === 1 ? "action" : "actions"} needed · {unreadCount} unread {unreadCount === 1 ? "update" : "updates"}</strong><span>{actionCount ? "See what needs your attention" : "See unread updates"}</span><AccountIcon name="arrow" /></button> : null}
 
       <div className={styles.layout}>
         <nav id="notification-tickets-filters" aria-label="Notification filters" className={styles.filters}>
           {filters.map(([key, label, icon]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => selectFilter(key)}>
             <AccountIcon name={icon} />
-            <span>{label}</span>
+            <span>{key === "action" && !actionCount && unreadCount ? "Unread updates" : label}</span>
             <strong>{counts[key]}</strong>
           </button>)}
         </nav>
 
-        <section aria-live="polite" aria-label={`${filters.find(([key]) => key === filter)?.[1]} notifications`} className={styles.list}>
+        <section aria-live="polite" aria-label={filter === "action" && !actionCount && unreadCount ? "Unread notifications" : `${filters.find(([key]) => key === filter)?.[1]} notifications`} className={styles.list}>
           {visible.length === 0 ? <div className={styles.empty}>
             <span aria-hidden="true"><AccountIcon name={filter === "orders" ? "orders" : "bell"} /></span>
             <h2>{filter === "all" ? "No notifications" : filter === "action" ? "Nothing needs attention" : filter === "orders" ? "No order updates" : filter === "crew" ? "No Crew updates yet." : `No ${filters.find(([key]) => key === filter)?.[1].toLowerCase()} updates`}</h2>
@@ -611,11 +614,13 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
         <InAppAlertPreferences supportEnabled={supportEnabled} initialPreferences={initialAlertPreferences === null ? null : alertPreferences} onSaved={(key, enabled, savedAt) => setSavedPreferenceOverrides(current => ({ ...current, [key]: { enabled, savedAt } }))} />
         <Link href="/account/crew?tab=privacy#crew-privacy" data-history-return className={styles.sharingLink}>Sharing preferences <AccountIcon name="arrow" /></Link>
         <h2 id="email-choices" tabIndex={-1}>Email choices</h2>
+        {personalDemo ? <p>In-app updates are available here. Email alerts require an account.</p> : <>
         <p>These controls affect email only; the in-app choices above affect this notification list.</p>
         {outcomeEmailEnabled !== undefined ? <EntryOutcomeEmailPreference initialEnabled={outcomeEmailEnabled} placement="account" /> : null}
         {favoriteAlertEmailEnabled !== undefined ? <FavoriteAlertEmailPreference initialEnabled={favoriteAlertEmailEnabled} /> : null}
         {purchaseOptionEmailEnabled !== undefined ? <PurchaseOptionEmailPreference initialEnabled={purchaseOptionEmailEnabled} /> : null}
         {crewWinEmailEnabled !== undefined ? <CrewWinEmailPreference initialEnabled={crewWinEmailEnabled} /> : null}
+        </>}
       </div>
       <p className={styles.footerNote}>SHOPPING SHOULD NEVER FEEL LIKE A LOSS.</p>
     </div>

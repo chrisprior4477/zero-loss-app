@@ -10,7 +10,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { MissingSupportConversation, SupportCaseList, SupportCasePages, type SupportCaseListItem } from "@/components/support/SupportCasePages";
 import { SupportForm } from "@/components/support/SupportForm";
 import { AuthDestinationLink } from "@/components/auth/LoginForm";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/personal-demo/shopper";
 import { getAccountContext } from "@/lib/account/context";
 import { exactOrderHref, fulfillmentFilter, fulfillmentHref } from "@/lib/account/fulfillment";
 import { walletTransactionsHref, type RewardStatus } from "@/lib/account/activity";
@@ -151,8 +151,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
   if (!account) return <PageContainer>{heading}<div className={styles.navigation}><Link className={button} href="/faq#faq-intro">Search frequently asked questions →</Link><AuthDestinationLink page="/forgot-password" returnTo={next} className={button}>Reset your password →</AuthDestinationLink></div><div id="report-problem" tabIndex={-1} className={`${card} ${styles.anchor}`}><div id="case-list" tabIndex={-1} className={styles.anchor}>{!validCase && <MissingSupportConversation signedOut />}<div id={validCase ? "conversation" : undefined} tabIndex={validCase ? -1 : undefined} className={styles.anchor}><p>{validCase ? "Sign in to view this private support conversation." : "Sign in to report a problem or view your private support cases."}</p><AuthDestinationLink page="/login" returnTo={next} className={`${button} mt-4`}>Sign in to get help</AuthDestinationLink></div></div></div></PageContainer>;
   if (!isPreviewDataEnvironment()) return <PageContainer>{heading}<p role="status">Support submission is unavailable in this environment.</p></PageContainer>;
   const db = await createClient();
-  const access = await db.rpc("has_support_access");
-  const staff = access.data === true;
+  const staff = !account.personalDemo && (await db.rpc("has_support_access")).data === true;
   const inbox = query.view === "inbox" && staff;
   const casePage = pageIndex(query.page);
   const inboxContext = `${inbox ? "&view=inbox" : ""}${casePage ? `&page=${casePage + 1}` : ""}`;
@@ -272,7 +271,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
         <p className={`text-xs font-bold ${styles.eyebrow}`}>{event.actor_kind === "staff" ? "Zero Loss support" : "Customer"} · {formatOfferDeadline(event.created_at, account.timezone)}</p><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">{(origin || rewardOpening) && event.body === openingBody ? openingBody.slice((origin ?? rewardOpening)![0].length) : event.body}</p>
       </li>)}</ol>}
       {!events.error ? pageLinks(pageAnchor && supportMessageAnchor(pageAnchor) ? `${caseHref}&messageAnchor=${encodeURIComponent(pageAnchor)}` : caseHref, messagePage, (events.data?.length ?? 0) > pageSize, true) : null}
-      {events.error ? <AccountReadRetryLink className={button} href={next}>Retry loading the conversation</AccountReadRetryLink> : messagePage === 0 && !messageAnchor ? <SupportForm ownerId={account.userId} key={`${validCase}-${events.data?.[0]?.id ?? "new"}`} requestKey={randomUUID()} caseId={validCase} staff={staffView} caseContext={linkedCaseContext} reauthReturnTo={next} /> : <Link className={button} href={`${caseHref}#conversation`}>Return to the latest messages to reply</Link>}
+      {events.error ? <AccountReadRetryLink className={button} href={next}>Retry loading the conversation</AccountReadRetryLink> : account.personalDemo ? <AuthDestinationLink page="/login" returnTo={next} className={button}>Sign in to reply</AuthDestinationLink> : messagePage === 0 && !messageAnchor ? <SupportForm ownerId={account.userId} key={`${validCase}-${events.data?.[0]?.id ?? "new"}`} requestKey={randomUUID()} caseId={validCase} staff={staffView} caseContext={linkedCaseContext} reauthReturnTo={next} /> : <Link className={button} href={`${caseHref}#conversation`}>Return to the latest messages to reply</Link>}
     </section></PageContainer>;
   }
   // Ledger RLS already selects this customer's current wallet. wallet_scope is
@@ -346,7 +345,10 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
             timeZone={account.timezone} status={depositStatuses[deposit.reconciliation]}
             reference={`Deposit reference: ${deposit.id}`}
             href={depositRecoveryHref(deposit.idempotencyKey, depositList, false, checkoutReturn, entryReturn)} returnLabel="Back to this deposit" /> : null}
-          <SupportForm ownerId={account.userId} topic={topic} key={validTransaction ?? validReward ?? validDeposit ?? "new-case"} requestKey={randomUUID()} transactionId={validTransaction ?? undefined} rewardId={validReward ?? undefined} deposit={deposit ? { key: deposit.idempotencyKey, id: deposit.id, amount: deposit.amount } : undefined} caseContext={returnOrder || (validReward && returnToDetails) ? `&from=order${orderContext}${returnToDetails ? "&details=1" : ""}${alertContext}` : `${walletContext}${walletOrdersContext}${walletView && validTransaction ? "&walletView=1" : ""}${deposit ? depositContext : ""}${alertContext}`} transactionOrigin={returnOrder || (validReward && returnToDetails) ? `order:${orderFilter}${returnToDetails && returnOrder ? ":details" : ""}` : rewardReturn ? `reward:${rewardReturn}` : ordersWalletFilter ? `wallet:orders:${ordersWalletFilter}` : walletContext ? "wallet" : undefined} allowRecordPicker={!validTransaction && !validReward && !validDeposit} timeZone={account.timezone} reauthReturnTo={next === "/support" ? "/support#report-problem" : next} />
+          {account.personalDemo ? <div>
+            <p>Sign in to send a private support request. You can browse help without an account.</p>
+            <AuthDestinationLink page="/login" returnTo={next} className={`${button} mt-4`}>Sign in to get help</AuthDestinationLink>
+          </div> : <SupportForm ownerId={account.userId} topic={topic} key={validTransaction ?? validReward ?? validDeposit ?? "new-case"} requestKey={randomUUID()} transactionId={validTransaction ?? undefined} rewardId={validReward ?? undefined} deposit={deposit ? { key: deposit.idempotencyKey, id: deposit.id, amount: deposit.amount } : undefined} caseContext={returnOrder || (validReward && returnToDetails) ? `&from=order${orderContext}${returnToDetails ? "&details=1" : ""}${alertContext}` : `${walletContext}${walletOrdersContext}${walletView && validTransaction ? "&walletView=1" : ""}${deposit ? depositContext : ""}${alertContext}`} transactionOrigin={returnOrder || (validReward && returnToDetails) ? `order:${orderFilter}${returnToDetails && returnOrder ? ":details" : ""}` : rewardReturn ? `reward:${rewardReturn}` : ordersWalletFilter ? `wallet:orders:${ordersWalletFilter}` : walletContext ? "wallet" : undefined} allowRecordPicker={!validTransaction && !validReward && !validDeposit} timeZone={account.timezone} reauthReturnTo={next === "/support" ? "/support#report-problem" : next} />}
         </>}
       </section> : null}
       <section id="case-list" tabIndex={-1} className={`${card} ${styles.anchor} ${inbox ? "lg:col-span-2" : ""}`}><h2 tabIndex={-1} className="text-xl font-black">{inbox ? "Support inbox" : "Your support cases"}</h2>

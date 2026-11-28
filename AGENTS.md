@@ -8,6 +8,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+# Publishing fixes
+
+When the owner asks to fix Zero Loss, publish the verified changes by default. Push to the `openai-homepage-experiment` branch on GitHub and confirm Vercel serves that commit at https://zero-loss-app-git-openai-homepage-experiment-zero-loss.vercel.app/. Honor explicit requests for local-only work or a different destination.
+
 # MVP testing
 
 Read and follow `.cursor/rules/mvp-demo-testing.mdc` for the owner's standing demo-testing permissions and feature-preservation requirements.

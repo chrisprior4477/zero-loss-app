@@ -1,4 +1,6 @@
 "use client";
+
+import { OPEN_TRY_TOGETHER, usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { useAccountLocale, useAccountTimeZone } from "./TimeZoneProvider";
 import Link from "next/link";
@@ -63,6 +65,7 @@ const getBrowserOrigin = () => window.location.origin;
 const getServerOrigin = () => "";
 
 export function CrewHub({ currentUserId, invitations, members, discoverable, discovery, entries, selectedMemberId, selectedPicks, selectedPicksUnavailable = false, bookmarkedMember, bookmarkedPick, available, initialTab, entryReturn, overview, ownInviteToken = null, incomingInviteToken = null, invalidInvite = false, visibility, visibilityAvailable = true }: Props) {
+  const personalDemo = usePersonalDemoSession();
   const timeZone = useAccountTimeZone();
   const locale = useAccountLocale();
   const router = useRouter();
@@ -357,14 +360,19 @@ export function CrewHub({ currentUserId, invitations, members, discoverable, dis
 
       {entryReturn ? <Link href={entryReturn}>← Return to this ticket</Link> : null}
       {finderVisit ? <div hidden={!finding}>
-        <CrewInlineFinder key={finderVisit} available={available} ownerId={currentUserId} onSample={name => { selectSample(name); selectTab("crew"); setFinding(false); }} onClose={closeCrewSearch} />
-        <details className={connectedStyles.inviteLink}><summary>Invite with your personal link</summary><p>They can join your Crew and leave whenever they like.</p><input ref={inviteField} aria-label="Your Crew invite link" value={inviteUrl} placeholder={ownInviteToken ? "Preparing invite link…" : "Invite link unavailable"} readOnly onFocus={event => event.currentTarget.select()} /><button type="button" onClick={() => void copyInviteLink()} disabled={!ownInviteToken}>Copy invite link</button>{copyMessage ? <p role="status">{copyMessage}</p> : null}</details>
+        {!personalDemo && <CrewInlineFinder key={finderVisit} available={available} ownerId={currentUserId} onSample={name => { selectSample(name); selectTab("crew"); setFinding(false); }} onClose={closeCrewSearch} />}
+        <details className={connectedStyles.inviteLink}><summary>Invite with your personal link</summary>{personalDemo ? <>
+          <p>To invite someone to your Crew, <Link href="/login?next=%2Faccount%2Fcrew%3Ftab%3Dadd">sign in</Link>. To explore with a friend now, use Try together.</p>
+          <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_TRY_TOGETHER))}>Open Try together</button>
+        </> : <><p>They can join your Crew and leave whenever they like.</p><input ref={inviteField} aria-label="Your Crew invite link" value={inviteUrl} placeholder={ownInviteToken ? "Preparing invite link…" : "Invite link unavailable"} readOnly onFocus={event => event.currentTarget.select()} /><button type="button" onClick={() => void copyInviteLink()} disabled={!ownInviteToken}>Copy invite link</button>{copyMessage ? <p role="status">{copyMessage}</p> : null}</>}</details>
       </div> : null}
 
       {invalidInvite ? <p role="status">This Crew invite link is incomplete. Ask the sender for a fresh link.</p> : null}
-      {incomingInviteToken && incomingInviteToken === ownInviteToken ? <p role="status">This is your personal Crew invite link. Share it with someone you’d like to join.</p> : incomingInviteToken ? <section className={styles.incomingInvite} aria-label="Crew invite request"><div><strong>Someone invited you to connect</strong><p>Join to receive their shared finds. Your own picks stay private until you choose to share back, and you can leave at any time.</p></div><button type="button" disabled={pending || incomingRequestSent} onClick={requestFromInviteLink}>{incomingRequestSent ? "Joined" : "Join Crew"}</button></section> : null}
+      {incomingInviteToken && incomingInviteToken === ownInviteToken ? <p role="status">This is your personal Crew invite link. Share it with someone you’d like to join.</p> : incomingInviteToken ? <section className={styles.incomingInvite} aria-label="Crew invite request"><div><strong>Someone invited you to connect</strong><p>Join to receive their shared finds. Your own picks stay private until you choose to share back, and you can leave at any time.</p></div>{personalDemo
+          ? <Link href={`/login?next=${encodeURIComponent(`/account/crew?invite=${incomingInviteToken}`)}`}>Sign in to join Crew</Link>
+          : <button type="button" disabled={pending || incomingRequestSent} onClick={requestFromInviteLink}>{incomingRequestSent ? "Joined" : "Join Crew"}</button>}</section> : null}
 
-      {!available ? <p role="alert" className="mt-5 rounded-xl border border-amber-400/45 bg-amber-500/10 p-4 text-sm">Crew sharing is temporarily unavailable. No picks were exposed or changed.</p> : null}
+      {!personalDemo && !available ? <p role="alert" className="mt-5 rounded-xl border border-amber-400/45 bg-amber-500/10 p-4 text-sm">Crew sharing is temporarily unavailable. No picks were exposed or changed.</p> : null}
       {message ? <p role="status" className="mt-5 rounded-xl border border-cyan-300/45 bg-[#0c3657] p-4 text-sm">{message}</p> : null}
 
       <nav id="crew-tabs" tabIndex={-1} className={connectedStyles.navigation} aria-label="Your Crew sections">

@@ -116,11 +116,11 @@ export default async function MyZeroLossPage({ searchParams }: { searchParams: P
         <h2 id="account-tools-heading">Your account, all in one place.</h2>
       </div>
       <div className={styles.accountToolsGrid}>
-        <Link href="/account/profile#account-settings-sections" aria-label="Open Your Profile" className={`${styles.accountTool} ${styles.profileTool}`}>
+        <Link href="/account/profile#account-settings-sections" aria-label={account.personalDemo ? "Sign in to add a profile photo" : "Open Your Profile"} className={`${styles.accountTool} ${styles.profileTool}`}>
           <span className={styles.accountAvatar}>
             {account.avatarUrl ? <Image src={account.avatarUrl} alt="" fill unoptimized sizes="54px" className={styles.accountAvatarImage} /> : <span aria-hidden="true">{account.initials}</span>}
           </span>
-          <span className={styles.accountToolText}><strong>Your Profile</strong><span>{account.displayName}</span><small>Profile &amp; photo</small></span>
+          <span className={styles.accountToolText}><strong>Your Profile</strong><span>{account.displayName}</span><small>{account.personalDemo ? "Sign in to add a profile photo" : "Profile & photo"}</small></span>
           <AccountIcon name="chevron" className={styles.accountToolArrow} />
         </Link>
         {accountLinks.map(([title, detail, href, imageSrc, treatment]) => <Link key={title} href={href} className={styles.accountTool}>

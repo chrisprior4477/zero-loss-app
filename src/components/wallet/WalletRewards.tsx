@@ -347,7 +347,7 @@ export function WalletRewardDetail({ firstWin = false, item, isPreview, fromPurc
                 <div><p>{notice.title}</p><span>{notice.message}</span>{(status === null || available && claimed) && claimCheckHref ? <AccountReadRetryLink href={claimCheckHref} className="mr-4 mt-3 inline-block font-bold text-[#075b8c] underline">Try this reward again</AccountReadRetryLink> : null}<Link href={rewardSupportHref(item.rewardId, orderFilter, claimCheckHref)} className="mt-3 inline-block font-bold text-[#075b8c] underline">Get reward help</Link></div>
               </div></div> : null}
               {canClaim ? <RewardClaimControl rewardId={item.rewardId!} previewShown={unclaimedDemoPreview} checkHref={claimCheckHref} expiresAt={item.rewardClaimExpiresAt} /> : (
-                <RewardRedemptionActions displayCode={rewardReady ? displayCode : null} isPreview={isPreview}
+                <RewardRedemptionActions displayCode={rewardReady ? displayCode : null} isPreview={isPreview} shoppingSlug={item.slug}
                   afterShopping={checkoutContext ? <Link className={`${checkoutStyles.secondary} ${checkoutStyles.returnButton}`} href={completedActivityHref(item.entryId, { slug: item.slug, receipt: checkoutContext.receipt })}>← Back to My Activity</Link> : undefined}
                   remainingOffers={rewardReady && remainingCount > 0 ? { count: remainingCount, retailer: item.retailer, slug: item.slug } : undefined} />
               )}

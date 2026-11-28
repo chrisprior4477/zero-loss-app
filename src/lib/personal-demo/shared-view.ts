@@ -71,6 +71,10 @@ export function sharedDestination(input: string): string | null {
   if (url.origin !== origin || !pages.test(url.pathname)) return null;
   const result = new URL(url.pathname, origin);
   for (const [key, value] of url.searchParams) {
+    if (key === "from" && url.pathname.startsWith("/items/") && /^\/browse(?:[?#]|$)/.test(value)) {
+      const browse = sharedDestination(value);
+      if (browse) result.searchParams.set(key, browse);
+    }
     if (keys.has(key) && option.test(value)) result.searchParams.set(key, value);
     if (
       ["q", "retailer", "subcategory"].includes(key) &&
@@ -81,6 +85,8 @@ export function sharedDestination(input: string): string | null {
   }
   result.searchParams.sort();
   if (/^#[a-z][a-z0-9_-]{0,90}$/.test(url.hash)) result.hash = url.hash;
+  if ((result.pathname + result.search + result.hash).length > 600 &&
+      result.searchParams.get("from")?.startsWith("/browse")) result.searchParams.delete("from");
   const path = result.pathname + result.search + result.hash;
   return path.length <= 600 ? path : null;
 }
@@ -97,6 +103,23 @@ export type DemoView = {
   y: number;
 };
 export type ViewMessage = Omit<DemoView, "seq"> & { code: string };
+export const SHARED_ENTRY_SELECTION = "zl-demo-entry-selection";
+
+export function entrySelectionMark(quantity: number, totalCents: number) {
+  if (!Number.isSafeInteger(quantity) || quantity < 1 || !Number.isSafeInteger(totalCents) || totalCents < 1) return null;
+  const count = quantity.toString(36);
+  // Padding short messages keeps them distinct from hashed tap markers.
+  const mark = "eq" + count.length.toString(36) + count + totalCents.toString(36).padStart(7, "0");
+  return mark.length <= 20 ? mark : null;
+}
+
+export function readEntrySelectionMark(mark: string) {
+  if (!/^eq[1-9a-z][0-9a-z]{8,17}$/.test(mark)) return null;
+  const boundary = 3 + parseInt(mark[2], 36);
+  const quantity = parseInt(mark.slice(3, boundary), 36);
+  const totalCents = parseInt(mark.slice(boundary), 36);
+  return entrySelectionMark(quantity, totalCents) === mark ? { quantity, totalCents } : null;
+}
 export function readViewMessage(value: string): ViewMessage | null {
   try {
     const { code, url, mark, x, y, source, surface } = JSON.parse(value);

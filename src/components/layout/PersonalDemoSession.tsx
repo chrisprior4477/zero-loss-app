@@ -1,11 +1,24 @@
 "use client";
 
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 
 const Context = createContext(false);
+const GuestContext = createContext<{ guest: boolean | null; setGuest: Dispatch<SetStateAction<boolean | null>> }>({
+  guest: null,
+  setGuest: () => {},
+});
+export const OPEN_PRIVATE_DEMO = "zl-open-private-demo";
+export const OPEN_TRY_TOGETHER = "zl-open-try-together";
+
 export function PersonalDemoSession({ active, children }: { active: boolean; children: ReactNode }) {
-  return <Context.Provider value={active}>{children}</Context.Provider>;
+  const [guest, setGuest] = useState<boolean | null>(null);
+  return <Context.Provider value={active}>
+    <GuestContext.Provider value={{ guest, setGuest }}>{children}</GuestContext.Provider>
+  </Context.Provider>;
 }
 export function usePersonalDemoSession() {
   return useContext(Context);
+}
+export function usePersonalDemoGuest() {
+  return useContext(GuestContext);
 }

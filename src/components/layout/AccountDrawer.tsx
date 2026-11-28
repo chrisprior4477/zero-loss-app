@@ -20,6 +20,7 @@ import { MenuTicket } from "@/components/account/MenuTicket";
 import { SignOutForm } from "@/components/auth/SignOutForm";
 import { INSTALL_APP_REQUEST_EVENT } from "@/components/layout/InstallAppPrompt";
 import { ResetAllDemoActivityButton } from "@/components/account/ResetAllDemoActivityButton";
+import { OPEN_PRIVATE_DEMO, usePersonalDemoGuest } from "./PersonalDemoSession";
 import { useAccountProfileShortcut } from "./useAccountProfileShortcut";
 import { useDialogBack } from "@/components/account/useDialogBack";
 import { restoreDialogTrigger } from "@/components/account/dialog-keyboard";
@@ -74,6 +75,7 @@ function DrawerAvatar({ avatar, initials, size }: { avatar: string | null; initi
 }
 
 export function AccountDrawer({ isSignedIn, personalDemo, ownerId, displayName, email, avatarUrl, showPhotoInMenu = true, balanceLabel, fundingEnabled = false, activityState, onPreviewOpen, previewExpanded = false }: AccountDrawerProps) {
+  const { guest } = usePersonalDemoGuest();
   const [open, setOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(!isSignedIn);
   const [currentWalletHref, setCurrentWalletHref] = useState<string | null>(null);
@@ -383,7 +385,13 @@ export function AccountDrawer({ isSignedIn, personalDemo, ownerId, displayName, 
             </div>
             {showAccountContent ? (
               <div className={styles.accountFooter}>
-                {fundingEnabled ? <ResetAllDemoActivityButton ownerId={ownerId} /> : null}
+                {personalDemo && guest ? <div>
+                  <button type="button" className={styles.signOutButton} onClick={() => {
+                    close();
+                    window.dispatchEvent(new Event(OPEN_PRIVATE_DEMO));
+                  }}>Start my own demo</button>
+                  <p className="px-3 pb-2 text-sm text-cyan-100">The host keeps the shared wallet and activity.</p>
+                </div> : fundingEnabled && (!personalDemo || guest === false) ? <ResetAllDemoActivityButton ownerId={ownerId} /> : null}
                 {personalDemo ? <div className="flex justify-around py-2 font-bold text-cyan-100"><Link href="/login" onClick={close}>Sign in</Link><Link href="/signup" onClick={close}>Sign up</Link></div> : <SignOutForm>
                   <button type="submit" className={styles.signOutButton}><AccountIcon name="signout" /><span>Sign out</span></button>
                 </SignOutForm>}

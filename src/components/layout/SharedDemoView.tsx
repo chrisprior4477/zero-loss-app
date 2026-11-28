@@ -4,6 +4,9 @@ import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import {
+  entrySelectionMark,
+  readEntrySelectionMark,
+  SHARED_ENTRY_SELECTION,
   sharedDestination,
   type DemoView,
   type Surface,
@@ -69,6 +72,7 @@ export function SharedDemoView({
   code,
   canLeadInitially,
   onFundingReview,
+  onEntrySelection,
   view,
   paused,
   send,
@@ -76,15 +80,16 @@ export function SharedDemoView({
   code: string;
   canLeadInitially: boolean;
   onFundingReview?: (cents: number) => void;
+  onEntrySelection?: (quantity: number, totalCents: number) => void;
   view: DemoView | null;
   paused: boolean;
   send: (value: ViewMessage) => Promise<DemoView | null>;
 }) {
   const router = useRouter();
-  const latest = useRef({ canLeadInitially, view, paused, onFundingReview });
+  const latest = useRef({ canLeadInitially, view, paused, onFundingReview, onEntrySelection });
   useEffect(() => {
-    latest.current = { canLeadInitially, view, paused, onFundingReview };
-  }, [canLeadInitially, view, paused, onFundingReview]);
+    latest.current = { canLeadInitially, view, paused, onFundingReview, onEntrySelection };
+  }, [canLeadInitially, view, paused, onFundingReview, onEntrySelection]);
   useEffect(() => {
     const source = (tabId ??= crypto.randomUUID());
     let live = true,
@@ -168,6 +173,14 @@ export function SharedDemoView({
       pendingTap = { mark: "fund" + amount, x: 500, y: 500 };
       localIntent = true;
     }
+    function entrySelection(event: Event) {
+      const selection = (event as CustomEvent<{ quantity: number; totalCents: number }>).detail;
+      if (!selection || !location.pathname.startsWith("/items/")) return;
+      const mark = entrySelectionMark(selection.quantity, selection.totalCents);
+      if (!mark) return;
+      pendingTap = { mark, x: 500, y: 500 };
+      localIntent = true;
+    }
     function back() {
       localIntent = true;
       target = null;
@@ -216,6 +229,12 @@ export function SharedDemoView({
           sessionStorage.removeItem(handoffKey);
           arrived = handoff?.url === url && Date.now() - handoff.at < 30000;
         } catch {}
+        // Keep a product opened directly in this document ahead of an older shared view.
+        const navigation = performance.getEntriesByType("navigation")[0];
+        if (!arrived && url.startsWith("/items/") && navigation &&
+            new URL(navigation.name).pathname === location.pathname && remote) {
+          seen = remote.seq;
+        }
         if (arrived || (!remote && state.canLeadInitially)) publish(url, panel, null);
       }
       // Re-establish the current page if a visitor joins after the previous
@@ -280,12 +299,17 @@ export function SharedDemoView({
       }
       if (/^fund[1-9]\d{2,15}$/.test(target.mark) && target.url.startsWith("/account/wallet")) {
         state.onFundingReview?.(Number(target.mark.slice(4)));
+      } else if (target.url.startsWith("/items/")) {
+        const selection = readEntrySelectionMark(target.mark);
+        if (selection) state.onEntrySelection?.(selection.quantity, selection.totalCents);
+        else if (target.mark) paint(target);
       } else if (target.mark) paint(target);
       target = null;
       lastUrl = url;
       lastSurface = surface();
     }
     window.addEventListener("zl-demo-funding-review", fundingReview);
+    window.addEventListener(SHARED_ENTRY_SELECTION, entrySelection);
     document.addEventListener("click", click, true);
     document.addEventListener("keydown", key, true);
     document.addEventListener("input", edit, true);
@@ -298,6 +322,7 @@ export function SharedDemoView({
       clearInterval(interval);
       clearTimeout(timer);
       window.removeEventListener("zl-demo-funding-review", fundingReview);
+      window.removeEventListener(SHARED_ENTRY_SELECTION, entrySelection);
       document.removeEventListener("click", click, true);
       document.removeEventListener("keydown", key, true);
       document.removeEventListener("input", edit, true);

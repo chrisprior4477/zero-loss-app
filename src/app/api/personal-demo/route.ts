@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
     if (action === "share") input = newSecret();
     if (action === "inspect" || action === "join") {
       const verified = linkGeneration(value);
-      if (!verified) return json({ message: "This sharing link is no longer available." }, 409);
+      if (!verified) return json({ message: "This sharing link is no longer available.", inviteEnded: true }, 409);
       input = verified;
     }
     const ip = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ?? "local";
@@ -102,6 +102,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     return json(
       {
+        inviteEnded: error instanceof DemoFailure && error.status === 409 && error.message === "This sharing link has ended.",
         message:
           error instanceof DemoFailure ? error.message : "Your demo is temporarily unavailable. Try again.",
       },

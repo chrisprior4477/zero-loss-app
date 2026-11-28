@@ -93,7 +93,7 @@ export function SupportCasePages({ cases, timeZone, initialPage, pageSize, base 
   const other = casesFor(false);
   const context = page ? `&page=${page + 1}` : "";
   return <div ref={heading}>
-    {!waiting.length && !other.length ? <p className={`mt-4 ${styles.muted}`}>{snapshot.length ? "No cases on this page." : "No cases yet."}</p> : null}
+    {!waiting.length && !other.length ? <p className={`mt-4 ${styles.muted}`}>{snapshot.length ? "No cases on this page." : "You haven\u2019t opened a support case yet."}</p> : null}
     {waiting.length > 0 ? <section aria-labelledby="support-waiting-heading" className="mt-4">
       <h3 id="support-waiting-heading" className={`font-bold ${styles.eyebrow}`}>Waiting for you</h3>
       <SupportCaseList cases={waiting} context={context} timeZone={timeZone} />

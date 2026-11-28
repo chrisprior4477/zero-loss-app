@@ -1,4 +1,6 @@
 "use client";
+
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { useAccountLocale, useAccountTimeZone } from "@/components/account/TimeZoneProvider";
 import Image from "next/image";
 import Link from "next/link";
@@ -65,6 +67,7 @@ function restoreListPosition(target?: string, top?: number, artwork = false) {
 }
 
 export function FavoritesView({ availability, hiddenSlugs, availabilityUnavailable = false, unverifiedSlugs, initialAlerts, alertsReadAt, emailEnabled, initialShares, sharesIncomplete, initialTab = "favorites", initialShareId, initialItem, initialSharedView = "available", initialFavoriteFilter = "all", obsoleteFilter }: Props) {
+  const personalDemo = usePersonalDemoSession();
   const timeZone = useAccountTimeZone();
   const locale = useAccountLocale();
   const { slugs: savedSlugs, available, toggle, busySlugs: favoriteBusy } = useFavorites();
@@ -400,7 +403,7 @@ export function FavoritesView({ availability, hiddenSlugs, availabilityUnavailab
     const { product, status } = productState(slug);
     return Boolean(product) && status?.remaining !== 0;
   }) : [];
-  const watching = favoriteFilter === "watching";
+  const watching = !personalDemo && favoriteFilter === "watching";
   const visibleFavorites = watching ? watchedSlugs : slugs;
   const detailHref = detailProduct && detailStatus && detailStatus.remaining > 0 ? productHrefWithBrowseReturn(detailProduct.slug, selectedShare ? savedShareHref(selectedShare.id, selectedShare.declinedAt ? "declined" : "available") : favoritesHref(favoriteFilter, detailProduct.slug))
     + (selectedShare?.token ? `&share=${selectedShare.token}` : "") : null;
@@ -447,9 +450,10 @@ export function FavoritesView({ availability, hiddenSlugs, availabilityUnavailab
             <button type="button" className={styles.back} onClick={() => back()}>Back to Favorites</button>
             {missingFavorite.product && !hidden.has(missingFavorite.product.slug) && (missingFavorite.status?.remaining ?? 0) > 0 ? <Link href={productHrefWithBrowseReturn(missingFavorite.product.slug, favoritesHref(favoriteFilter, missingFavorite.product.slug))}>View prize →</Link> : null}
           </div> : null}
-          {emailEnabled === false ? <p className={styles.notice}>Favorite emails are paused in <Link href="/account/notifications#favorite-alert-preference">Notifications</Link>.</p> : null}
-          {initialAlerts === null || emailEnabled === null ? <p role="status" className={styles.notice}>Alert choices are unavailable. Your saved items are unchanged.</p> : null}
-          {showFavoriteFilters ? <>
+          {personalDemo ? <p className={styles.notice}>Email alerts require an account.</p> : null}
+          {!personalDemo && emailEnabled === false ? <p className={styles.notice}>Favorite emails are paused in <Link href="/account/notifications#favorite-alert-preference">Notifications</Link>.</p> : null}
+          {!personalDemo && (initialAlerts === null || emailEnabled === null) ? <p role="status" className={styles.notice}>Alert choices are unavailable. Your saved items are unchanged.</p> : null}
+          {!personalDemo && showFavoriteFilters ? <>
             <div className={styles.listFilters} role="group" aria-label="Filter favorites">
               <button type="button" data-saved-filter aria-pressed={!watching} onClick={() => chooseFavoriteFilter("all")}>All <span>{slugs.length}</span></button>
               <button type="button" data-saved-filter aria-pressed={watching} onClick={() => chooseFavoriteFilter("watching")}>Watching <span>{initialAlerts === null ? "–" : watchedSlugs.length}</span></button>
@@ -465,8 +469,8 @@ export function FavoritesView({ availability, hiddenSlugs, availabilityUnavailab
                 const { product, status } = productState(slug);
                 return <article key={slug} className={styles.card}>{art(slug)}
                   <div className={styles.cardBody}><p className={styles.merchant}>{product?.retailer ?? "Zero Loss"}</p><h2><button type="button" data-saved-item={slug} onClick={() => openItem(slug)}>{product?.title ?? "Product unavailable"}</button></h2>{price(slug)}</div>
-                  {product && status?.remaining !== 0 ? <label className={styles.alert}><input type="checkbox" checked={Boolean(alerts[slug])} disabled={!initialAlerts || emailEnabled === null || pending || busySlug !== null} onChange={() => toggleAlert(slug)} aria-label={`Email me when ${product.title} is almost full`} />Email me at 90% full</label>
-                    : product ? <p className={styles.alert}>This pool is full; watchlist email unavailable.</p> : null}
+                  {!personalDemo && (product && status?.remaining !== 0 ? <label className={styles.alert}><input type="checkbox" checked={Boolean(alerts[slug])} disabled={!initialAlerts || emailEnabled === null || pending || busySlug !== null} onChange={() => toggleAlert(slug)} aria-label={`Email me when ${product.title} is almost full`} />Email me at 90% full</label>
+                    : product ? <p className={styles.alert}>This pool is full; watchlist email unavailable.</p> : null)}
                 </article>;
               })}</div>}
         </> : <>

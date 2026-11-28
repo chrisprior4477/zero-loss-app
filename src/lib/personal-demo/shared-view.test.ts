@@ -1,7 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { readViewMessage, sharedDestination } from "./shared-view";
+import { entrySelectionMark, readEntrySelectionMark, readViewMessage, sharedDestination } from "./shared-view";
 
 describe("shopping views shared between demo devices", () => {
+  it("keeps a product's public search return and strips private fields from it", () => {
+    const from = "/browse?q=Sony&maxValue=75#prize-headphones";
+    const asProduct = (returnTo: string) => "/items/headphones?" + new URLSearchParams({ from: returnTo });
+    expect(sharedDestination(asProduct("/browse?private=hidden&maxValue=75&q=Sony#prize-headphones"))).toBe(
+      asProduct(from.replace("q=Sony&maxValue=75", "maxValue=75&q=Sony")),
+    );
+    expect(sharedDestination(asProduct("/account/wallet?reward=secret"))).toBe("/items/headphones");
+  });
+  it("passes an exact ticket count and price in a marker without changing the selection", () => {
+    for (const [quantity, totalCents] of [[3, 300], [2147483647, Number.MAX_SAFE_INTEGER]]) {
+      const mark = entrySelectionMark(quantity, totalCents);
+      expect(mark).toMatch(/^[a-z0-9]{1,20}$/);
+      expect(readEntrySelectionMark(mark!)).toEqual({ quantity, totalCents });
+    }
+    expect(readEntrySelectionMark("eq13")).toBeNull();
+  });
   it("keeps an exact reward, entry, and published shopping search", () => {
     expect(sharedDestination("/account/wallet?rewardId=rw_42&view=history#reward-pass")).toBe(
       "/account/wallet?rewardId=rw_42&view=history#reward-pass",
