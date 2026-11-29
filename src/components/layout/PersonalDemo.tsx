@@ -280,8 +280,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         if (linkInAddress() && !current.current) setPanel("opening");
         const first = !current.current;
         update(data);
-        if (location.hash === "#signed-out" && hasDemoAccount) {
-          history.replaceState(history.state, "", location.pathname + location.search);
+        const address = new URL(location.href);
+        if (hasDemoAccount && address.pathname === "/" && address.searchParams.get("signedOut") === "1") {
+          address.searchParams.delete("signedOut");
+          history.replaceState(history.state, "", address.pathname + address.search + address.hash);
           showFunds("Signed out. You’re using demo " + data.code + " with " + money(data.balance) + ".");
         }
         const token = linkInAddress();

@@ -454,7 +454,8 @@ export async function signOutAction(formData: FormData): Promise<{ message: stri
     return failure;
   }
   if (returnTo) redirect(authNavigationHref("/login", returnTo));
-  redirect(demoEnabled() ? "/#signed-out" : "/");
+  // A sign-out from Home must request a fresh page even when the path stays "/".
+  redirect(demoEnabled() ? "/?signedOut=1" : "/");
 }
 
 export type SignOutEverywhereState = { status: "idle" | "error"; message: string | null };
