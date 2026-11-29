@@ -121,6 +121,7 @@ export function WalletCardEditor({ token, walletId, savedCard, displayName = "",
     defaultChoice && defaultChoice.original !== savedDefault && defaultChoice.checked !== savedDefault
     || depositChoice && depositChoice.original !== savedDepositDefault && depositChoice.checked !== savedDepositDefault,
   );
+  const [changed, setChanged] = useState(false);
   const [error, setError] = useState("");
   const [invalidField, setInvalidField] = useState<"name" | "number" | "expiry" | "code">();
   const fieldError = (field: typeof invalidField) => ({ "aria-invalid": invalidField === field || undefined, "aria-describedby": invalidField === field ? validationId : undefined });
@@ -133,6 +134,7 @@ export function WalletCardEditor({ token, walletId, savedCard, displayName = "",
     // A late response may refresh the card list after the editor was left.
     if (editorUrl.current === window.location.href) {
       clearCardholderDraft();
+      setChanged(false);
       onSaved(card, source);
     }
     else router.refresh();
@@ -184,7 +186,7 @@ export function WalletCardEditor({ token, walletId, savedCard, displayName = "",
       {!savedCard || onAddCard ? <button type="button" className={styles.primary} disabled={disabled || pending} onClick={onAddCard ?? (() => nameInput.current?.focus())}>Add Card</button> : null}
       <MobileCardCamera walletId={walletId} token={savedCard?.token ?? enteredFixture?.token ?? token} savedCard={savedCard} displayName={displayName} makeDefault={makeDefault} makeDepositDefault={makeDepositDefault} disabled={disabled || pending} onSaved={card => completeSave(card, "camera")} />
     </div>
-    <form noValidate aria-label="Save payment method" onChange={() => { setError(""); setInvalidField(undefined); setShowSaveResult(false); }} onSubmit={event => {
+    <form noValidate data-demo-card-draft={changed || pending || state.status === "pending" || undefined} aria-label="Save payment method" onChange={() => { setChanged(true); setError(""); setInvalidField(undefined); setShowSaveResult(false); }} onSubmit={event => {
       event.preventDefault();
       if (disabled || pending) return;
       setError("");

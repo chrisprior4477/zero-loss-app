@@ -11,6 +11,7 @@ vi.mock("@/lib/personal-demo/server", () => ({
   demoCommand: mocks.membership,
 }));
 
+import { clearOwnDemoEntries, previewDemoEntryReset } from "./demo-entry-reset-actions";
 import { previewAllDemoActivityReset, resetAllDemoActivity } from "./demo-activity-reset-actions";
 
 beforeEach(() => {
@@ -31,5 +32,7 @@ test.each([
   mocks.membership.mockResolvedValue(membership);
   await expect(previewAllDemoActivityReset()).resolves.toMatchObject({ status: "error", message: expect.stringContaining("Only the demo owner") });
   await expect(resetAllDemoActivity(0, 0, "valid_request_key")).resolves.toMatchObject({ status: "error", message: expect.stringContaining("Only the demo owner") });
+  await expect(previewDemoEntryReset()).resolves.toMatchObject({ status: "error", message: expect.stringContaining("Only the demo owner") });
+  await expect(clearOwnDemoEntries(3, "valid_request_key", "a".repeat(64))).resolves.toMatchObject({ status: "error", message: expect.stringContaining("Only the demo owner") });
   expect(mocks.rpc).not.toHaveBeenCalled();
 });

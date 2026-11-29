@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/personal-demo/shopper";
+import { demoCommand, deviceFromBrowser } from "@/lib/personal-demo/server";
 import { isPreviewDataEnvironment } from "@/lib/preview/environment";
 import { parseWalletSnapshot } from "@/lib/wallet/snapshot";
 
@@ -13,6 +14,13 @@ async function authorizedDemoAccount() {
   const db = await createClient();
   const { data: { user }, error: authError } = await db.auth.getUser();
   if (authError || !user?.email_confirmed_at) throw new Error("Sign in to your confirmed demo account.");
+  if (user.app_metadata?.personal_demo === true) {
+    const device = await deviceFromBrowser();
+    const membership = device ? await demoCommand(device, "state") : null;
+    if (membership?.guest !== false || membership.subject !== user.id) {
+      throw new Error("Only the demo owner can clear entries for everyone in this demo.");
+    }
+  }
   const { data, error } = await db.rpc("get_wallet_snapshot");
   if (error) throw new Error("Your demo wallet is temporarily unavailable.");
   const wallet = parseWalletSnapshot(data);

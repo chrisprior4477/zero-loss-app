@@ -16,6 +16,15 @@ beforeEach(() => {
   vi.stubGlobal("cancelAnimationFrame", clearTimeout);
 });
 
+test("following a shared ticket list expands and collapses it without changing the selected ticket", () => {
+  render(<EntryTicketRail {...props} tickets={tickets} />);
+  act(() => { window.dispatchEvent(new CustomEvent("zl-demo-follow-page-detail", { detail: "tickets:1" })); });
+  expect(screen.getByRole("group", { name: "All 6 saved entries" })).toBeTruthy();
+  act(() => { window.dispatchEvent(new CustomEvent("zl-demo-follow-page-detail", { detail: "tickets:0" })); });
+  expect(screen.queryByRole("group", { name: "All 6 saved entries" })).toBeNull();
+  expect(screen.getByRole("article", { name: "Entry 1 of 6" })).toBeTruthy();
+});
+
 test("refresh restores the selected ticket and expanded list while preserving router state", () => {
   const view = render(<EntryTicketRail {...props} tickets={tickets} />);
   fireEvent.click(screen.getByRole("button", { name: "View entry 4 of 6" }));

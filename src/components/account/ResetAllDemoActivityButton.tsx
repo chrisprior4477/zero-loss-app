@@ -1,5 +1,6 @@
 "use client";
 
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import popupStyles from "@/components/layout/responsive-popup.module.css";
 
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -15,6 +16,7 @@ type Preview = { entryCount: number; balanceCents: number; revision?: DemoActivi
 
 export function ResetAllDemoActivityButton({ ownerId }: { ownerId?: string } = {}) {
   const router = useRouter();
+  const personal = usePersonalDemoSession();
   const notifications = useNotifications();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [uncertain, setUncertain] = useState(false);
@@ -123,7 +125,7 @@ export function ResetAllDemoActivityButton({ ownerId }: { ownerId?: string } = {
         aria-labelledby="reset-all-demo-title" aria-describedby="reset-all-demo-description">
         <h2 id="reset-all-demo-title">Reset all demo activity?</h2>
         <p id="reset-all-demo-description">This clears your <strong>{preview.entryCount} current demo {preview.entryCount === 1 ? "entry" : "entries"}</strong>, including demo wins, purchase options and orders. Your notifications will reset to zero. Your transaction and payment-deposit lists will look empty, and your <strong>{formatUsdFromCents(preview.balanceCents)}</strong> playable balance will become $0.</p>
-        <p className={styles.caution}>Only this signed-in demo account is affected. Your login, profile and account settings stay. Original financial records remain safely in the back-end audit history. This cannot be undone from the normal account view.</p>
+        <p className={styles.caution}>{personal ? "This resets the activity for everyone sharing this demo." : "Only this signed-in demo account is affected."} Your login, profile and account settings stay. Original financial records remain safely in the back-end audit history. This cannot be undone from the normal account view.</p>
         {notice ? <p role="alert" className={styles.error}>{notice}</p> : null}
         <div className={styles.actions}>
           <button type="button" className={styles.cancel} disabled={pending} onClick={close}>{uncertain ? "Close" : "Keep my demo activity"}</button>

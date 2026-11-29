@@ -1,5 +1,6 @@
 "use client";
 
+import { usePersonalDemoGuest, usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import popupStyles from "@/components/layout/responsive-popup.module.css";
 
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -12,6 +13,8 @@ import { readWalletReset, saveWalletReset } from "@/lib/wallet/reset-recovery";
 import styles from "./clear-all-entries-button.module.css";
 
 export function ClearAllEntriesButton({ ownerId = "test" }: { ownerId?: string }) {
+  const personal = usePersonalDemoSession();
+  const { guest } = usePersonalDemoGuest();
   const resetKey = `zero-loss:entry-reset:${ownerId}`;
   const router = useRouter();
   const [entryCount, setEntryCount] = useState<number | null>(null);
@@ -98,6 +101,7 @@ export function ClearAllEntriesButton({ ownerId = "test" }: { ownerId?: string }
     });
   }
 
+  if (personal && guest !== false) return null;
   return <>
     <div className={styles.control}>
       <button type="button" ref={trigger} className={styles.trigger} onClick={openConfirmation} disabled={pending}>
@@ -108,8 +112,8 @@ export function ClearAllEntriesButton({ ownerId = "test" }: { ownerId?: string }
     {entryCount !== null && typeof document !== "undefined" ? createPortal(
       <dialog ref={dialogRef} className={`${styles.dialog} ${popupStyles.dialog}`} onCancel={event => { event.preventDefault(); if (!pending) closeDialog(); }} aria-labelledby="demo-entry-reset-title" aria-describedby="demo-entry-reset-description">
         <h2 id="demo-entry-reset-title">{uncertain ? "Check your previous entry reset" : "Clear your demo entries?"}</h2>
-        <p id="demo-entry-reset-description">{uncertain ? "Check what happened to the original reset before starting another." : <>This clears <strong>{entryCount} {entryCount === 1 ? "entry" : "entries"}</strong> from this signed-in account&apos;s current demo activity, including any sample win or purchase option. Their demo slots become available again across the marketplace, including Ending Soon when an offer qualifies.</>}</p>
-        <p className={styles.caution}>Only this account is affected. Your demo balance and transaction records stay intact, but old sample reward and order cards leave the current views. This does not refund an entry or charge a card. This action cannot be undone.</p>
+        <p id="demo-entry-reset-description">{uncertain ? "Check what happened to the original reset before starting another." : <>This clears <strong>{entryCount} {entryCount === 1 ? "entry" : "entries"}</strong> from {personal ? "this demo’s activity" : "this signed-in account’s current demo activity"}, including any sample win or purchase option. Their demo slots become available again across the marketplace, including Ending Soon when an offer qualifies.</>}</p>
+        <p className={styles.caution}>{personal ? "Everyone sharing this demo will see these entries removed." : "Only this account is affected."} Your demo balance and transaction records stay intact, but old sample reward and order cards leave the current views. This does not refund an entry or charge a card. This action cannot be undone.</p>
         {notice ? <p role="alert" className={styles.error}>{notice}</p> : null}
         <div className={styles.actions}>
           <button type="button" onClick={closeDialog} disabled={pending} className={styles.cancel}>{uncertain ? "Close" : "Keep entries"}</button>

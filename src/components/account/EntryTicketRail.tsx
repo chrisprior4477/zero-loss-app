@@ -60,6 +60,14 @@ export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, retu
   const selected = selection?.selected ?? localSelection;
   const setSelected = selection?.select ?? setLocalSelection;
   const [showAll, setShowAll] = useState(false);
+  useEffect(() => {
+    function follow(event: Event) {
+      const list = (event as CustomEvent<string>).detail;
+      if (list === "tickets:1" || list === "tickets:0") setShowAll(list === "tickets:1");
+    }
+    window.addEventListener("zl-demo-follow-page-detail", follow);
+    return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
+  }, []);
   const [copiedEntryId, setCopiedEntryId] = useState<string | null>(null);
   const [copyErrorEntryId, setCopyErrorEntryId] = useState<string | null>(null);
   const count = tickets.length;
@@ -176,7 +184,7 @@ export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, retu
   }
 
   return <>
-  <section ref={railRef} id="saved-entry-rail" tabIndex={-1} className={styles.rail} aria-label={`Your separate entries for ${title}`}>
+  <section ref={railRef} data-demo-ticket-list={showAll ? "tickets:1" : "tickets:0"} id="saved-entry-rail" tabIndex={-1} className={styles.rail} aria-label={`Your separate entries for ${title}`}>
     <div className={styles.header}>
       <h2>Your <span className={styles.entryRailCount}>{count}</span> {count === 1 ? "entry" : "separate entries"}</h2>
       {count > 1 ? <p>Scroll the number or tap a ticket to view an entry.</p> : null}

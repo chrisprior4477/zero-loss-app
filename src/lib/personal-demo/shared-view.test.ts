@@ -12,6 +12,18 @@ describe("shopping views shared between demo devices", () => {
     expect(sharedDestination("/free-entry/print?offering=playstation-5-slim")).toBeNull();
     expect(sharedDestination("/free-entry?offering=invalid/slug&quantity=0")).toBe("/free-entry");
   });
+  it("carries the public results back from free-entry instructions and strips unrelated data", () => {
+    const from = "/browse?q=PlayStation#prize-playstation-5-slim";
+    const path = "/free-entry?offering=playstation-5-slim&from=" + encodeURIComponent(from) + "#free-entry-intro";
+    expect(sharedDestination(path)).toBe(path);
+    expect(sharedDestination("/free-entry?from=%2Faccount%2Fprofile")).toBe("/free-entry");
+  });
+  it("keeps exact reward and weekly receipt returns only on their intended pages", () => {
+    const id = "acde0000-0000-4000-8000-000000000001";
+    expect(sharedDestination("/account/orders?focusReward=" + id)).toBe("/account/orders?focusReward=" + id);
+    expect(sharedDestination("/account/wallet?weeklyDeposit=" + id)).toBe("/account/wallet?weeklyDeposit=" + id);
+    expect(sharedDestination("/browse?focusReward=" + id + "&weeklyDeposit=" + id)).toBe("/browse");
+  });
   it("keeps decorated catalog searches and the wallet's selected reward", () => {
     for (const query of ["Sony®", "Sony 🎧", "Sony!"]) {
       const url = "/browse?" + new URLSearchParams({ q: query }) + "#search-results";

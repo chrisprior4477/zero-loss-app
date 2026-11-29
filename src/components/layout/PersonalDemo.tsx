@@ -402,10 +402,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
               finishLink();
               setPanel("");
               if (!hasDemoAccount) router.refresh();
-            } else if (!checkingOpenInvite) {
+            } else {
               invitationPanel.current = "join";
               setOffer(offered.sharedCode ?? "");
-              setPanel("join");
+              setPanel(old => !checkingOpenInvite || old === "opening" ? "join" : old);
             }
           }
         }
@@ -445,13 +445,22 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     window.addEventListener("offline", offline);
     window.addEventListener("online", onFocus);
     window.addEventListener("focus", onFocus);
-    const onHashChange = (event: HashChangeEvent) => {
-      const token = new URLSearchParams(new URL(event.newURL).hash.slice(1)).get("demo-invite") ?? "";
+    const onHashChange = () => {
+      const token = linkInAddress();
+      if (token === incomingToken.current) return;
+      version.current++;
+      if (!token && incomingToken.current) {
+        invite.current = "";
+        setOffer("");
+        setError("");
+        setPanel(old => old === "opening" || old === "join" || old === "invite-ended" ? "" : old);
+      }
       rememberIncoming(token);
       incomingToken.current = token;
       if (token && invite.current !== token) setPanel("opening");
       onFocus();
     };
+    window.addEventListener("popstate", onHashChange);
     window.addEventListener("hashchange", onHashChange);
     return () => {
       live = false;
@@ -460,6 +469,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       window.removeEventListener("offline", offline);
       window.removeEventListener("online", onFocus);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("popstate", onHashChange);
       window.removeEventListener("hashchange", onHashChange);
     };
   }, [registered, authPage, hasDemoAccount, inviteOnly, router, update, attempt, showFunds]);
@@ -834,6 +844,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                   Use the four digits in the white Demo box on your other device.
                 </label>
                 {demo && demo.balance > 0 && <p>This device will switch from its {money(demo.balance)} demo wallet to the wallet on your other device. These balances stay separate.</p>}
+                {demo && !demo.guest && demo.guests > 0 && <p>Your {demo.guests === 1 ? "guest stays" : demo.guests + " guests stay"} in demo {demo.code}. This device will switch to {code.length === 4 ? "demo " + code : "the other demo"}.</p>}
                 <div className={styles.row}>
                   <input
                     id="personal-demo-code"

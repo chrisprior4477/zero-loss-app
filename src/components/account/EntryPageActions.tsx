@@ -19,6 +19,7 @@ import { formatUsdFromCents } from "@/lib/wallet/money";
 import { AccountSettingsLandingScroll } from "./AccountSettingsLandingScroll";
 import { EntryOutcomeEmailPreference } from "./EntryOutcomeEmailPreference";
 import { EntryUndoCountdown } from "@/components/product/EntryUndoCountdown";
+import { entrySelectionMark, readEntrySelectionMark, FOLLOW_ENTRY_SELECTION } from "@/lib/personal-demo/shared-view";
 import { EntryQuantityInput } from "@/components/product/EntryQuantityInput";
 import { EntryActivityReturnLink, useSelectedEntryTicket } from "./EntryTicketRail";
 import { sharePrizeWithCrew } from "@/lib/crew/actions";
@@ -100,6 +101,20 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
   const busy = working || receipt?.status === "pending";
   const uncertain = result.status === "error" && result.code === "outcome_unknown";
   const reviewing = !receipt && result.status !== "succeeded" && result.status !== "request";
+  useEffect(() => {
+    function follow(event: Event) {
+      const selected = readEntrySelectionMark((event as CustomEvent<string>).detail);
+      if (!selected || !reviewing || busy || uncertain || selected.quantity > maxQuantity ||
+          selected.totalCents !== selected.quantity * (entryPriceCents ?? 0) || selected.quantity === quantity) return;
+      setQuantity(selected.quantity);
+      setApprovedQuote(null);
+      setInvalidQuantity(null);
+      setTypedLimit(null);
+      setActionError("");
+    }
+    window.addEventListener(FOLLOW_ENTRY_SELECTION, follow);
+    return () => window.removeEventListener(FOLLOW_ENTRY_SELECTION, follow);
+  }, [busy, entryPriceCents, maxQuantity, quantity, reviewing, uncertain]);
   const activityFilter = new URLSearchParams(returnHref.split("?")[1]).get("filter");
   const addFundsHref = entryReviewFundingHref(slug, crewReturnEntry, quantity, activityFilter, entryContext);
   const ticketQuery = new URLSearchParams({ ...(activityFilter === "active" ? { filter: "active" } : {}), ...entryContext });
@@ -384,6 +399,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
   }
 
   function adjustQuantity(next: number, clamped = false) {
+    window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
     setInvalidQuantity(null);
     setTypedLimit(clamped ? next : null);
     setQuantity(next);
@@ -426,7 +442,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
     }}>What happens next <span aria-hidden="true">{nextOpen ? "−" : "+"}</span></button>
     {nextOpen ? <div className={styles.nextPanel}><p>The pool stays open until its available tickets are filled. Once the result is posted, your outcome will appear in My Activity and Notifications. If your entry is not selected, any optional purchase offer and its deadline will be shown separately.</p></div> : null}
     <div className={styles.actionGrid}>
-      <section className={`${styles.actionPanel} ${styles.entryActionPanel}`} aria-labelledby="add-entries-title">
+      <section data-demo-additional-quantity={reviewing && !uncertain && !busy ? entrySelectionMark(quantity, totalCents) ?? undefined : undefined} className={`${styles.actionPanel} ${styles.entryActionPanel}`} aria-labelledby="add-entries-title">
         <h3 id="add-entries-title" hidden={!reviewing}>Want to help this pool close faster?</h3>
         {reviewing ? <p>Add more separate chances for {itemTitle}, right here on this page.</p> : null}
         {maxQuantity > 0 || receipt || result.status === "succeeded" || uncertain ? <>

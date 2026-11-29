@@ -1,3 +1,4 @@
+import { depositRequestKeyPattern } from "../payments/provider";
 import { shareUuid } from "../sharing/saved-shares";
 import { readLedgerView } from "./ledger-view";
 import { validPurchaseDetail } from "./purchase-view";
@@ -86,7 +87,11 @@ export function sharedDestination(input: string): string | null {
     if (offering && offering.length <= 150 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(offering)) sheet.searchParams.set("offering", offering);
     const quantity = parseEntryQuantity(url.searchParams.get("quantity"));
     if (quantity !== null) sheet.searchParams.set("quantity", String(quantity));
+    const from = url.searchParams.get("from");
+    const browse = from && isPublicShoppingOrigin(from) ? sharedDestination(from) : null;
+    if (browse) sheet.searchParams.set("from", browse);
     if (url.hash === "#free-entry-intro") sheet.hash = url.hash;
+    if ((sheet.pathname + sheet.search + sheet.hash).length > 600) sheet.searchParams.delete("from");
     return sheet.pathname + sheet.search + sheet.hash;
   }
   if (!pages.test(url.pathname)) return null;
@@ -97,6 +102,10 @@ export function sharedDestination(input: string): string | null {
       const browse = sharedDestination(value);
       if (browse) result.searchParams.set(key, browse);
     }
+    if (key === "focusReward" && url.pathname === "/account/orders" && shareUuid.test(value))
+      result.searchParams.set(key, value);
+    if (key === "weeklyDeposit" && url.pathname === "/account/wallet" && depositRequestKeyPattern.test(value))
+      result.searchParams.set(key, value);
     if (key === "offer" && url.pathname === "/account/declined-offers" && shareUuid.test(value))
       result.searchParams.set(key, value);
     if (key === "card" && url.pathname === "/account/wallet" && shareUuid.test(value))
@@ -204,6 +213,10 @@ function validPageDetail(url: string, detail: string) {
     if (/^photo:\d{1,3}$/.test(detail)) return true;
     const [quantity, photo, extra] = detail.split("~");
     return readEntrySelectionMark(quantity) !== null && extra === undefined && (photo === undefined || /^photo:\d{1,3}$/.test(photo));
+  }
+  if (/^\/account\/entries\/ent_[a-f0-9]{32}$/.test(path)) {
+    const [list, quantity, ...extra] = detail.split("~");
+    return /^tickets:[01]$/.test(list) && !extra.length && (quantity === undefined || readEntrySelectionMark(quantity) !== null);
   }
   if (path === "/account/wallet") return readLedgerView(detail) !== null;
   if (path === "/account/orders") return /^order:(closed|[a-zA-Z0-9_-]{1,125})$/.test(detail);

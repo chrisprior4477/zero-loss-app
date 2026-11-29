@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { FOLLOW_ENTRY_SELECTION, entrySelectionMark } from "@/lib/personal-demo/shared-view";
 import { EntryPageActions } from "./EntryPageActions";
 import { HeaderAccountMetrics } from "@/components/layout/HeaderAccountMetrics";
 import { ENTRY_REQUEST_EVENT, type EntryRequest } from "@/lib/entries/request";
@@ -33,6 +34,18 @@ const props = {
   emailEnabled: true,
   returnHref: "/account/entries?viewed=ent_11111111111111111111111111111111",
 };
+
+test("a followed quantity updates a saved ticket without approving or charging it", () => {
+  render(<EntryPageActions {...props} />);
+  const send = (quantity: number, amount: number) => act(() => {
+    window.dispatchEvent(new CustomEvent(FOLLOW_ENTRY_SELECTION, { detail: entrySelectionMark(quantity, amount) }));
+  });
+  send(2, 200);
+  expect(screen.getByRole("button", { name: "Add 2 more entries to PlayStation 5" })).toBeTruthy();
+  send(3, 1);
+  expect(screen.getByRole("button", { name: "Add 2 more entries to PlayStation 5" })).toBeTruthy();
+  expect(createPreviewEntry).not.toHaveBeenCalled();
+});
 
 test("a newer request head clears prior approval and supplies the new reference", async () => {
   const newest = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";

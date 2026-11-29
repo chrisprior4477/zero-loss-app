@@ -61,6 +61,11 @@ function surfaceDetail(panel: Surface) {
     return value && visible('button[data-demo-offer-details][aria-expanded="true"]') ? value + ":info" : value;
   }
   if (panel === "page") {
+    if (location.pathname.startsWith("/account/entries/")) {
+      const rail = visible("[data-demo-ticket-list]");
+      const quantity = visible("[data-demo-additional-quantity]")?.dataset.demoAdditionalQuantity;
+      if (rail || quantity) return [rail?.dataset.demoTicketList ?? "tickets:0", quantity].filter(Boolean).join("~");
+    }
     const marketplace = visible("[data-demo-marketplace]")?.dataset.demoMarketplace;
     if (location.pathname === "/" && marketplace) return "marketplace:" + marketplace;
     const detail = visible("[data-demo-page-detail]")?.dataset.demoPageDetail;
@@ -81,7 +86,7 @@ function surfaceDetail(panel: Surface) {
   if (panel === "categories") return visible("dialog[open] [data-demo-category-preview]")?.dataset.demoCategoryPreview;
 }
 function localReview() {
-  return Boolean(document.querySelector('dialog[open][aria-labelledby="confirm-funding-title"],dialog[open][data-demo-private-share],[data-demo-review]'));
+  return Boolean(document.querySelector('dialog[open][aria-labelledby="confirm-funding-title"],dialog[open][data-demo-private-share],[data-demo-review],[data-demo-card-draft="true"]'));
 }
 function here() {
   return sharedDestination(location.pathname + location.search + location.hash);
@@ -253,6 +258,21 @@ export function SharedDemoView({
         stopWaiting();
         publish(href, "page", null);
         return;
+      }
+      const receipt = el.closest<HTMLDetailsElement>("details[data-demo-weekly-receipt]");
+      if (el.tagName === "SUMMARY" && receipt && latest.current.following && location.pathname === "/account/wallet") {
+        const destination = new URL(location.href);
+        if (receipt.open) destination.searchParams.delete("weeklyDeposit");
+        else destination.searchParams.set("weeklyDeposit", receipt.dataset.demoWeeklyReceipt!);
+        destination.hash = "weekly-deposit-heading";
+        const url = sharedDestination(destination.pathname + destination.search + destination.hash);
+        if (url) {
+          localIntent = false;
+          target = pendingTap = lastPulse = null;
+          navigating = "";
+          publish(url, "page", null);
+          return;
+        }
       }
       mirroredClose = null;
       reviewPage = null;
@@ -444,6 +464,14 @@ export function SharedDemoView({
           if (!state.paused && !localReview() && remote.detail?.startsWith("pc1:") &&
               remote.detail !== detail && (skipped || remote.mark === "choices" || target)) showWaiting();
           target = remote;
+          // Mobile has the same deposit in Payment deposits, without the weekly chart.
+          const address = new URL(remote.url, location.origin);
+          const week = address.searchParams.get("weeklyDeposit");
+          if (week && address.pathname === "/account/wallet" && address.hash === "#weekly-deposit-heading" &&
+              !window.matchMedia("(min-width: 1024px)").matches && !address.searchParams.has("transaction")) {
+            const row = sharedDestination("/account/wallet?view=history&panel=deposits&depositRow=" + encodeURIComponent(week) + "#payment-deposits");
+            if (row) target = { ...remote, url: row };
+          }
           navigating = "";
           pickerOpenStarted = 0;
           localIntent = false;
@@ -506,7 +534,7 @@ export function SharedDemoView({
       }
       if (target.surface === "page" && target.detail && !purchaseSnapshot && detail !== target.detail && panel === "page") {
         if (target.detail.startsWith("bundle:")) visible("[data-demo-marketplace]")?.removeAttribute("data-demo-marketplace");
-        const parts = target.url.startsWith("/items/") ? target.detail.split("~") : [target.detail];
+        const parts = target.url.startsWith("/items/") || target.url.startsWith("/account/entries/") ? target.detail.split("~") : [target.detail];
         for (const part of parts) {
           const event = readEntrySelectionMark(part) ? FOLLOW_ENTRY_SELECTION : "zl-demo-follow-page-detail";
           window.dispatchEvent(new CustomEvent(event, { detail: part, cancelable: true }));
