@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ProductInfoDialog } from "./ProductInfoDialog";
+import { releaseDialogStepsForNavigation } from "@/components/account/useDialogBack";
 
 let previousOverflow: string;
 let previousRootOverflow: string;
@@ -29,6 +30,23 @@ test.each(["close button", "backdrop", "native close"])("%s restores background 
   expect(document.documentElement.style.overflow).toBe("clip visible");
   expect(document.activeElement).toBe(trigger);
   expect(trigger.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("following a new page closes Entry details without sending the guest back", () => {
+  const before = history.state;
+  const back = vi.spyOn(history, "back").mockImplementation(() => {});
+  try {
+    history.replaceState({ retained: "shopping" }, "");
+    render(<ProductInfoDialog title="How entries and completion work" label="Entry details">Entry terms</ProductInfoDialog>);
+    fireEvent.click(screen.getByRole("button", { name: "Entry details" }));
+    releaseDialogStepsForNavigation();
+    fireEvent.click(screen.getByRole("button", { name: "Close how entries and completion work" }));
+    expect(history.state).toEqual({ retained: "shopping" });
+    expect(back).not.toHaveBeenCalled();
+  } finally {
+    back.mockRestore();
+    history.replaceState(before, "");
+  }
 });
 
 test("navigation away from an open popup releases its scroll lock", () => {

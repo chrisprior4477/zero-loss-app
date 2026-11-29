@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FOLLOW_PURCHASE_CHOICE, PURCHASE_CHOICE_EDITED, READ_PURCHASE_CHOICE } from "@/lib/personal-demo/purchase-view";
 import { useRouter } from "next/navigation";
-import { isDialogHistoryReturn } from "@/components/account/useDialogBack";
+import { isDialogHistoryReturn, releaseDialogStepsForNavigation } from "@/components/account/useDialogBack";
 import { isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import {
   entrySelectionMark,
@@ -430,6 +430,7 @@ export function SharedDemoView({
             const accepted = !window.dispatchEvent(new CustomEvent("zl-demo-leave-browse-panel", { detail: target.url, cancelable: true }));
             if (accepted) return;
           }
+          if (panel !== "page") releaseDialogStepsForNavigation();
           closeSurface(panel);
           if (location.pathname === "/account/favorites" && destination.pathname === location.pathname) {
             history.replaceState(history.state, "", target.url);

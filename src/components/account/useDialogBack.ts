@@ -9,6 +9,16 @@ export function isDialogHistoryReturn(event: Event) {
   return programmaticReturns.has(event);
 }
 
+// When a shared view replaces the current page, that replacement consumes
+// the open dialog's history entry. A later history.back() would undo the trip.
+export function releaseDialogStepsForNavigation() {
+  const state = { ...window.history.state };
+  const markers = Object.keys(state).filter(key => key === stateKey || key === stateKey + "Nested" || key.startsWith(stateKey + "-"));
+  if (!markers.length) return;
+  for (const key of markers) delete state[key];
+  window.history.replaceState(state, "");
+}
+
 function consumeHistoryStep(key: string, id: string, href: string) {
   window.addEventListener("popstate", event => programmaticReturns.set(event, { key, id, href }), { once: true, capture: true });
   window.history.back();
