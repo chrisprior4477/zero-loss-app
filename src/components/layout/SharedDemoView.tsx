@@ -21,6 +21,7 @@ import {
   type ViewMessage,
 } from "@/lib/personal-demo/shared-view";
 import { rememberResultOrigin } from "@/lib/catalog/viewed-product";
+import { PRODUCT_SHARE_EVENT } from "@/lib/sharing/product-share";
 import styles from "./personal-demo.module.css";
 
 // Only these read-only disclosures can open on the other screen. Every
@@ -286,6 +287,12 @@ export function SharedDemoView({
       if (!mark) return;
       pendingTap = { mark, x: 500, y: 500 };
       localIntent = true;
+    }
+    function openedPrivateShare() {
+      // The click that opens the composer is captured before its dialog mounts.
+      // Publishing that tap could overwrite a friend's simultaneous navigation.
+      pendingTap = lastPulse = null;
+      localIntent = false;
     }
     function openShoppingDestination(event: Event) {
       const submitted = (event as CustomEvent<string>).detail;
@@ -589,6 +596,7 @@ export function SharedDemoView({
     window.addEventListener("zl-demo-page-detail-edited", back);
     window.addEventListener(SHARED_DECLINE_RESULT, committedDecline);
     window.addEventListener(SHARED_SHOPPING_DESTINATION, openShoppingDestination);
+    window.addEventListener(PRODUCT_SHARE_EVENT, openedPrivateShare);
     window.addEventListener("zl-demo-funding-review", fundingReview);
     window.addEventListener(SHARED_ENTRY_SELECTION, entrySelection);
     window.addEventListener(PURCHASE_CHOICE_EDITED, editedChoice);
@@ -609,6 +617,7 @@ export function SharedDemoView({
       window.removeEventListener("zl-demo-page-detail-edited", back);
       window.removeEventListener(SHARED_DECLINE_RESULT, committedDecline);
       window.removeEventListener(SHARED_SHOPPING_DESTINATION, openShoppingDestination);
+      window.removeEventListener(PRODUCT_SHARE_EVENT, openedPrivateShare);
       window.removeEventListener("zl-demo-funding-review", fundingReview);
       window.removeEventListener(SHARED_ENTRY_SELECTION, entrySelection);
       window.removeEventListener(PURCHASE_CHOICE_EDITED, editedChoice);

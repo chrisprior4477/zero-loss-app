@@ -3,6 +3,7 @@ import { readLedgerView } from "./ledger-view";
 import { validPurchaseDetail } from "./purchase-view";
 import { catalogSearchTooLong, invalidCatalogSearch } from "../catalog/search-text";
 import { validRetailerView } from "./retailer-view";
+import { parseEntryQuantity } from "../entries/quantity";
 
 // Only visitor-facing shopping destinations can follow someone to another screen.
 // In particular, a return URL, invite token or value from an account form must
@@ -75,7 +76,20 @@ export function sharedDestination(input: string): string | null {
   } catch {
     return null;
   }
-  if (url.origin !== origin || !pages.test(url.pathname)) return null;
+  if (url.origin !== origin) return null;
+  if (url.pathname === "/free-entry") {
+    // Only the public instruction sheet follows. The print preview, form
+    // fields, account reference and invitation parameters stay on this device.
+    if (url.hash === "#print-entry-insert") return null;
+    const sheet = new URL("/free-entry", origin);
+    const offering = url.searchParams.get("offering");
+    if (offering && offering.length <= 150 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(offering)) sheet.searchParams.set("offering", offering);
+    const quantity = parseEntryQuantity(url.searchParams.get("quantity"));
+    if (quantity !== null) sheet.searchParams.set("quantity", String(quantity));
+    if (url.hash === "#free-entry-intro") sheet.hash = url.hash;
+    return sheet.pathname + sheet.search + sheet.hash;
+  }
+  if (!pages.test(url.pathname)) return null;
   const result = new URL(url.pathname, origin);
   for (const [key, value] of url.searchParams) {
     if ((key === "from" && url.pathname.startsWith("/items/") ||

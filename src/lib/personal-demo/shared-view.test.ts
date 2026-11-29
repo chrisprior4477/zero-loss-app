@@ -5,6 +5,13 @@ import { readLedgerView } from "./ledger-view";
 import { retailerView } from "./retailer-view";
 
 describe("shopping views shared between demo devices", () => {
+  it("follows the same free-entry instructions without sending form data or opening a printable insert", () => {
+    const instructions = "/free-entry?offering=playstation-5-slim&quantity=2";
+    expect(sharedDestination(instructions + "&name=Alex&ref=DEMO-123&share=private#free-entry-intro")).toBe(instructions + "#free-entry-intro");
+    expect(sharedDestination(instructions + "#print-entry-insert")).toBeNull();
+    expect(sharedDestination("/free-entry/print?offering=playstation-5-slim")).toBeNull();
+    expect(sharedDestination("/free-entry?offering=invalid/slug&quantity=0")).toBe("/free-entry");
+  });
   it("keeps decorated catalog searches and the wallet's selected reward", () => {
     for (const query of ["Sony®", "Sony 🎧", "Sony!"]) {
       const url = "/browse?" + new URLSearchParams({ q: query }) + "#search-results";

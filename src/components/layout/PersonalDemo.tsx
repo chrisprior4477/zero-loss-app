@@ -228,7 +228,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     return () => window.removeEventListener("hashchange", checkInvitation);
   }, [registered, authPage, pathname]);
   const update = useCallback(
-    (data: Demo, action = "state") => {
+    (data: Demo, action = "state", declinedInvite = false) => {
       const previous = current.current;
       const ended = data.notice?.kind === "ended" && previous?.notice?.kind !== "ended";
       const leftInAnotherTab = action === "state" && previous?.guest && !data.guest && previous.code !== data.code && !ended;
@@ -243,6 +243,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         document.body.inert = true;
         window.addEventListener("pageshow", () => location.reload(), { once: true });
         location.replace(slug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ? "/items/" + slug : "/browse");
+        return;
+      }
+      if (returning && declinedInvite) {
+        // Refreshing the previous route can restore its invitation fragment
+        // from the router cache after the new wallet has already opened.
+        location.replace(location.pathname + location.search);
         return;
       }
       current.current = data;
@@ -515,7 +521,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         invite.current = "";
       }
       setPanel(next);
-      update(data, action);
+      update(data, action, panel === "join" && (action === "leave" || action === "home"));
       if (action === "revoke") setMessage("Guest sharing ended.");
       if (action === "leave")
         setMessage(
@@ -873,6 +879,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                   You and your friend will see each other’s shopping pages and taps, and share the same demo
                   funds and prizes.
                 </p>
+                {demo && !demo.guest && demo.guests > 0 && (
+                  <p>Your {demo.guests === 1 ? "guest will" : `${demo.guests} guests will`} stay in demo {demo.code} and can keep using its wallet.</p>
+                )}
                 <div className={styles.row}>
                   <button disabled={busy} onClick={() => void act("join", invite.current, "")}>
                     Join your friend’s demo
@@ -881,9 +890,6 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                     disabled={busy}
                     onClick={() => {
                       if (demo?.guest || demo?.canReturnHome) {
-                        incomingToken.current = "";
-                        finishLink();
-                        invite.current = "";
                         void act(demo.guest ? "leave" : "home");
                         return;
                       }
