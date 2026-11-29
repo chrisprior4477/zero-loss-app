@@ -347,6 +347,10 @@ export function SharedDemoView({
       }
       navigating = "";
       const targetPanel = target.surface;
+      if (targetPanel === "cards" && panel !== "cards" && !visible("button[data-demo-reveal-cards]")) {
+        if (!pickerOpenStarted) pickerOpenStarted = Date.now();
+        if (Date.now() - pickerOpenStarted < 3500) return;
+      }
       if (targetPanel === "updates" && target.detail && (panel !== "updates" || target.detail !== detail)) {
         window.dispatchEvent(new CustomEvent("zl-demo-follow-notice", { detail: target.detail }));
         if (!pickerOpenStarted) pickerOpenStarted = Date.now();
@@ -357,7 +361,7 @@ export function SharedDemoView({
         const targetMode = targetPanel === "categories" || targetPanel === "retailers";
         if (!(browsingMode && targetMode)) {
           closeSurface(panel);
-          if (target.surface !== "page" && target.surface !== "updates" && !pickerOpenStarted) {
+          if (target.surface !== "page" && target.surface !== "updates" && (target.surface === "cards" || !pickerOpenStarted)) {
             if (target.surface === "cards") visible("button[data-demo-reveal-cards]")?.click();
             else visible(disclosures[target.surface][0])?.click();
             if (targetMode) pickerOpenStarted = Date.now();

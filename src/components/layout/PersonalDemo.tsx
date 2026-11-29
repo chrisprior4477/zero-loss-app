@@ -167,6 +167,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     digits = useRef<HTMLElement>(null),
     tip = useRef<HTMLElement>(null),
     focusTip = useRef(false);
+  const incomingToken = useRef("");
   const invite = useRef(""),
     pendingRefresh = useRef(false);
   const authPage = /^\/(login|signup|auth|reset-password|forgot-password)(\/|$)/.test(pathname);
@@ -181,6 +182,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   }, []);
   const close = useCallback(() => {
     if (panel === "join" || panel === "opening" || panel === "invite-ended" || panel === "registered-invite") {
+      incomingToken.current = "";
       finishLink();
       invite.current = "";
       if (!hasDemoAccount && current.current) router.refresh();
@@ -277,7 +279,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     return () => media.removeEventListener("change", sync);
   }, []);
   useEffect(() => {
-    if (registered || authPage || inviteOnly && !linkInAddress()) return;
+    if (registered || authPage || inviteOnly && !linkInAddress() && !incomingToken.current) return;
+    if (linkInAddress()) incomingToken.current = linkInAddress();
     if (linkInAddress() && !invite.current) setPanel("opening");
     let live = true,
       timer: ReturnType<typeof setTimeout>,
@@ -299,14 +302,25 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           history.replaceState(history.state, "", address.pathname + address.search + address.hash);
           showFunds("Signed out. You’re using demo " + data.code + " with " + money(data.balance) + ".");
         }
-        const token = linkInAddress();
+        const token = incomingToken.current;
         if (first && !hasDemoAccount && !token) router.refresh();
         if (token && invite.current !== token) {
-          const offered = await command("inspect", token);
-          if (live && epoch === version.current && linkInAddress() === token) {
+          const offered = await command("inspect", token).catch(e => {
+            if (e instanceof InviteEnded) {
+              if (!live || epoch !== version.current || incomingToken.current !== token) return null;
+              invite.current = token;
+              setPanel("invite-ended");
+              setError("");
+              return null;
+            }
+            throw e;
+          });
+          if (!offered) return;
+          if (live && epoch === version.current && incomingToken.current === token) {
             invite.current = token;
             setError("");
             if (offered.sharedCode === data.code) {
+              incomingToken.current = "";
               finishLink();
               setPanel("");
               if (!hasDemoAccount) router.refresh();
@@ -317,16 +331,11 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           }
         }
       } catch (e) {
-        if (live && epoch === version.current && e instanceof InviteEnded && linkInAddress()) {
-          invite.current = linkInAddress();
-          setPanel("invite-ended");
-          setError("");
-          return;
-        }
+        if (!live || epoch !== version.current) return;
         if (live && epoch === version.current) setConnectionPaused(true);
-        if (live && (initial || linkInAddress())) {
+        if (initial || incomingToken.current) {
           setError(e instanceof Error ? e.message : "Couldn’t reach your demo.");
-          setPanel(linkInAddress() ? "opening" : "menu");
+          setPanel(incomingToken.current ? "opening" : "menu");
         }
       } finally {
         checking = false;
@@ -357,7 +366,13 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     window.addEventListener("offline", offline);
     window.addEventListener("online", onFocus);
     window.addEventListener("focus", onFocus);
-    window.addEventListener("hashchange", onFocus);
+    const onHashChange = (event: HashChangeEvent) => {
+      const token = new URLSearchParams(new URL(event.newURL).hash.slice(1)).get("demo-invite") ?? "";
+      incomingToken.current = token;
+      if (token && invite.current !== token) setPanel("opening");
+      onFocus();
+    };
+    window.addEventListener("hashchange", onHashChange);
     return () => {
       live = false;
       clearTimeout(timer);
@@ -365,7 +380,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       window.removeEventListener("offline", offline);
       window.removeEventListener("online", onFocus);
       window.removeEventListener("focus", onFocus);
-      window.removeEventListener("hashchange", onFocus);
+      window.removeEventListener("hashchange", onHashChange);
     };
   }, [registered, authPage, hasDemoAccount, inviteOnly, router, update, attempt, showFunds]);
   useEffect(() => {
@@ -429,6 +444,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       const data = await command(action, value);
       if (!data.code) throw Error("Reopen your demo and try again.");
       if (action === "join" || action === "leave") {
+        incomingToken.current = "";
         finishLink();
         invite.current = "";
       }
@@ -768,6 +784,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                         void act("leave");
                         return;
                       }
+                      incomingToken.current = "";
                       finishLink();
                       invite.current = "";
                       open("menu");
