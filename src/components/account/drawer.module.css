@@ -150,6 +150,7 @@
   gap: 7px;
   padding: 0 13px;
 }
+.demoAccountLinks { margin: 0 13px 7px; }
 
 .nav {
   display: grid;
@@ -295,6 +296,7 @@
   .closeButton { width: 42px; flex-basis: 42px; }
   .accountActions { gap: 5px; }
   .overview, .nav, .promoWrap, .utilityWrap, .accountFooter { padding-inline: 11px; }
+  .demoAccountLinks { margin-inline: 11px; }
   .promo { padding-left: 20px; }
 }
 

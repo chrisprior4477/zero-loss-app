@@ -6,6 +6,7 @@ import { passwordResetFlashName, passwordResetFlashPath } from "@/lib/auth/passw
 import { createClient } from "@/lib/supabase/server";
 import { authNavigationHref, entryReturnPath, productReturnFromReferer, signInReturnPath, signupVerificationPath } from "@/lib/auth/entry-return";
 import { passwordUpdateErrorMessage } from "@/lib/auth/password-update-error";
+import { demoEnabled } from "@/lib/personal-demo/server";
 import {
   isAtLeastAge,
   isPasswordValid,
@@ -452,7 +453,8 @@ export async function signOutAction(formData: FormData): Promise<{ message: stri
   } catch {
     return failure;
   }
-  redirect(returnTo ? authNavigationHref("/login", returnTo) : "/");
+  if (returnTo) redirect(authNavigationHref("/login", returnTo));
+  redirect(demoEnabled() ? "/#signed-out" : "/");
 }
 
 export type SignOutEverywhereState = { status: "idle" | "error"; message: string | null };

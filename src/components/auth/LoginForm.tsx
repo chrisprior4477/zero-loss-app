@@ -112,6 +112,22 @@ export function LoginForm({
     // /login links that do not carry the explicit focus=email parameter.
     const isMobile = window.matchMedia?.("(max-width: 767px)").matches ?? false;
     if (!isMobile && !focusOnMount && !destination) return;
+    // With Android's keyboard open the visual viewport can be much shorter
+    // than the layout viewport. Keep the focused label and submit action in view.
+    const viewport = isMobile ? window.visualViewport : null;
+    const fitKeyboard = () => {
+      const field = document.activeElement;
+      if (!viewport || !field || (field !== emailRef.current && field !== passwordRef.current)) return;
+      if (window.innerHeight - viewport.height < 100) return;
+      const submit = field.closest("form")?.querySelector('button[type="submit"]');
+      if (!submit) return;
+      const top = Math.max(viewport.offsetTop, document.querySelector("header.sticky")?.getBoundingClientRect().bottom ?? 0) + 8;
+      const labelTop = field.parentElement!.getBoundingClientRect().top;
+      const overflow = submit.getBoundingClientRect().bottom - (viewport.offsetTop + viewport.height - 8);
+      const delta = Math.min(labelTop - top, Math.max(0, overflow));
+      if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: "instant" });
+    };
+    viewport?.addEventListener("resize", fitKeyboard);
     const frame = window.requestAnimationFrame(() => {
       const form = document.getElementById("login-form");
       if (!form) return;
@@ -120,8 +136,12 @@ export function LoginForm({
       const formTop = form.getBoundingClientRect().top + window.scrollY;
       window.scrollTo({ top: Math.max(0, formTop - headerHeight - 8), behavior: "auto" });
       if (document.activeElement === document.body) emailRef.current?.focus({ preventScroll: true });
+      fitKeyboard();
     });
-    return () => window.cancelAnimationFrame(frame);
+    return () => {
+      viewport?.removeEventListener("resize", fitKeyboard);
+      window.cancelAnimationFrame(frame);
+    };
   }, [focusOnMount, destination]);
 
   return (<>
@@ -140,7 +160,7 @@ export function LoginForm({
       setInvalidField(null);
       restoreErrorFocus.current = true;
       setEmail(emailRef.current?.value ?? email);
-    }} className="space-y-5" noValidate>
+    }} className="space-y-3 sm:space-y-5" noValidate>
       {destination ? <input type="hidden" name="returnTo" value={destination} /> : null}
       <div>
         <label

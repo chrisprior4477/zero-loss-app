@@ -53,7 +53,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
           <p className="text-xs font-black uppercase tracking-[0.18em] text-[#ff8a45]">Welcome back</p>
           <h2 className="mt-2 text-3xl font-black tracking-[-0.04em]">Sign in to Zero Loss.</h2>
           <p className="mt-2 text-sm leading-6 text-white/60">New here? <AuthDestinationLink page="/signup" returnTo={returnTo} className="font-bold text-cyan-300 underline-offset-4 hover:underline">Create an account</AuthDestinationLink></p>
-          <div className="mt-7">
+          <div className="mt-4 sm:mt-7">
             <LoginForm allowResend={verificationFailed} initialError={initialError} initialNotice={initialNotice} focusOnMount={params.focus === "email"} returnTo={returnTo} />
           </div>
           <p className="mt-5 text-center text-xs leading-5 text-white/40">Signing in does not create an entry or make a purchase.</p>

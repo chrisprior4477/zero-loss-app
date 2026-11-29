@@ -141,6 +141,22 @@
   opacity: 0.55;
   cursor: default;
 }
+.accountFooter { border-top: 1px solid #c6d8e5; margin-top: 8px; padding-top: 8px; }
+@media (max-width: 639px) {
+  .panel[data-account-footer] { padding: 10px 12px; }
+  .panel[data-account-footer] .choices { gap: 4px; }
+  .panel[data-account-footer] .choices button,
+  .panel[data-account-footer] .collapse,
+  .panel[data-account-footer] .manage button { min-height: 36px; padding-block: 5px; }
+  .panel[data-account-footer] .heading button { min-height: 36px; width: 36px; }
+  .panel[data-account-footer] .manage { margin-top: 7px; padding-top: 6px; }
+  .panel[data-account-footer] p { margin-block: 5px 8px; }
+}
+@media (max-width: 355px) {
+  .panel[data-account-footer] { padding-block: 8px; }
+  .panel[data-account-footer] .collapse { margin-top: 5px; }
+  .panel[data-account-footer] .accountFooter { margin-top: 5px; padding-top: 5px; }
+}
 .choices {
   display: grid;
   gap: 6px;

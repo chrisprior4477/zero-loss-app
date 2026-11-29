@@ -18,6 +18,7 @@ import { marketplaceCategories, marketplaceCategoryHref } from "@/lib/catalog/na
 import { accountNavigation, accountRoutes } from "@/lib/account/navigation";
 import { MenuTicket } from "@/components/account/MenuTicket";
 import { SignOutForm } from "@/components/auth/SignOutForm";
+import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
 import { INSTALL_APP_REQUEST_EVENT } from "@/components/layout/InstallAppPrompt";
 import { ResetAllDemoActivityButton } from "@/components/account/ResetAllDemoActivityButton";
 import { OPEN_PRIVATE_DEMO, usePersonalDemoGuest } from "./PersonalDemoSession";
@@ -94,7 +95,7 @@ export function AccountDrawer({ isSignedIn, personalDemo, ownerId, displayName, 
   const navigating = useRef(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
-  const profileShortcut = useAccountProfileShortcut(isSignedIn && !onPreviewOpen);
+  const profileShortcut = useAccountProfileShortcut(isSignedIn && !personalDemo && !onPreviewOpen);
   const endDrawerHistory = useDialogBack(open, () => setOpen(false), false, false, false, "account-drawer", () => setOpen(true));
   const [replaceDrawerStep, setReplaceDrawerStep] = useState(false);
   useLayoutEffect(() => {
@@ -294,7 +295,7 @@ export function AccountDrawer({ isSignedIn, personalDemo, ownerId, displayName, 
           }} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={titleId} className={`absolute inset-y-0 right-0 flex h-dvh flex-col overflow-hidden outline-none ${showAccountContent ? styles.drawer : "w-[min(100%,440px)] border-l border-cyan-300/25 bg-[#03172f] shadow-[-18px_0_50px_rgba(0,0,0,.45)]"}`}>
             {showAccountContent ? (
               <div className={styles.accountHeader}>
-                <Link href="/account/profile#profile-intro" replace={replaceDrawerStep} onClick={event => {
+                <Link href={personalDemo ? "/login" : "/account/profile#profile-intro"} replace={replaceDrawerStep} onClick={event => {
                   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                   close();
                 }} aria-label={`Open ${shownName}'s account`} className={styles.profile}>
@@ -324,6 +325,7 @@ export function AccountDrawer({ isSignedIn, personalDemo, ownerId, displayName, 
 
             <div className={`min-h-0 flex-1 overflow-y-auto ${showAccountContent ? styles.accountContent : "px-5 py-4"}`}>
               {showAccountContent ? <>
+                {personalDemo && <div className={styles.demoAccountLinks}><DemoAccountLinks replace={replaceDrawerStep} onNavigate={close} /></div>}
                 <DrawerOverview state={state} balanceLabel={balanceLabel} fundingEnabled={fundingEnabled}
                   walletHref={walletHref} fundingHref={exactFundingHref} replace={replaceDrawerStep} onWalletNavigate={openWallet} onNavigate={close} />
 
@@ -390,9 +392,9 @@ export function AccountDrawer({ isSignedIn, personalDemo, ownerId, displayName, 
                     close();
                     window.dispatchEvent(new Event(OPEN_PRIVATE_DEMO));
                   }}>Start my own demo</button>
-                  <p className="px-3 pb-2 text-sm text-cyan-100">The host keeps the shared wallet and activity.</p>
+                  <p className="px-3 pb-2 text-sm text-[#36506a]">The host keeps the shared wallet and activity.</p>
                 </div> : fundingEnabled && (!personalDemo || guest === false) ? <ResetAllDemoActivityButton ownerId={ownerId} /> : null}
-                {personalDemo ? <div className="flex justify-around py-2 font-bold text-cyan-100"><Link href="/login" onClick={close}>Sign in</Link><Link href="/signup" onClick={close}>Sign up</Link></div> : <SignOutForm>
+                {!personalDemo && <SignOutForm>
                   <button type="submit" className={styles.signOutButton}><AccountIcon name="signout" /><span>Sign out</span></button>
                 </SignOutForm>}
               </div>

@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ACCOUNT_REFRESH_RELEASED_EVENT, isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import { useDialogBack } from "@/components/account/useDialogBack";
 import { SharedDemoView } from "./SharedDemoView";
+import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
 import { OPEN_PRIVATE_DEMO, OPEN_TRY_TOGETHER, usePersonalDemoGuest } from "./PersonalDemoSession";
 import type { DemoView, ViewMessage } from "@/lib/personal-demo/shared-view";
 import styles from "./personal-demo.module.css";
@@ -183,7 +184,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     (originChip.current ?? chip.current)?.focus({ preventScroll: true });
   }, [panel, hasDemoAccount, router]);
   const transientPanel = ["menu", "share", "device", "entry", "end"].includes(panel);
-  useDialogBack(transientPanel && !authPage, close, busy, true, false, "personal-demo-tools");
+  const endPanelHistory = useDialogBack(transientPanel && !authPage, close, busy, true, false, "personal-demo-tools");
   useEffect(() => {
     if (!registered || authPage) return;
     function checkInvitation() {
@@ -279,6 +280,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         if (linkInAddress() && !current.current) setPanel("opening");
         const first = !current.current;
         update(data);
+        if (location.hash === "#signed-out" && hasDemoAccount) {
+          history.replaceState(history.state, "", location.pathname + location.search);
+          showFunds("Signed out. You’re using demo " + data.code + " with " + money(data.balance) + ".");
+        }
         const token = linkInAddress();
         if (first && !hasDemoAccount && !token) router.refresh();
         if (token && invite.current !== token) {
@@ -340,7 +345,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("hashchange", onFocus);
     };
-  }, [registered, authPage, hasDemoAccount, inviteOnly, router, update, attempt]);
+  }, [registered, authPage, hasDemoAccount, inviteOnly, router, update, attempt, showFunds]);
   useEffect(() => {
     if (authPage || collapsed || !hasDemoAccount || !demo || panel || tipSeen.current || seenTip() || demo.guest) return;
     let seconds = 0;
@@ -570,11 +575,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           <LinkIcon />
           {!collapsed && <span>{demo?.guest ? "Shared demo" : "Demo"} · <b ref={digits}>{demo?.code ?? "…"}</b></span>}
         </button>}
-        {!panel && watchingSharedDemo && fundsNotice && <div role="status" className={styles.fundsNotice}>{fundsNotice}</div>}
+        {!panel && fundsNotice && <div role="status" className={styles.fundsNotice}>{fundsNotice}</div>}
         {panel && (
           <section
             ref={tip}
             id="personal-demo-panel"
+            data-account-footer={panel === "menu" || panel === "share" ? "" : undefined}
             className={panel === "tip" ? styles.tip : [styles.panel, panel === "share" && styles.sharePanel].filter(Boolean).join(" ")}
             aria-label={title}
             tabIndex={panel === "tip" ? -1 : undefined}
@@ -818,6 +824,15 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
               close();
               collapseTabs(true);
             }}>Collapse demo tabs</button>}
+            {(panel === "menu" || panel === "share") && demo && !registered && (
+              <div className={styles.accountFooter}><DemoAccountLinks replace onNavigate={() => {
+                endPanelHistory(true);
+                setPanel("");
+                setCopied(null);
+                setMessage("");
+                setError("");
+              }} /></div>
+            )}
             {message && (
               <p className={styles.status} role="status">
                 {message}

@@ -89,7 +89,20 @@ test("signed-in drawer follows the compact account-menu hierarchy", () => {
   expect(dialog.queryByText("Help, Rules & Policies")).toBeNull();
   expect(dialog.getByRole("button", { name: "Add to Home Screen" })).toBeTruthy();
   expect(dialog.getByRole("button", { name: "Sign out" })).toBeTruthy();
+  expect(dialog.queryByRole("navigation", { name: "Email account" })).toBeNull();
   expect(dialog.queryByRole("button", { name: "Reset All Demo Activity" })).toBeNull();
+});
+
+test("a demo visitor can enter the regular account flow above the wallet", () => {
+  render(<AccountDrawer {...props} personalDemo displayName="Demo visitor" email={null} avatarUrl={null} />);
+  fireEvent.click(screen.getByLabelText("Open account menu"));
+  const drawer = within(screen.getByRole("dialog"));
+  const accounts = drawer.getByRole("navigation", { name: "Email account" });
+  expect(accounts.compareDocumentPosition(drawer.getByText("Playable Wallet")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(drawer.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/login");
+  expect(drawer.getByRole("link", { name: "Sign up" }).getAttribute("href")).toBe("/signup");
+  expect(drawer.getByRole("link", { name: "Open Demo visitor's account" }).getAttribute("href")).toBe("/login");
+  expect(drawer.queryByRole("button", { name: "Sign out" })).toBeNull();
 });
 
 test.each(["Add funds", "Playable Wallet: $0.00", "Wallet & Transactions"])("the menu’s %s shortcut carries the exact checkout and choices", label => {
