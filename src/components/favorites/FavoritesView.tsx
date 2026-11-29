@@ -179,6 +179,21 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
     else window.history.replaceState(null, "", href);
   }
   function revealHeading() { requestAnimationFrame(() => document.getElementById("saved-items-heading")?.scrollIntoView?.({ block: "start", behavior: "instant" })); }
+  const lastSavedDetail = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!available) return;
+    const slug = tab === "favorites" ? selection?.slug : undefined;
+    const removed = slug && lastSavedDetail.current === slug && !savedSlugs.includes(slug);
+    lastSavedDetail.current = slug && slugs.includes(slug) ? slug : null;
+    if (!removed) return;
+    // A previously displayed favorite was removed here or on a paired device.
+    // A first visit to a missing bookmark still gets the unavailable message.
+    setSelected(null);
+    setSkipFreshLanding(true);
+    setMessage("Removed from Favorites.");
+    location(favoritesHref(favoriteFilter));
+    revealHeading();
+  }, [available, favoriteFilter, savedSlugs, selection?.slug, slugs, tab]);
   function chooseTab(next: "favorites" | "shared") {
     listPosition.current = null;
     setSkipFreshLanding(false);

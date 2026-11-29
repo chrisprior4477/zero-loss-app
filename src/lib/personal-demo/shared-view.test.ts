@@ -33,6 +33,32 @@ describe("shopping views shared between demo devices", () => {
     expect(sharedDestination("/account/wallet?rewards=ready&card=" + card)).toBe("/account/wallet?card=" + card + "&rewards=ready");
     expect(sharedDestination("/account/favorites?card=" + card)).toBe("/account/favorites");
   });
+  it("retains the receipt or debit that the presenter used to reach a review", () => {
+    const id = "acde0000-0000-4000-8000-000000000001";
+    const entry = "ent_" + "a".repeat(32);
+    const funding = "/account/wallet?view=history&review=entry&entry=" + entry + "&entryTransaction=" + id + "&entryWalletView=1&entryFromOrders=1&entryOrderFilter=fulfilled#add-funds";
+    const params = new URL(sharedDestination(funding)!, "https://example.test").searchParams;
+    for (const [key, value] of new URL(funding, "https://example.test").searchParams) expect(params.get(key)).toBe(value);
+    expect(sharedDestination("/account/wallet?entryTransaction=" + id + "&entryWalletView=1")).toBe("/account/wallet");
+    expect(sharedDestination("/account/wallet?transaction=" + id + "&depositList=receipt")).toContain("depositList=receipt");
+    expect(sharedDestination("/account/wallet?depositRow=" + id + "&depositAction=receipt")).toContain("depositAction=receipt");
+    expect(sharedDestination("/account/orders?rewardId=" + id + "&details=1")).toContain("details=1");
+    expect(sharedDestination("/account/orders?details=1")).toBe("/account/orders");
+  });
+  it("shares read-only disclosure state only on the corresponding page", () => {
+    const source = "acde0000-0000-4000-8000-000000000001";
+    const entry = "ent_" + "a".repeat(32);
+    const packet = { code: "0007", source, x: 0, y: 0, mark: "", surface: "page" };
+    for (const [url, detail] of [
+      ["/account/entries/" + entry, "tickets:1~next:0"],
+      ["/account/notifications", "group:1:active-" + entry],
+      ["/account/notifications", "group:0:wallet-" + source],
+    ]) {
+      expect(readViewMessage(JSON.stringify({ ...packet, url, detail }))).not.toBeNull();
+      expect(readViewMessage(JSON.stringify({ ...packet, url: "/browse", detail }))).toBeNull();
+    }
+    expect(readViewMessage(JSON.stringify({ ...packet, url: "/account/notifications", detail: "group:1:support-" + source }))).toBeNull();
+  });
   it("shares the targeted transaction and expanded groups only on the wallet, and retailer results only in the picker", () => {
     const source = "acde0000-0000-4000-8000-000000000001";
     const view = { code: "0007", source, x: 0, y: 0, mark: "", url: "/account/wallet", surface: "page" };

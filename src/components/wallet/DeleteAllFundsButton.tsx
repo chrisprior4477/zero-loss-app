@@ -1,5 +1,7 @@
 "use client";
 
+import { usePersonalDemoGuest, usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
+
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { restoreDialogTrigger } from "@/components/account/dialog-keyboard";
@@ -11,6 +13,8 @@ import { readWalletReset, saveWalletReset } from "@/lib/wallet/reset-recovery";
 import styles from "./delete-all-funds-button.module.css";
 
 export function DeleteAllFundsButton({ value, walletId }: { value: string; walletId?: string }) {
+  const personal = usePersonalDemoSession();
+  const { guest } = usePersonalDemoGuest();
   const router = useRouter();
   const [balanceCents, setBalanceCents] = useState<number | null>(null);
   const [uncertain, setUncertain] = useState(false);
@@ -118,6 +122,7 @@ export function DeleteAllFundsButton({ value, walletId }: { value: string; walle
     });
   }
 
+  if (personal && guest !== false) return null;
   return <>
     <div className={styles.control}>
       <button type="button" ref={trigger} className={styles.trigger} onClick={openConfirmation} disabled={pending || value === "Unavailable"}>

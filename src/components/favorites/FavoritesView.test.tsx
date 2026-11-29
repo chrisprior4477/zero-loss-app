@@ -117,6 +117,17 @@ test("after a pool closes a saved detail, its entry button and its list count di
   expect(mocks.toggle).not.toHaveBeenCalled();
 });
 
+test("when a displayed favorite is removed, both the list and address recover", () => {
+  window.history.replaceState({}, "", "/account/favorites?item=nike-court-shot-shoes");
+  const view = show({ initialItem: "nike-court-shot-shoes" });
+  expect(screen.getByRole("link", { name: "Enter for $1" })).toBeTruthy();
+  mocks.slugs = [];
+  view.rerender(<FavoritesView availability={null} hiddenSlugs={[]} initialAlerts={{}} emailEnabled initialShares={[]} />);
+  expect(screen.getByText("Removed from Favorites.")).toBeTruthy();
+  expect(window.location.search).toBe("");
+  expect(screen.queryByText(/unavailable in your Favorites/)).toBeNull();
+});
+
 test("favorites capacity alerts retain their own saved preference", async () => {
   mocks.alert.mockResolvedValue({ ok: true, message: "Saved" }); show();
   fireEvent.click(screen.getByRole("checkbox", { name: /Email me when/ }));

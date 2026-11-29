@@ -1,32 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/personal-demo/shopper";
-import { isPreviewDataEnvironment } from "@/lib/preview/environment";
-import { parseWalletSnapshot } from "./snapshot";
+import { authorizedDemoWallet } from "./authorized-demo-wallet";
 
 export type DemoHistoryKind = "transactions" | "deposits";
 type Preview = { status: "ready"; balanceCents: number; revision?: string } | { status: "error"; message: string };
 type Result = { status: "succeeded"; hiddenCount: number; clearedCents: number } | { status: "error"; message: string; uncertain?: boolean; stale?: boolean };
 
-async function authorizedDemoWallet() {
-  if (!isPreviewDataEnvironment()) throw new Error("Demo history reset is unavailable here.");
-  const db = await createClient();
-  const { data: { user }, error: authError } = await db.auth.getUser();
-  if (authError || !user?.email_confirmed_at) throw new Error("Sign in to your confirmed demo account.");
-  const { data, error } = await db.rpc("get_wallet_snapshot");
-  if (error) throw new Error("Your wallet is temporarily unavailable.");
-  const wallet = parseWalletSnapshot(data);
-  if (wallet.scope !== "demo" || !wallet.fundingAvailable || !wallet.walletAccountId) {
-    throw new Error("Demo history reset is unavailable for this wallet.");
-  }
-  return { db, balanceCents: wallet.balanceCents };
-}
-
 export async function previewDemoHistoryClear(kind: DemoHistoryKind): Promise<Preview> {
   if (kind !== "transactions" && kind !== "deposits") return { status: "error", message: "Invalid reset request." };
   try {
-    const { db, balanceCents } = await authorizedDemoWallet();
+    const { db, balanceCents } = await authorizedDemoWallet("history");
     if (kind === "transactions") {
       const { data, error } = await db.rpc("get_demo_transaction_clear_preview");
       const balance = Number(data?.balanceCents);
@@ -54,7 +38,7 @@ export async function clearDemoWalletHistory(kind: DemoHistoryKind, expectedBala
     return { status: "error", message: "Invalid reset request. Please try again." };
   }
   try {
-    const { db } = await authorizedDemoWallet();
+    const { db } = await authorizedDemoWallet("history");
     const { data, error } = await db.rpc(kind === "transactions" ? "clear_reviewed_demo_transactions" : "clear_reviewed_demo_deposits", {
       p_expected_balance_cents: expectedBalanceCents, p_request_key: requestKey,
       ...(kind === "transactions" ? { p_expected_revision: revision } : {}),
@@ -71,15 +55,15 @@ export async function clearDemoWalletHistory(kind: DemoHistoryKind, expectedBala
     revalidatePath("/", "layout");
     return { status: "succeeded", hiddenCount, clearedCents };
   } catch {
-    return { status: "error", uncertain: true, message: "We couldn’t confirm the reset. Check its status before trying again." };
+    return { status: "error", uncertain: true, message: "We couldnâ€™t confirm the reset. Check its status before trying again." };
   }
 }
 
 export async function checkDemoHistoryReset(kind: DemoHistoryKind, requestKey: string): Promise<Result | { status: "not_found" }> {
-  const unavailable = { status: "error", message: "We couldn’t verify the reset. Check again." } as const;
+  const unavailable = { status: "error", message: "We couldnâ€™t verify the reset. Check again." } as const;
   if (!["transactions", "deposits"].includes(kind) || !/^[A-Za-z0-9_-]{16,128}$/.test(requestKey)) return unavailable;
   try {
-    const { db } = await authorizedDemoWallet();
+    const { db } = await authorizedDemoWallet("history");
     const { data, error } = await db.rpc("read_demo_wallet_history_reset", { p_kind: kind, p_request_key: requestKey });
     if (error) return unavailable;
     if (data === null) return { status: "not_found" };

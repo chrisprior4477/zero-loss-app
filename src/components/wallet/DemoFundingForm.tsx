@@ -928,20 +928,23 @@ export function DemoFundingRequests({ walletId, requests, focusRequest, focusAct
   const focusId = focusRequest
     ? depositsToCheck.find(request => request.idempotencyKey === focusRequest)?.id ?? displayRequests?.[focusIndex]?.id ?? null
     : null;
+  const previousFocus = useRef(focusRequest);
   const { list: listRef, ...batches } = useTicketBatches<HTMLUListElement>(count, 5, 0, desktop ? "pages" : "fit");
   const restoreRange = batches.restoreRange;
   useEffect(() => {
     try {
       const saved = viewKey ? JSON.parse(sessionStorage.getItem(viewKey) ?? "null") : null;
+      const closedRow = Boolean(previousFocus.current && !focusRequest && window.location.hash === "#payment-deposits");
+      previousFocus.current = focusRequest;
       const start = Number.isSafeInteger(saved?.start) && saved.start >= 0 ? saved.start : 0;
       const size = Number.isSafeInteger(saved?.size) && saved.size > 0 ? saved.size : 5;
       const loadedEnd = Number.isSafeInteger(saved?.loadedEnd) && saved.loadedEnd > 0 ? saved.loadedEnd : 0;
       if (saved || focusId) restoreRange(focusIndex >= Math.max(loadedEnd, start + size) ? focusIndex : start, size);
-      if (!saved && !focusRequest) return;
+      if (!saved && !focusRequest && !closedRow) return;
       // The requested row takes precedence over a previous disclosure in this tab.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setAllDeposits(saved?.all === true || (desktop && focusIndex >= 6));
-      setReceipt(focusRequest ? focusId : (typeof saved?.receipt === "string" ? saved.receipt : null));
+      setReceipt(focusRequest ? focusId : (!closedRow && typeof saved?.receipt === "string" ? saved.receipt : null));
       // Opening the receipt makes a row taller. The viewport measurement may
       // shrink the batch, but the customer's already-loaded rows stay in it.
       setRetainedEnd(loadedEnd);
@@ -985,7 +988,7 @@ export function DemoFundingRequests({ walletId, requests, focusRequest, focusAct
   } };
   function renderDeposit(request: DemoFundingRequest) {
     return <li key={request.id} id={`deposit-row-${request.id}`} tabIndex={-1} className="p-4">
-        <details className={styles.depositMeta} open={receipt === request.id} onToggle={event => {
+        <details className={styles.depositMeta} data-demo-deposit-row={request.idempotencyKey} open={receipt === request.id} onToggle={event => {
           const isOpen = event.currentTarget.open;
           if (!isOpen && receipt !== request.id) return;
           const next = isOpen ? request.id : null;

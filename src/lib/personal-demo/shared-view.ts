@@ -96,7 +96,20 @@ export function sharedDestination(input: string): string | null {
   }
   if (!pages.test(url.pathname)) return null;
   const result = new URL(url.pathname, origin);
+  const wallet = url.pathname === "/account/wallet";
+  const entryFunding = wallet && url.searchParams.get("review") === "entry" &&
+    /^ent_[a-f0-9]{32}$/.test(url.searchParams.get("entry") ?? "") && shareUuid.test(url.searchParams.get("entryTransaction") ?? "");
   for (const [key, value] of url.searchParams) {
+    if (entryFunding && (key === "entryTransaction" || key === "entryWalletView" && value === "1" ||
+        key === "entryFromOrders" && value === "1" || key === "entryOrderFilter" && url.searchParams.get("entryFromOrders") === "1" &&
+        /^(all|processing|fulfilled|exceptions|payment)$/.test(value))) result.searchParams.set(key, value);
+    if (wallet && key === "depositList" && (value === "1" || value === "receipt") && shareUuid.test(url.searchParams.get("transaction") ?? ""))
+      result.searchParams.set(key, value);
+    if (wallet && key === "depositAction" && value === "receipt" && depositRequestKeyPattern.test(url.searchParams.get("depositRow") ?? ""))
+      result.searchParams.set(key, value);
+    if (url.pathname === "/account/orders" && key === "details" && value === "1" &&
+        (shareUuid.test(url.searchParams.get("rewardId") ?? "") || /^[a-zA-Z0-9_-]{1,90}$/.test(url.searchParams.get("order") ?? "")))
+      result.searchParams.set(key, value);
     if ((key === "from" && url.pathname.startsWith("/items/") ||
          (key === "browse" || key === "rewardBrowse") && url.pathname === "/account/wallet") && isPublicShoppingOrigin(value)) {
       const browse = sharedDestination(value);
@@ -215,10 +228,13 @@ function validPageDetail(url: string, detail: string) {
     return readEntrySelectionMark(quantity) !== null && extra === undefined && (photo === undefined || /^photo:\d{1,3}$/.test(photo));
   }
   if (/^\/account\/entries\/ent_[a-f0-9]{32}$/.test(path)) {
-    const [list, quantity, ...extra] = detail.split("~");
+    const parts = detail.split("~");
+    if (/^next:[01]$/.test(parts.at(-1) ?? "")) parts.pop();
+    const [list, quantity, ...extra] = parts;
     return /^tickets:[01]$/.test(list) && !extra.length && (quantity === undefined || readEntrySelectionMark(quantity) !== null);
   }
   if (path === "/account/wallet") return readLedgerView(detail) !== null;
+  if (path === "/account/notifications") return /^group:[01]:(?:active-ent_[a-f0-9]{32}|wallet-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.test(detail);
   if (path === "/account/orders") return /^order:(closed|[a-zA-Z0-9_-]{1,125})$/.test(detail);
   if (path === "/faq") return /^faq:(all|entries|wallet|rewards|account|support):(?:[01]{1,125}|s:[A-Za-z0-9+/]{0,128}={0,2})$/.test(detail);
   return false;

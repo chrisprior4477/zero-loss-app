@@ -60,6 +60,9 @@ test("a full pool closes the old shopping link but keeps its holder's receipt ac
     mocks.requestHead.mockResolvedValue({ ready: true, requestId: null });
     const closed = render(await ItemPage(props));
     expect(screen.getByRole("status").textContent).toMatch(/This offering is closed/);
+    expect(screen.getByRole("button", { name: "Entries closed" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("img").getAttribute("alt")).toMatch(/Best Buy/i);
+    expect(screen.getByText("Prize value").nextElementSibling?.textContent).toContain("$100");
     expect(screen.getByRole("link", { name: /Back to Best Buy rewards/ }).getAttribute("href")).toBe("/rewards/best-buy#reward-values");
     closed.unmount();
     mocks.requestHead.mockResolvedValue({ ready: true, requestId: "my-hold", validating: true });

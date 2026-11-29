@@ -1,5 +1,7 @@
 "use client";
 
+import { usePersonalDemoGuest, usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
+
 import popupStyles from "@/components/layout/responsive-popup.module.css";
 
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -13,6 +15,8 @@ import { readWalletReset, saveWalletReset } from "@/lib/wallet/reset-recovery";
 import styles from "./demo-history-clear-button.module.css";
 
 export function DemoHistoryClearButton({ kind, walletId }: { kind: DemoHistoryKind; walletId?: string }) {
+  const personal = usePersonalDemoSession();
+  const { guest } = usePersonalDemoGuest();
   const router = useRouter();
   const [balanceCents, setBalanceCents] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
@@ -120,6 +124,7 @@ export function DemoHistoryClearButton({ kind, walletId }: { kind: DemoHistoryKi
     });
   }
 
+  if (personal && guest !== false) return null;
   return <>
     <div className={styles.control} data-kind={kind}>
       <button type="button" ref={trigger} className={styles.trigger} onClick={open} disabled={pending}>

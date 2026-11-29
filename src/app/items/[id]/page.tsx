@@ -5,6 +5,7 @@ import { getSharedProductContext } from "@/lib/sharing/receiving-reader";
 import type { Metadata } from "next";
 import { matchingQueryValue } from "@/lib/navigation/query-value";
 import Link from "next/link";
+import Image from "next/image";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { DemoParticipationPanel } from "@/components/product/DemoParticipationPanel";
 import { FreeEntryLink, ProductEntrySelection } from "@/components/product/ProductEntrySelection";
@@ -98,6 +99,19 @@ export default async function ItemPage({ params, searchParams }: PageProps) {
       <HelpLandingScroll target="closed-prize" focusAnchor="closed-prize" />
       <h1 id="closed-prize" tabIndex={-1} className="text-3xl font-black">{product.title}</h1>
       <p role="status" className="mt-3 text-white/80">This offering is closed. Choose an available prize to enter.</p>
+      <div className="mt-5 grid items-start gap-3.5 min-[471px]:grid-cols-[minmax(0,.9fr)_minmax(0,1.1fr)] min-[471px]:gap-[22px]">
+        {product.gallery[0] && <div className="relative h-[155px] overflow-hidden rounded-2xl bg-white min-[471px]:h-[215px]">
+          <Image src={product.gallery[0].src} alt={product.gallery[0].alt} fill sizes="(max-width: 470px) 91vw, (max-width: 768px) 42vw, 320px" className="object-contain" />
+        </div>}
+        <div>
+          <dl className="flex flex-wrap gap-x-6 gap-y-2.5">
+            <div><dt className="text-xs text-white/75">Retailer</dt><dd className="font-bold">{product.retailer}</dd></div>
+            <div><dt className="text-xs text-white/75">Prize value</dt><dd><strong>${product.value.toLocaleString("en-US")}</strong> <span className="block text-sm text-white/85">simulated gift card</span></dd></div>
+          </dl>
+          <p className="my-3 text-white/85">{product.summary}</p>
+          <button type="button" disabled className="rounded-[10px] border border-[#526179] bg-[#263a52] px-4 py-2 text-sm font-bold text-[#c5d1df]">Entries closed</button>
+        </div>
+      </div>
       <Link href={back} className="mt-5 inline-block font-bold text-cyan-300 underline">← Back to {browseReturnLabel}</Link>
     </div>;
   }

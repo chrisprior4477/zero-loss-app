@@ -5,7 +5,7 @@ import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession"
 import Link from "next/link";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type MouseEvent } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useTransition, type MouseEvent } from "react";
 import { getCrewRequestStatus, respondToCrewRequest } from "@/lib/crew/actions";
 import { markNotificationsRead } from "@/lib/account/notification-read-actions";
 import { readyWalletRewards, walletHistoryHref, walletRewardHref, type AccountActivity } from "@/lib/account/activity";
@@ -21,7 +21,7 @@ import { PurchaseOptionEmailPreference } from "./PurchaseOptionEmailPreference";
 import { CrewWinEmailPreference } from "./CrewWinEmailPreference";
 import { InAppAlertPreferences } from "./InAppAlertPreferences";
 import { NotificationStack } from "./NotificationStack";
-import { groupNotifications } from "@/lib/account/notification-groups";
+import { groupNotifications, type NotificationGroup } from "@/lib/account/notification-groups";
 import { notificationDestination, notificationFilter, notificationHref, notificationReturnKey, readNotificationReturn, validNotice, type NotificationReturn } from "@/lib/account/notification-return";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/account/notification-events";
 import stripStyles from "./account-status-strip.module.css";
@@ -82,6 +82,7 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
   const focusedReturn = useRef<string | undefined>(undefined);
   const noticeFallback = useRef<HTMLDivElement>(null);
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
+  const [lastGroupNotice, setLastGroupNotice] = useState<string>();
   const [savedPreferenceOverrides, setSavedPreferenceOverrides] = useState<Partial<Record<NotificationPreferenceKey, { enabled: boolean; savedAt?: number }>>>({});
   const alertPreferences = useMemo(() => ({
     ...initialAlertPreferences,
@@ -345,6 +346,33 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
     setFocusedNotice(undefined);
   }
 
+  function setGroupOpen(group: NotificationGroup, open: boolean, noticeId: string) {
+    if (!open && group.notifications.some(item => item.id === focusedNotice)) clearExactNotice();
+    const next = expandedGroups.filter(key => key !== group.key);
+    if (open) next.push(group.key);
+    updateBookmark({ expandedGroups: next });
+    setExpandedGroups(next);
+    setLastGroupNotice(noticeId);
+  }
+  const selectedGroup = lastGroupNotice && groups.find(group => group.notifications.length > 1 &&
+    group.notifications.some(item => item.id === lastGroupNotice));
+  const groupDetail = selectedGroup ? "group:" + (expandedGroups.includes(selectedGroup.key) ||
+    selectedGroup.notifications.some(item => item.id === focusedNotice) ? "1:" : "0:") + lastGroupNotice : undefined;
+  const followGroup = useEffectEvent((event: Event) => {
+    const detail = (event as CustomEvent<string>).detail;
+    if (!personalDemo || !detail?.startsWith("group:") || detail === groupDetail) return;
+    const [, open, id] = detail.split(":");
+    const index = groups.findIndex(group => group.notifications.length > 1 && group.notifications.some(item => item.id === id));
+    if (index < 0) return;
+    if (index >= batches.end) restoreRange(0, Math.ceil((index + 1) / groupsPerPage) * groupsPerPage);
+    setGroupOpen(groups[index], open === "1", id);
+  });
+  useEffect(() => {
+    const follow = (event: Event) => followGroup(event);
+    window.addEventListener("zl-demo-follow-page-detail", follow);
+    return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
+  }, []);
+
   function selectFilter(nextFilter: FilterKey, focusFilter = false) {
     const url = new URL(window.location.href);
     if (nextFilter === "all") url.searchParams.delete("filter");
@@ -512,7 +540,7 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
     <p role="status">Your session ended. Sign in to see your updates.</p>
     <Link href="/login?next=%2Faccount%2Fnotifications">Sign in</Link>
   </div>;
-  return <div className={styles.page}>
+  return <div className={styles.page} data-demo-page-detail={personalDemo ? groupDetail : undefined}>
     <NotificationsLandingScroll userId={userId} />
     <div className={styles.pageContent}>
       {overview ? <div className={stripStyles.row} aria-label="Your account overview">
@@ -575,9 +603,7 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
             const feedback = requestId ? crewFeedback[requestId] : undefined;
             return <NotificationStack key={group.key} group={group} read={read} entryNumbers={entryNumbers} categoryLabel={filters.find(([key]) => key === notification.category)?.[1] ?? ""} onOpen={handleNotificationClick} destination={item => notificationDestination(item, filter)}
               expanded={expandedGroups.includes(group.key) || (focusedNotice !== undefined && group.notifications.some(item => item.id === focusedNotice))} onExpandedChange={expanded => {
-                if (!expanded && group.notifications.some(item => item.id === focusedNotice)) clearExactNotice();
-                const next = expanded ? [...expandedGroups, group.key] : expandedGroups.filter(key => key !== group.key);
-                updateBookmark({ expandedGroups: next }); setExpandedGroups(next);
+                setGroupOpen(group, expanded, notification.id);
               }}>
               {requestId && feedback?.state !== "resolved" ? <>
                 <div className={styles.crewActions}>

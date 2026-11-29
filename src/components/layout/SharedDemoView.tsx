@@ -64,7 +64,8 @@ function surfaceDetail(panel: Surface) {
     if (location.pathname.startsWith("/account/entries/")) {
       const rail = visible("[data-demo-ticket-list]");
       const quantity = visible("[data-demo-additional-quantity]")?.dataset.demoAdditionalQuantity;
-      if (rail || quantity) return [rail?.dataset.demoTicketList ?? "tickets:0", quantity].filter(Boolean).join("~");
+      const next = visible("[data-demo-entry-next]")?.dataset.demoEntryNext;
+      if (rail || quantity || next) return [rail?.dataset.demoTicketList ?? "tickets:0", quantity, next && "next:" + next].filter(Boolean).join("~");
     }
     const marketplace = visible("[data-demo-marketplace]")?.dataset.demoMarketplace;
     if (location.pathname === "/" && marketplace) return "marketplace:" + marketplace;
@@ -256,15 +257,30 @@ export function SharedDemoView({
         navigating = "";
         localIntent = true;
         stopWaiting();
-        publish(href, "page", null);
+        const destination = new URL(href, location.origin);
+        const reward = destination.pathname === "/account/orders" && destination.searchParams.get("details") === "1"
+          ? destination.searchParams.get("rewardId") : null;
+        publish(href, "page", null, reward ? "order:" + reward : undefined);
         return;
       }
-      const receipt = el.closest<HTMLDetailsElement>("details[data-demo-weekly-receipt]");
+      const receipt = el.closest<HTMLDetailsElement>("details[data-demo-weekly-receipt],details[data-demo-deposit-row]");
       if (el.tagName === "SUMMARY" && receipt && latest.current.following && location.pathname === "/account/wallet") {
         const destination = new URL(location.href);
-        if (receipt.open) destination.searchParams.delete("weeklyDeposit");
-        else destination.searchParams.set("weeklyDeposit", receipt.dataset.demoWeeklyReceipt!);
-        destination.hash = "weekly-deposit-heading";
+        const deposit = receipt.dataset.demoDepositRow;
+        if (deposit) {
+          destination.searchParams.set("view", "history");
+          destination.searchParams.set("panel", "deposits");
+          destination.searchParams.delete("weeklyDeposit");
+          destination.searchParams.delete("depositAction");
+          if (receipt.open) destination.searchParams.delete("depositRow");
+          else destination.searchParams.set("depositRow", deposit);
+          destination.hash = "payment-deposits";
+          history.replaceState(history.state, "", destination);
+        } else {
+          if (receipt.open) destination.searchParams.delete("weeklyDeposit");
+          else destination.searchParams.set("weeklyDeposit", receipt.dataset.demoWeeklyReceipt!);
+          destination.hash = "weekly-deposit-heading";
+        }
         const url = sharedDestination(destination.pathname + destination.search + destination.hash);
         if (url) {
           localIntent = false;

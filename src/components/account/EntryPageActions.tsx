@@ -60,6 +60,15 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
   const router = useRouter();
   const crewReturnEntry = useSelectedEntryTicket()?.selected ?? entryId;
   const [nextOpen, setNextOpen] = useState(false);
+  const [localReview, setLocalReview] = useState(false);
+  useEffect(() => {
+    const follow = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      if (detail === "next:1" || detail === "next:0") setNextOpen(detail === "next:1");
+    };
+    window.addEventListener("zl-demo-follow-page-detail", follow);
+    return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
+  }, []);
   const [typedLimit, setTypedLimit] = useState<number | null>(null);
   const [quantity, setQuantity] = useState(() => Math.min(isEntryQuantity(initialQuantity) ? initialQuantity : 1, isEntryQuantity(remaining) ? remaining : 1));
   const [invalidQuantity, setInvalidQuantity] = useState<string | null>(null);
@@ -149,6 +158,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
     function restoreReview() {
       if (!reviewOrigin.current || window.location.pathname !== reviewOrigin.current || receipt || uncertain || working) return;
       const reviewingEntry = new URLSearchParams(window.location.search).get("review") === "entry";
+      setLocalReview(reviewingEntry);
       setCheckoutOpen(reviewingEntry);
       setApprovedQuote(null);
       if (!reviewingEntry) requestAnimationFrame(() => reviewControl.current?.focus({ preventScroll: true }));
@@ -158,6 +168,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
   }, [receipt, uncertain, working]);
   function openReview() {
     if (invalidQuantity !== null) return;
+    setLocalReview(true);
     if (crewReturnEntry) {
       reviewOrigin.current = window.location.pathname;
       window.history.pushState(window.history.state, "", entryReviewHref(crewReturnEntry, quantity, activityFilter, entryContext));
@@ -392,6 +403,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
   }
 
   function approveQuote(checked: boolean) {
+    setLocalReview(true);
     setApprovedQuote(checked ? quote : null);
     if (checked && resumeReview && initialQuantity > maxQuantity && quantityAvailable && crewReturnEntry) {
       window.history.replaceState(window.history.state, "", entryReviewHref(crewReturnEntry, quantity, activityFilter, entryContext));
@@ -432,7 +444,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
   }
 
   return <>
-    <button type="button" className={styles.nextButton} aria-expanded={nextOpen} onClick={event => {
+    <button type="button" className={styles.nextButton} data-demo-entry-next={nextOpen ? "1" : "0"} aria-expanded={nextOpen} onClick={event => {
       const trigger = event.currentTarget;
       setNextOpen(!nextOpen);
       if (!nextOpen) requestAnimationFrame(() => {
@@ -458,7 +470,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
             {typedLimit === quantity && typedLimit === maxQuantity ? <span role="status">Only {typedLimit} more {typedLimit === 1 ? "entry is" : "entries are"} available. Your quantity was adjusted.</span> : null}
           </div> : null}
           {!checkoutOpen && reviewing ? <button ref={reviewControl} type="button" className={styles.primaryLink} onClick={openReview} disabled={invalidQuantity !== null}>Add {quantity === 1 ? "more entries" : `${quantity} more entries`} to {shortPrizeName(slug, itemTitle)}</button> : null}
-          {checkoutOpen ? <div data-demo-review={reviewing || receipt?.status === "pending" || undefined} id="additional-entry-checkout" ref={checkout} tabIndex={-1} className={styles.inlineCheckout} data-phase={receipt?.status ?? result.status} data-landing-align={reviewing ? "center" : "start"} aria-label="Additional entry checkout">
+          {checkoutOpen ? <div data-demo-review={(reviewing && localReview) || busy || uncertain || undefined} id="additional-entry-checkout" ref={checkout} tabIndex={-1} className={styles.inlineCheckout} data-phase={receipt?.status ?? result.status} data-landing-align={reviewing ? "center" : "start"} aria-label="Additional entry checkout">
             {reviewing ? <>
             <div className={styles.reviewPrize}>
               <Image src={itemImage} alt={itemTitle} width={64} height={64} />

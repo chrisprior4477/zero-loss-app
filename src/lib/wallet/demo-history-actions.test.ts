@@ -2,19 +2,35 @@ import { afterEach, expect, test, vi } from "vitest";
 
 const mock = vi.hoisted(() => ({
   preview: true,
-  user: { email_confirmed_at: "2026-10-16T12:00:00Z" } as { email_confirmed_at: string } | null,
+  user: { email_confirmed_at: "2026-10-16T12:00:00Z" } as { email_confirmed_at: string; id?: string; app_metadata?: { personal_demo: boolean } } | null,
+  membership: vi.fn(),
   rpc: vi.fn(),
   revalidate: vi.fn(),
 }));
 vi.mock("@/lib/preview/environment", () => ({ isPreviewDataEnvironment: () => mock.preview }));
+vi.mock("@/lib/personal-demo/server", () => ({ deviceFromBrowser: async () => "device", demoCommand: mock.membership }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({
   auth: { getUser: async () => ({ data: { user: mock.user }, error: null }) }, rpc: mock.rpc,
 }) }));
 vi.mock("next/cache", () => ({ revalidatePath: mock.revalidate }));
 import { checkDemoHistoryReset, clearDemoWalletHistory, previewDemoHistoryClear } from "./demo-history-actions";
+import { clearDemoBalance, previewDemoBalanceClear } from "./demo-balance-actions";
 
 const snapshot = { walletAccountId: "11111111-1111-4111-8111-111111111111", scope: "demo", currency: "USD", balanceCents: "2500", transactionCount: "0", fundingAvailable: true, entries: [] };
 afterEach(() => { mock.preview = true; mock.user = { email_confirmed_at: "2026-10-16T12:00:00Z" }; mock.rpc.mockReset(); mock.revalidate.mockReset(); });
+
+test.each([{ guest: true, subject: "owner" }, { guest: false, subject: "other" }, null])("shared resets require the current owner before reading or changing the wallet", async membership => {
+  mock.user = { email_confirmed_at: "2026-10-16", id: "owner", app_metadata: { personal_demo: true } };
+  mock.membership.mockResolvedValue(membership);
+  const key = "owner_guard_wallet_reset";
+  expect((await previewDemoBalanceClear()).status).toBe("error");
+  expect((await clearDemoBalance(0, key)).status).toBe("error");
+  for (const kind of ["transactions", "deposits"] as const) {
+    expect((await previewDemoHistoryClear(kind)).status).toBe("error");
+    expect((await clearDemoWalletHistory(kind, 0, key, "a".repeat(64))).status).toBe("error");
+  }
+  expect(mock.rpc).not.toHaveBeenCalled();
+});
 
 test("deposit preview refuses unresolved payment requests", async () => {
   mock.rpc.mockImplementation(async (name: string) => name === "get_wallet_snapshot"

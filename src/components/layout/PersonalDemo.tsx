@@ -176,6 +176,17 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const [error, setError] = useState(""),
     [message, setMessage] = useState(""),
     [copied, setCopied] = useState<CopyResult | null>(null);
+  const copyFeedback = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!copied) return;
+    const feedback = copyFeedback.current;
+    const panel = feedback?.closest<HTMLElement>("#personal-demo-panel");
+    if (!feedback || !panel) return;
+    const box = feedback.getBoundingClientRect();
+    const bounds = panel.getBoundingClientRect();
+    const overflow = box.bottom - bounds.bottom;
+    if (overflow > 0) panel.scrollTop += Math.max(0, Math.min(overflow + 8, box.top - bounds.top - 8));
+  }, [copied]);
   const [desktop, setDesktop] = useState(false),
     [attempt, setAttempt] = useState(0);
   const current = useRef<Demo | null>(null),
@@ -235,6 +246,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       const returning = action === "home" || (action === "leave" && previous?.guest) || leftInAnotherTab;
       if (returning) {
         try { sessionStorage.setItem(returnNoticeKey, JSON.stringify({ code: data.code, action, at: Date.now() })); } catch {}
+      }
+      if ((returning || ended) && location.pathname === "/support" && location.search) {
+        location.replace("/support#report-problem");
+        return;
       }
       if ((returning || ended) && location.pathname.startsWith("/account")) {
         const slug = location.pathname.match(/^\/account\/purchase-options\/([a-z0-9-]+)$/)?.[1] ?? new URLSearchParams(location.search).get("reward");
@@ -965,7 +980,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
               </>
             )}
             {copied && (
-              <div className={styles.confirmation} role="status">
+              <div ref={copyFeedback} className={styles.confirmation} role="status">
                 <strong>
                   {copied.manual
                     ? "Copy the " + (copied.personal ? "personal demo" : "public website") + " link below."
