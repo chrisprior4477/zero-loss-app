@@ -163,6 +163,7 @@ export function readEntrySelectionMark(mark: string) {
 // text is shared through the URL once the visitor submits it.
 export const filterSnapshot = /^(all|25|50|75|100|custom):(all|pictured|gift-cards):(0|1):(featured|fewest-left|price-low|value-high):(\d{0,7}):(\d{0,7})$/;
 export const SHARED_DECLINE_RESULT = "zl-demo-decline-result";
+export const SHARED_CATALOG_SEARCH = "zl-demo-catalog-search";
 
 export function readViewMessage(value: string): ViewMessage | null {
   try {

@@ -10,6 +10,7 @@ import {
   entrySelectionMark,
   SHARED_FUNDING_SHORTFALL,
   SHARED_DECLINE_RESULT,
+  SHARED_CATALOG_SEARCH,
   readEntrySelectionMark,
   SHARED_ENTRY_SELECTION,
   sharedDestination,
@@ -249,6 +250,21 @@ export function SharedDemoView({
       if (!mark) return;
       pendingTap = { mark, x: 500, y: 500 };
       localIntent = true;
+    }
+    function submittedSearch(event: Event) {
+      const submitted = (event as CustomEvent<string>).detail;
+      if (!latest.current.following || typeof submitted !== "string" || !submitted.startsWith("/browse?q=")) return;
+      const url = sharedDestination(submitted);
+      if (!url || !new URL(url, location.origin).searchParams.has("q")) return;
+      // A header search can replace the whole document. Publish the accepted
+      // search before the presenter's old product and its controls unmount.
+      leavingFor = url;
+      localIntent = true;
+      target = pendingTap = lastPulse = null;
+      lastSurface = surface();
+      lastDetail = surfaceDetail(lastSurface);
+      lastUrl = here();
+      publish(url, "page", null);
     }
     function committedDecline(event: Event) {
       const destination = (event as CustomEvent<string>).detail;
@@ -492,6 +508,7 @@ export function SharedDemoView({
       lastSurface = surface();
     }
     window.addEventListener(SHARED_DECLINE_RESULT, committedDecline);
+    window.addEventListener(SHARED_CATALOG_SEARCH, submittedSearch);
     window.addEventListener("zl-demo-funding-review", fundingReview);
     window.addEventListener(SHARED_ENTRY_SELECTION, entrySelection);
     window.addEventListener(PURCHASE_CHOICE_EDITED, editedChoice);
@@ -510,6 +527,7 @@ export function SharedDemoView({
       clearTimeout(dismissTimer);
       setCatchingUp(null);
       window.removeEventListener(SHARED_DECLINE_RESULT, committedDecline);
+      window.removeEventListener(SHARED_CATALOG_SEARCH, submittedSearch);
       window.removeEventListener("zl-demo-funding-review", fundingReview);
       window.removeEventListener(SHARED_ENTRY_SELECTION, entrySelection);
       window.removeEventListener(PURCHASE_CHOICE_EDITED, editedChoice);
