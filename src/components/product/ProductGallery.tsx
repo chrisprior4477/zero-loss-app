@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { DemoProduct } from "@/lib/catalog/demo-products";
 import { FavoriteButton } from "@/components/ui/FavoriteButton";
 import { DemoOutcomeLetter } from "@/components/catalog/DemoOutcomeLetter";
@@ -10,6 +10,14 @@ import styles from "./product-entry-layout.module.css";
 
 export function ProductGallery({ gallery, title, slug, signedOutCompact = false, compact = false, productInfo }: Pick<DemoProduct, "gallery" | "title" | "slug"> & { signedOutCompact?: boolean; compact?: boolean; productInfo?: ReactNode }) {
   const [selected, setSelected] = useState(0);
+  useEffect(() => {
+    const follow = (event: Event) => {
+      const match = /^photo:(\d{1,3})$/.exec((event as CustomEvent<string>).detail);
+      if (match && Number(match[1]) < gallery.length) setSelected(Number(match[1]));
+    };
+    window.addEventListener("zl-demo-follow-page-detail", follow);
+    return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
+  }, [gallery.length]);
   const image = gallery[selected];
 
   const picture = <Image
@@ -22,7 +30,7 @@ export function ProductGallery({ gallery, title, slug, signedOutCompact = false,
         />;
 
   return (
-    <div className={compact ? styles.gallery : undefined}>
+    <div data-demo-gallery-index={gallery.length > 1 ? selected : undefined} className={compact ? styles.gallery : undefined}>
       <div className={compact ? styles.media : `relative overflow-hidden rounded-3xl border border-white/15 bg-white shadow-[0_24px_70px_rgba(0,0,0,.2)] ${signedOutCompact ? "h-36 min-[480px]:h-64 lg:aspect-[4/3] lg:h-auto" : "aspect-[16/9] sm:aspect-[4/3]"}`}>
         {compact && productInfo ? <ProductInfoDialog title="Product info" triggerLabel={`Product info for ${title}`} variant="ticket" className={styles.imageOpen} label={<>{picture}<span className={styles.productInfoLabel}>Product info</span></>}>
           {productInfo}

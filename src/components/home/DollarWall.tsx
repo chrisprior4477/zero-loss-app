@@ -27,6 +27,10 @@ const related = (category: Category): Item[] => suggestions[category].map((entry
 const kayakNames = ["Life Vest","Kayak Paddle","Dry Bag","Polarized Sunglasses","Adventure Cooler","Action Camera","Water Shoes","Sun Hat","Sunscreen","Waterproof Phone Case","Water Bottle","Fishing Rod","First Aid Kit","Roof Kayak Rack","Paddle Gloves","Quick-Dry Shirt","Marine Speaker","Waterproof Watch","Bilge Pump","Kayak Anchor","Beach Towel","Camping Chair","Power Bank","Park Pass"];
 const kayakItems = (): Item[] => kayakNames.map((name, photo) => ({ id: `kayak-${photo}`, name, category: "outdoors", photo, sheet: "kayak" }));
 
+const catalog = [...starters, ...(["travel", "gaming", "theater", "kitchen", "outdoors"] as const).flatMap(related), ...kayakItems()];
+const itemCodes = new Map(catalog.map((item, i) => [item.id, i.toString(36).padStart(2, "0")]));
+const encodeItems = (items: Item[]) => items.map(item => itemCodes.get(item.id)).join("");
+
 function photoPosition(photo: number) {
   const column = photo % 6;
   const row = Math.floor(photo / 6);
@@ -53,6 +57,21 @@ export function DollarWall() {
   const [revealed, setRevealed] = useState<string | null>(null);
   const mobileCreatedRef = useRef<HTMLDivElement>(null);
 
+  const sharedDetail = "bundle:" + encodeItems(items) + ":" + encodeItems(picks) + ":" + (showEntryOptions ? 2 : created ? 1 : 0);
+  useEffect(() => {
+    const follow = (event: Event) => {
+      const match = /^bundle:([0-9a-z]{48}):((?:[0-9a-z]{2}){0,5}):([012])$/.exec((event as CustomEvent<string>).detail);
+      if (!match) return;
+      const decode = (codes: string) => (codes.match(/../g) ?? []).map(code => catalog[parseInt(code, 36)]);
+      const board = decode(match[1]), selected = decode(match[2]);
+      if (board.some(item => !item) || new Set(board).size !== board.length || selected.some(item => !item || !board.includes(item)) ||
+          new Set(selected).size !== selected.length || (match[3] !== "0" && selected.length < 2)) return;
+      setItems(board); setPicks(selected); setCreated(match[3] !== "0");
+      setShowEntryOptions(match[3] === "2"); setRevealed(null);
+    };
+    window.addEventListener("zl-demo-follow-page-detail", follow);
+    return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
+  }, []);
   useEffect(() => {
     if (!created || !window.matchMedia("(max-width: 767px)").matches) return;
     mobileCreatedRef.current?.scrollIntoView({ behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "center" });
@@ -69,6 +88,7 @@ export function DollarWall() {
     setRevealed(null);
   }
   function remove(item: Item) {
+    if (picks.length === 1) { reset(); return; }
     setPicks((current) => current.filter((chosen) => chosen.id !== item.id));
     setCreated(false); setShowEntryOptions(false);
     setRevealed(null);
@@ -92,7 +112,7 @@ export function DollarWall() {
     {mobile && created && <div ref={mobileCreatedRef} className="order-4 mt-4 rounded-xl border border-[#74e72d]/35 bg-[#74e72d]/10 px-5 py-5 text-center"><strong className="block text-[28px] font-extrabold leading-tight text-[#9cf45c]" style={{ textShadow: "-3px -2px 1px #032a68, 0 -3px 1px #032a68, 3px -2px 1px #032a68, 3px 0 1px #032a68, 3px 2px 1px #032a68, 0 3px 1px #032a68, -3px 2px 1px #032a68, -3px 0 1px #032a68, 0 0 6px rgba(0,20,60,.9)" }}>Your bundle is ready.</strong><p className="mx-auto mt-2 max-w-sm text-center text-[12px] font-bold leading-relaxed text-white/90" style={{ textShadow: "0 0 3px #032a68, 0 0 7px #032a68, 0 0 12px rgba(0,20,60,.95)" }}>{picks.map((item) => item.name).join(" + ")}</p><div className="mx-auto mt-4 flex max-w-md items-center justify-between rounded-lg bg-[#00132e]/70 px-4 py-3"><span className="text-xs text-white/65">{picks.length} items × $1</span><strong className="text-lg text-white">${picks.length} total</strong></div><button type="button" aria-expanded={showEntryOptions} onClick={() => setShowEntryOptions(true)} className="mt-3 rounded-lg bg-[#74e72d] px-6 py-2.5 text-xs font-extrabold text-[#00132e]">Enter ${picks.length}</button>{showEntryOptions && bundleEntryHelp}</div>}
   </>;
 
-  return <section aria-labelledby="dollar-wall-title" className="relative overflow-hidden rounded-[22px] border-0 bg-[radial-gradient(ellipse_at_center,rgba(83,226,255,1)_0%,rgba(0,185,255,.96)_30%,rgba(7,135,232,.82)_58%,rgba(3,27,68,.18)_86%,transparent_100%),linear-gradient(180deg,#031b44_0%,#0759c9_15%,#15c9ff_50%,#0787e8_84%,#031b44_100%)] px-5 py-6 shadow-[0_18px_44px_rgba(0,0,0,.3),inset_0_1px_0_rgba(125,230,255,.1)] max-md:left-1/2 max-md:w-screen max-md:-translate-x-1/2 max-md:rounded-none max-md:shadow-none sm:px-7 lg:left-1/2 lg:w-screen lg:-translate-x-1/2 lg:rounded-none lg:px-[clamp(3rem,6vw,7rem)] lg:pb-[55px] lg:pt-[42px] lg:shadow-none">
+  return <section data-demo-page-detail={sharedDetail} aria-labelledby="dollar-wall-title" className="relative overflow-hidden rounded-[22px] border-0 bg-[radial-gradient(ellipse_at_center,rgba(83,226,255,1)_0%,rgba(0,185,255,.96)_30%,rgba(7,135,232,.82)_58%,rgba(3,27,68,.18)_86%,transparent_100%),linear-gradient(180deg,#031b44_0%,#0759c9_15%,#15c9ff_50%,#0787e8_84%,#031b44_100%)] px-5 py-6 shadow-[0_18px_44px_rgba(0,0,0,.3),inset_0_1px_0_rgba(125,230,255,.1)] max-md:left-1/2 max-md:w-screen max-md:-translate-x-1/2 max-md:rounded-none max-md:shadow-none sm:px-7 lg:left-1/2 lg:w-screen lg:-translate-x-1/2 lg:rounded-none lg:px-[clamp(3rem,6vw,7rem)] lg:pb-[55px] lg:pt-[42px] lg:shadow-none">
     <svg aria-hidden="true" viewBox="0 0 1000 260" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
       <path d="M0 0h1000v12c-126-9-212 10-329 3C535 7 451 2 332 13 207 25 111 5 0 17Z" fill="#031b44" fillOpacity=".96" />
       <path d="M0 247c121 10 216-8 341-1 128 8 222 15 345 4 119-10 205 8 314-1v11H0Z" fill="#031b44" fillOpacity=".96" />

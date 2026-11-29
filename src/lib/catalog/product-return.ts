@@ -57,10 +57,14 @@ export function productBrowseReturnPath(value: unknown): string | null {
     }
     const share = url.searchParams.get("share");
     if (url.hash || url.searchParams.get("tab") !== "shared"
-      || keys.some(key => key !== "tab" && key !== "share" && key !== "view") || new Set(keys).size !== keys.length
+      || keys.some(key => !["tab", "share", "view", "fromUpdates", "updateCategory"].includes(key)) || new Set(keys).size !== keys.length
       || (url.searchParams.has("view") && !["available", "declined"].includes(url.searchParams.get("view")!))
+      || (url.searchParams.has("fromUpdates") && url.searchParams.get("fromUpdates") !== "1")
+      || (url.searchParams.has("updateCategory") && (url.searchParams.get("updateCategory") !== "shared" || !url.searchParams.has("fromUpdates")))
       || (share !== null && !shareUuid.test(share))) return null;
-    return savedShareHref(share ?? undefined, url.searchParams.get("view") === "declined" ? "declined" : "available");
+    return savedShareHref(share ?? undefined, url.searchParams.get("view") === "declined" ? "declined" : "available")
+      + (url.searchParams.has("fromUpdates") ? "&fromUpdates=1" : "")
+      + (url.searchParams.has("updateCategory") ? "&updateCategory=shared" : "");
   }
   const retailer = /^\/rewards\/([a-z0-9]+(?:-[a-z0-9]+)*)(?:#prize-([a-z0-9]+(?:-[a-z0-9]+)*))?$/.exec(value);
   if (retailer) {

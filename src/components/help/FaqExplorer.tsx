@@ -20,10 +20,12 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
   const [expanded, setExpanded] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const panel = useRef<HTMLElement>(null);
-  const searching = faqSearchWords(query).length > 0;
+  const [remoteResults, setRemoteResults] = useState<string[] | null>(null);
+  const searching = remoteResults !== null || faqSearchWords(query).length > 0;
   const fillerOnly = /[a-z0-9]/i.test(query) && !searching;
   const invalidSearch = Boolean(query.trim()) && !searching && !fillerOnly;
-  const items = invalidSearch ? [] : filterFaqs(searching ? query : "", category);
+  const items = remoteResults !== null ? remoteResults.flatMap(id => faqItems.find(item => item.id === id) ?? [])
+    : invalidSearch ? [] : filterFaqs(searching ? query : "", category);
   const changePassword = signedIn && isPasswordChangeQuery(query);
   const otherTopicMatches = items.length === 0 && searching && category !== "all" && filterFaqs(query, "all").length > 0;
   function updateBookmark(changes: Partial<FaqReturn>) {
@@ -31,28 +33,55 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
       href: window.location.href, query, category, expanded, collapsed, scrollY: window.scrollY, answer: null, answerTop: 0, ...changes,
     } }, "");
   }
-  // Only the topic and open answers belong to the shared view.
-  const sharedDetail = !query ? "faq:" + category + ":" + faqItems.map(item => expanded.includes(item.id) ? "1" : "0").join("") : undefined;
+  // Each searched result is one catalog index with its open state in the high bit.
+  // This keeps relevance order without transmitting the visitor's search text.
+  const searchedView = Boolean(query) || remoteResults !== null;
+  const sharedDetail = "faq:" + category + ":" + (searchedView
+    ? "s:" + btoa(items.map(item => String.fromCharCode(faqItems.indexOf(item) |
+        ((searching ? !collapsed.includes(item.id) : expanded.includes(item.id)) ? 128 : 0))).join(""))
+    : faqItems.map(item => expanded.includes(item.id) ? "1" : "0").join(""));
   const followAnswers = useEffectEvent((event: Event) => {
-    const [, topic, mask] = String((event as CustomEvent<string>).detail).split(":");
+    const [prefix, topic, mask, packed] = String((event as CustomEvent<string>).detail).split(":");
+    if (prefix !== "faq") return;
     const match = faqCategories.find(([id]) => id === topic);
-    if (!match || !mask || mask.length !== faqItems.length || !/^[01]+$/.test(mask)) return;
-    const open = faqItems.filter((_, index) => mask[index] === "1").map(item => item.id);
+    if (!match) return;
+    let open: string[], results: string[] | null = null;
+    if (mask === "s" && typeof packed === "string") {
+      let bytes: number[];
+      try { bytes = Array.from(atob(packed), char => char.charCodeAt(0)); } catch { return; }
+      if (bytes.some(byte => !faqItems[byte & 127])) return;
+      results = bytes.map(byte => faqItems[byte & 127].id);
+      if (new Set(results).size !== results.length) return;
+      open = bytes.filter(byte => byte & 128).map(byte => faqItems[byte & 127].id);
+    } else {
+      if (!mask || mask.length !== faqItems.length || !/^[01]+$/.test(mask)) return;
+      open = faqItems.filter((_, index) => mask[index] === "1").map(item => item.id);
+    }
+    const previouslyOpen = searching ? items.filter(item => !collapsed.includes(item.id)).map(item => item.id) : expanded;
+    const newlyOpen = open.filter(id => !previouslyOpen.includes(id));
+    if (newlyOpen.length === 1) {
+      requestAnimationFrame(() => {
+        const summary = document.getElementById("faq-" + newlyOpen[0])?.querySelector("summary");
+        if (summary?.isConnected) revealBelowHeader(summary);
+      });
+    }
+    const closed = results?.filter(id => !open.includes(id)) ?? [];
+    setRemoteResults(results);
     setCategory(match[0]);
-    setQuery(""); setCollapsed([]); setExpanded(open);
-    updateBookmark({ category: match[0], query: "", collapsed: [], expanded: open });
+    setQuery(""); setCollapsed(closed); setExpanded(open);
+    updateBookmark({ category: match[0], query: "", collapsed: closed, expanded: open });
   });
   useEffect(() => {
     const follow = (event: Event) => followAnswers(event);
     window.addEventListener("zl-demo-follow-page-detail", follow);
     return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
   }, []);
-  function changeQuery(value: string) { updateBookmark({ query: value, collapsed: [] }); setCollapsed([]); setQuery(value); }
+  function changeQuery(value: string) { window.dispatchEvent(new Event("zl-demo-page-detail-edited")); setRemoteResults(null); updateBookmark({ query: value, collapsed: [] }); setCollapsed([]); setQuery(value); }
   function clearQuery() {
     changeQuery("");
     document.getElementById("faq-search")?.focus();
   }
-  function changeCategory(value: FaqCategory) { updateBookmark({ category: value }); setCategory(value); }
+  function changeCategory(value: FaqCategory) { setRemoteResults(null); updateBookmark({ category: value }); setCategory(value); }
   useLayoutEffect(() => {
     let first = 0, second = 0, interrupted = false;
     const timers: number[] = [];
@@ -94,7 +123,7 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
       } : null);
       if (!destination) return;
       const followUp = destination.answerLink && destination.answer;
-      setQuery(destination.query); setCategory(destination.category);
+      setRemoteResults(null); setQuery(destination.query); setCategory(destination.category);
       setExpanded(followUp && !destination.expanded.includes(followUp) ? [...destination.expanded, followUp] : destination.expanded);
       setCollapsed((destination.collapsed ?? []).filter(id => id !== followUp));
       cancel(); interrupted = false;
@@ -154,11 +183,11 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
     {answerMissing && <p role="status" className="mb-3 text-sm text-amber-200">That FAQ answer is unavailable. Search for a current answer below.</p>}
     <div className={`${styles.ticket} ${styles.panel}`}>
       <label htmlFor="faq-search" className="block text-lg font-extrabold">What do you need help with?</label>
-      <div className={styles.searchRow}><div className={`${styles.ticket} ${styles.field}`}><input id="faq-search" type="search" maxLength={200} value={query} onChange={event => changeQuery(event.target.value)} placeholder="Try ‘undo’, ‘gift card’, or ‘password’" aria-controls="faq-results" /></div>{query.length > 0 ? <button type="button" onClick={clearQuery} className={`${styles.ticket} ${styles.button}`}>Clear</button> : null}</div>
+      <div className={styles.searchRow}><div className={`${styles.ticket} ${styles.field}`}><input id="faq-search" type="search" maxLength={200} value={query} onChange={event => changeQuery(event.target.value)} placeholder="Try ‘undo’, ‘gift card’, or ‘password’" aria-controls="faq-results" /></div>{searchedView ? <button type="button" onClick={clearQuery} className={`${styles.ticket} ${styles.button}`}>Clear</button> : null}</div>
       <p className={`mt-2 text-xs leading-5 ${styles.muted}`}>Answers update as you type. No search button or extra page.</p>
     </div>
     <div aria-label="Question topics" className={styles.topics}>{faqCategories.map(([key, label]) => <button key={key} type="button" aria-controls="faq-results" aria-pressed={category === key} onClick={() => changeCategory(key)} className={`${styles.ticket} ${styles.button}`}>{label}</button>)}</div>
-    <p role="status" className="mb-4 text-sm text-white/65">{fillerOnly ? "Enter a topic word, such as password or gift card. " : ""}{items.length} {items.length === 1 ? "answer" : "answers"}{searching ? " matching your search" : ""}</p>
+    <p role="status" className="mb-4 text-sm text-white/65">{fillerOnly ? "Enter a topic word, such as password or gift card. " : ""}{items.length} {items.length === 1 ? "answer" : "answers"}{remoteResults !== null ? " in the shared search" : searching ? " matching your search" : ""}</p>
     <div id="faq-results" className="space-y-3">{items.length ? items.map(item => <FaqAnswer key={JSON.stringify([item.id, searching ? query.trim() : null])} item={changePassword && item.id === "password" ? { ...item, action: { label: "Open Change password", href: "/account/security#change-password" } } : item} expanded={searching ? !collapsed.includes(item.id) : expanded.includes(item.id)} onToggle={open => {
       if (searching && open === collapsed.includes(item.id)) {
         const next = open ? collapsed.filter(id => id !== item.id) : [...collapsed, item.id];

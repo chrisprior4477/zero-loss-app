@@ -231,11 +231,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     (data: Demo, action = "state") => {
       const previous = current.current;
       const ended = data.notice?.kind === "ended" && previous?.notice?.kind !== "ended";
+      const returning = action === "home" || (action === "leave" && previous?.guest);
+      if (returning) {
+        try { sessionStorage.setItem(returnNoticeKey, JSON.stringify({ code: data.code, action, at: Date.now() })); } catch {}
+      }
       if ((action === "home" || action === "leave" && previous?.guest || ended) && location.pathname.startsWith("/account")) {
         const slug = location.pathname.match(/^\/account\/purchase-options\/([a-z0-9-]+)$/)?.[1] ?? new URLSearchParams(location.search).get("reward");
-        if (!ended) {
-          try { sessionStorage.setItem(returnNoticeKey, JSON.stringify({ code: data.code, action, at: Date.now() })); } catch {}
-        }
         // Load the new account and its destination in one document. The old
         // reward cannot be operated under the new wallet while the page loads.
         document.body.inert = true;
@@ -275,13 +276,14 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           const returned = JSON.parse(sessionStorage.getItem(returnNoticeKey) ?? "null");
           sessionStorage.removeItem(returnNoticeKey);
           if (returned?.code === data.code && Date.now() - returned.at < 120000) {
-            showFunds(returned.action === "home" ? "You’re back in your original demo wallet." : "You left the shared wallet. Your own demo is ready.");
+            showFunds("You’re back in your own demo · " + data.code + ".");
           }
         } catch {}
       }
       if (previous && previous.code !== data.code) {
         setCopied(null);
-        setFundsNotice("");
+        if (returning) showFunds("You’re back in your own demo · " + data.code + ".");
+        else setFundsNotice("");
         // The account shell remounts for the new wallet. Let it finish before
         // a guest opens the sharing controls and copies their friend's link.
         startRoomSwitch(() => router.refresh());
@@ -503,7 +505,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     try {
       const data = await command(action, value);
       if (!data.code) throw Error("Reopen your demo and try again.");
-      if (action === "join" || action === "leave") {
+      if (action === "join" || action === "leave" || (action === "home" && panel === "join")) {
         incomingToken.current = "";
         finishLink();
         invite.current = "";
@@ -513,10 +515,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       if (action === "revoke") setMessage("Guest sharing ended.");
       if (action === "leave")
         setMessage(
-          demo?.guest ? "You left the shared wallet. Your own demo is ready." : "Your own demo is ready.",
+          demo?.guest ? "You left the shared wallet. Your own demo is ready · " + data.code + "." : "Your own demo is ready.",
         );
-      if (action === "home") setMessage("You’re back in your original demo wallet.");
-      if (action === "allow") setMessage("Your desktop is connected.");
+      if (action === "home") setMessage("You’re back in your original demo wallet · " + data.code + ".");
+      if (action === "allow") setMessage("Your other device is connected.");
       if (action === "ack") chip.current?.focus({ preventScroll: true });
     } catch (e) {
       if (e instanceof InviteEnded) setPanel("invite-ended");
@@ -526,10 +528,15 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       setBusy(false);
     }
   };
-  const transientPanel = ["menu", "share", "device", "entry", "wait", "end"].includes(panel);
+  const transientPanel = ["menu", "share", "device", "entry", "wait", "approve", "end"].includes(panel);
+  const resolvePairing = (next: Panel) => {
+    if (panel === "approve") void act("deny", demo?.pending ?? "", next);
+    else if (panel === "wait") void act("cancel", "", next);
+    else return false;
+    return true;
+  };
   const dismissPanel = () => {
-    if (panel === "wait") {
-      void act("cancel", "", "");
+    if (resolvePairing("")) {
       return true as const;
     }
     close();
@@ -611,7 +618,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   });
   const openTryTogether = useEffectEvent(() => {
     collapseTabs(false);
-    open("share");
+    if (!resolvePairing("share")) open("share");
   });
   useEffect(() => {
     window.addEventListener(OPEN_PRIVATE_DEMO, startPrivateDemo);
@@ -624,7 +631,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   if (authPage || registered && panel !== "registered-invite" ||
       (!demo && !error && panel !== "opening" && panel !== "invite-ended" && panel !== "registered-invite")) return null;
   const openMenu = () => {
-    if (panel) close();
+    if (panel) dismissPanel();
     else
       open(
         demo?.notice?.kind === "ended"
@@ -641,9 +648,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     opening: "Opening your friend’s demo…",
     share: "Try Zero Loss together",
     device: "Continue on your desktop",
-    entry: "Enter code from my phone",
-    wait: "Waiting for your phone",
-    approve: "Connect your desktop?",
+    entry: "Enter your other device’s code",
+    wait: "Waiting for your other device",
+    approve: "Connect your other device?",
     join: "Join demo " + offer + "?",
     end: demo && demo.guests > 1 ? "End sharing for all " + demo.guests + " guests?" : "End guest sharing?",
     "invite-ended": "Your friend’s shared demo has ended",
@@ -673,7 +680,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           originChip.current = event.currentTarget;
           if (collapsed) collapseTabs(false);
           else if (panel === "share") close();
-          else open("share");
+          else if (!resolvePairing("share")) open("share");
         }}><LinkIcon />{!collapsed && "Try together"}</button>}
         {!registered && <button
           ref={chip}
@@ -811,9 +818,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                 }}
               >
                 <label htmlFor="personal-demo-code">
-                  Use the four digits in the white Demo box on your phone.
+                  Use the four digits in the white Demo box on your other device.
                 </label>
-                {demo && demo.balance > 0 && <p>This device will switch from its {money(demo.balance)} demo wallet to the wallet on your phone. These balances stay separate.</p>}
+                {demo && demo.balance > 0 && <p>This device will switch from its {money(demo.balance)} demo wallet to the wallet on your other device. These balances stay separate.</p>}
                 <div className={styles.row}>
                   <input
                     id="personal-demo-code"
@@ -831,7 +838,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             {panel === "wait" && (
               <>
                 {demo?.waitingId && <p>Match on both screens: <strong>{pairingLabel(demo.waitingId)}</strong></p>}
-                <p>Approve this connection on the phone showing that code.</p>
+                <p>Approve this connection on the device showing that code.</p>
                 <button disabled={busy} onClick={() => void act("cancel", "", "entry")}>
                   Cancel
                 </button>
@@ -840,7 +847,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             {panel === "approve" && (
               <>
                 <p>
-                  Match <strong>{demo?.pending && pairingLabel(demo.pending)}</strong> on your desktop. A desktop entered your code. Approve only if you just entered it on your own desktop. It
+                  Match <strong>{demo?.pending && pairingLabel(demo.pending)}</strong> on your other device. Approve only if you just entered your code there. It
                   will follow your shopping pages and use the same demo wallet and prizes.
                 </p>
                 <div className={styles.row}>
@@ -866,8 +873,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                   <button
                     disabled={busy}
                     onClick={() => {
-                      if (demo?.guest) {
-                        void act("leave");
+                      if (demo?.guest || demo?.canReturnHome) {
+                        void act(demo.guest ? "leave" : "home");
                         return;
                       }
                       incomingToken.current = "";

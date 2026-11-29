@@ -59,13 +59,20 @@ function surfaceDetail(panel: Surface) {
     window.dispatchEvent(new CustomEvent(READ_PURCHASE_CHOICE, { detail: (detail: string) => { value = detail; } }));
     return value && visible('button[data-demo-offer-details][aria-expanded="true"]') ? value + ":info" : value;
   }
-  if (panel === "page") return visible("[data-demo-page-detail]")?.dataset.demoPageDetail;
+  if (panel === "page") {
+    const detail = visible("[data-demo-page-detail]")?.dataset.demoPageDetail;
+    const photo = visible("[data-demo-gallery-index]")?.dataset.demoGalleryIndex;
+    return photo !== undefined ? [detail, "photo:" + photo].filter(Boolean).join("~") : detail;
+  }
   if (panel === "filters") {
     const draft = visible("dialog[open] form[data-demo-filter-draft]")?.dataset.demoFilterDraft;
     const scope = visible("dialog[open][data-demo-refine]")?.dataset.demoRefine;
     return draft && scope ? draft + "~" + scope : draft;
   }
-  if (panel === "info" && visible('dialog[open] button[data-demo-close-info="entry-details"]')) return "entry-details";
+  if (panel === "info") {
+    const kind = visible("dialog[open] button[data-demo-close-info]")?.dataset.demoCloseInfo;
+    return kind === "product" ? undefined : kind;
+  }
   if (panel === "updates") return visible("dialog[open][data-demo-notice]")?.dataset.demoNotice;
   if (panel === "categories") return visible("dialog[open] [data-demo-category-preview]")?.dataset.demoCategoryPreview;
 }
@@ -220,24 +227,32 @@ export function SharedDemoView({
     }
     function click(event: MouseEvent) {
       if (
-        !event.isTrusted || localReview() ||
-        !here() ||
+        !event.isTrusted || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
         !(event.target instanceof Element) ||
         event.target.closest('[data-personal-demo-tools],input,textarea,select,[contenteditable="true"]')
       )
         return;
       const el = event.target.closest<HTMLElement>(targets);
       if (!el) return;
+      const href = el instanceof HTMLAnchorElement && el.origin === location.origin && (!el.target || el.target === "_self")
+        ? sharedDestination(el.pathname + el.search + el.hash) : null;
+      // A confirmed exit from a private notice takes precedence over a view
+      // held while the visitor was deciding. Dismissal still resumes that view.
+      if (!here() || localReview()) {
+        if (!href || !latest.current.following || (localReview() && !el.matches("[data-funding-action]"))) return;
+        leavingFor = href;
+        seen = Math.max(seen, latest.current.view?.seq ?? 0, conflict?.seq ?? 0);
+        target = pendingTap = lastPulse = null;
+        reviewPage = mirroredClose = null;
+        navigating = "";
+        localIntent = true;
+        stopWaiting();
+        publish(href, "page", null);
+        return;
+      }
       mirroredClose = null;
       reviewPage = null;
-      leavingFor =
-        el instanceof HTMLAnchorElement &&
-        el.origin === location.origin &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        el.target !== "_blank"
-          ? sharedDestination(el.pathname + el.search + el.hash)
-          : null;
+      leavingFor = href;
       localIntent = true;
       target = null;
       stopWaiting();
@@ -479,12 +494,19 @@ export function SharedDemoView({
         if (offerInfo && !localReview() && (offerInfo.getAttribute("aria-expanded") === "true") !== target.detail.endsWith(":info")) offerInfo.click();
         if (!delivered && Date.now() - waitingSince < 8000) return;
       }
-      if (target.surface === "page" && target.detail && !purchaseSnapshot && detail !== target.detail) {
-        const event = readEntrySelectionMark(target.detail) ? FOLLOW_ENTRY_SELECTION : "zl-demo-follow-page-detail";
-        window.dispatchEvent(new CustomEvent(event, { detail: target.detail, cancelable: true }));
+      if (target.surface === "page" && target.detail && !purchaseSnapshot && detail !== target.detail && panel === "page") {
+        const parts = target.url.startsWith("/items/") ? target.detail.split("~") : [target.detail];
+        for (const part of parts) {
+          const event = readEntrySelectionMark(part) ? FOLLOW_ENTRY_SELECTION : "zl-demo-follow-page-detail";
+          window.dispatchEvent(new CustomEvent(event, { detail: part, cancelable: true }));
+        }
         if (Date.now() - waitingSince < 3500) return;
       }
       const targetPanel = target.surface;
+      if (targetPanel === "page" && panel !== "page" && target.detail && !purchaseSnapshot && panel !== "cards") {
+        closeFollowedSurface(panel);
+        return;
+      }
       if (targetPanel === "filters" && target.detail && (panel === "categories" || panel === "filters")) {
         const scope = target.detail.split("~")[1] ?? null;
         const currentScope = visible("dialog[open][data-demo-refine]")?.dataset.demoRefine ?? null;
@@ -516,7 +538,7 @@ export function SharedDemoView({
           closeFollowedSurface(panel);
           if (target.surface !== "page" && target.surface !== "updates" && (target.surface === "cards" || !pickerOpenStarted)) {
             if (target.surface === "cards") visible("button[data-demo-reveal-cards]")?.click();
-            else if (target.surface === "info") visible('button[data-demo-product-info="' + (target.detail === "entry-details" ? "entry-details" : "product") + '"]')?.click();
+            else if (target.surface === "info") visible('button[data-demo-product-info="' + (target.detail === "entry-details" || target.detail === "fulfillment" ? target.detail : "product") + '"]')?.click();
             else visible(disclosures[target.surface][0])?.click();
             if (targetMode) pickerOpenStarted = Date.now();
           }
@@ -546,7 +568,7 @@ export function SharedDemoView({
         state.onFundingReview?.(Number(target.mark.slice(4)));
       } else if (target.url.startsWith("/items/")) {
         const selection = readEntrySelectionMark(target.mark);
-        if (selection && surfaceDetail("page") === target.mark) state.onEntrySelection?.(selection.quantity, selection.totalCents);
+        if (selection && surfaceDetail("page")?.split("~").includes(target.mark)) state.onEntrySelection?.(selection.quantity, selection.totalCents);
         else if (target.mark) paint(target);
       } else if (target.mark && target.mark !== "choices") paint(target);
 
@@ -556,6 +578,7 @@ export function SharedDemoView({
       lastUrl = url;
       lastSurface = surface();
     }
+    window.addEventListener("zl-demo-page-detail-edited", back);
     window.addEventListener(SHARED_DECLINE_RESULT, committedDecline);
     window.addEventListener(SHARED_SHOPPING_DESTINATION, openShoppingDestination);
     window.addEventListener("zl-demo-funding-review", fundingReview);
@@ -575,6 +598,7 @@ export function SharedDemoView({
       clearTimeout(timer);
       clearTimeout(dismissTimer);
       setCatchingUp(null);
+      window.removeEventListener("zl-demo-page-detail-edited", back);
       window.removeEventListener(SHARED_DECLINE_RESULT, committedDecline);
       window.removeEventListener(SHARED_SHOPPING_DESTINATION, openShoppingDestination);
       window.removeEventListener("zl-demo-funding-review", fundingReview);

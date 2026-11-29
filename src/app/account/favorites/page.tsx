@@ -11,7 +11,7 @@ import { accountPageReturnPath } from "@/lib/auth/account-return";
 
 export const metadata: Metadata = { title: "Favorites & Sent to You" };
 
-export default async function FavoritesPage({ searchParams }: { searchParams: Promise<{ tab?: string; share?: string; item?: string; view?: string; watch?: string }> }) {
+export default async function FavoritesPage({ searchParams }: { searchParams: Promise<{ tab?: string; share?: string; item?: string; view?: string; watch?: string; fromUpdates?: string; updateCategory?: string }> }) {
   const params = await searchParams;
   const item = typeof params.item === "string" ? params.item.toLowerCase() : undefined;
   const invalidSharedView = params.tab === "shared" && params.view !== undefined && params.view !== "available" && params.view !== "declined";
@@ -41,6 +41,7 @@ export default async function FavoritesPage({ searchParams }: { searchParams: Pr
   const sharedView = selectedShare ? (selectedShare.declinedAt ? "declined" : "available") : params.view === "declined" ? "declined" : "available";
   return <FavoritesView key={`${params.tab ?? "favorites"}:${safeShare ?? ""}:${item ?? ""}:${params.view ?? ""}`} availability={availability} availabilityUnavailable={unavailable} unverifiedSlugs={[...unverifiedSlugs]} hiddenSlugs={unavailable ? [] : [...hidden].filter(slug => !unverifiedSlugs.has(slug))}
     obsoleteFilter={invalidSharedView || invalidTab || invalidWatch ? returnPath : undefined}
+    notificationOrigin={params.fromUpdates === "1" ? (params.updateCategory === "shared" ? "shared" : "updates") : undefined}
     initialSharedView={sharedView}
     initialFavoriteFilter={params.watch === "1" ? "watching" : "all"}
     initialTab={tab} initialShareId={safeShare ?? (typeof params.share === "string" ? params.share : undefined)} initialItem={item}

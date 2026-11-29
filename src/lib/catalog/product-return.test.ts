@@ -2,6 +2,12 @@ import { expect, test } from "vitest";
 import { freeEntryHref, productBrowseReturnHref, productBrowseReturnLabel, productHrefWithBrowseReturn } from "./product-return";
 import { popularRewardBrands } from "./popular-rewards";
 
+test("shared prize details preserve the notification return", () => {
+  const route = "/account/favorites?tab=shared&share=11111111-1111-4111-8111-111111111111&fromUpdates=1&updateCategory=shared";
+  expect(productBrowseReturnHref(route)).toBe(route);
+  expect(productBrowseReturnHref(route.replace("fromUpdates=1&", ""))).toBe("/browse");
+});
+
 test("declined shared prizes retain their filtered return and reject unknown or repeated filters", () => {
   const route = "/account/favorites?tab=shared&share=11111111-1111-4111-8111-111111111111&view=declined";
   expect(productBrowseReturnHref(route)).toBe(route);

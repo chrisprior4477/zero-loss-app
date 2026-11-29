@@ -16,7 +16,7 @@ export function ProductInfoDialog({ title, label, children, className = "", trig
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const id = useId();
-  const sharedInfo = title === "Product info" ? "product" : title === "How entries and completion work" ? "entry-details" : undefined;
+  const sharedInfo = title === "Product info" ? "product" : title === "How entries and completion work" ? "entry-details" : title === "What you receive" ? "fulfillment" : undefined;
   function openInfo() {
     const element = dialog.current;
     if (!element || element.open) return;

@@ -99,11 +99,21 @@ describe("shopping views shared between demo devices", () => {
     for (const [url, surface, detail] of [
       ["/faq", "page", "faq:wallet:1010"], ["/account/wallet", "page", "ledger:funding"],
       ["/items/ps5", "page", entrySelectionMark(3, 300)!], ["/account/orders", "page", "order:rw_123"],
+      ["/faq", "page", "faq:wallet:s:gAI="], ["/account/wallet", "page", "ledger:funding:2024-01-01:2024-01-31:"],
+      ["/account/wallet", "page", "ledger:all:::" + base.source],
+      ["/items/ps5", "page", entrySelectionMark(3, 300)! + "~photo:1"], ["/items/card", "info", "fulfillment"],
+      ["/", "page", "bundle:" + "01".repeat(24) + "::0"],
       ["/browse", "filters", "25:all:0:featured::25~everyday-items"],
       ["/account/purchase-options/test", "page", "pc1:review:info"],
     ]) {
       expect(readViewMessage(JSON.stringify({ ...base, url, surface, detail }))).toBeTruthy();
       expect(readViewMessage(JSON.stringify({ ...base, url: "/about", surface, detail }))).toBeNull();
+    }
+  });
+  it("keeps typed wallet search text and uncommitted date ranges out of the presentation", () => {
+    const base = { source: "342f4ee4-f69b-4e27-910d-d65fae418805", code: "0789", mark: "", x: 500, y: 500, url: "/account/wallet", surface: "page" };
+    for (const detail of ["ledger:all:::my private search", "ledger:funding:2026-02-01:2025-01-01:*"]) {
+      expect(readViewMessage(JSON.stringify({ ...base, detail }))).toBeNull();
     }
   });
   it("drops credentials, private routes and external destinations", () => {

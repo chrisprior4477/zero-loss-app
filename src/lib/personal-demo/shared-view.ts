@@ -1,4 +1,5 @@
 import { shareUuid } from "../sharing/saved-shares";
+import { readLedgerView } from "./ledger-view";
 import { validPurchaseDetail } from "./purchase-view";
 
 // Only visitor-facing shopping destinations can follow someone to another screen.
@@ -180,10 +181,15 @@ export function validSharedFilter(value: string) {
 function validPageDetail(url: string, detail: string) {
   const path = url.split(/[?#]/)[0];
   if (path.startsWith("/account/purchase-options/")) return validPurchaseDetail(detail.replace(/:info$/, ""));
-  if (path.startsWith("/items/")) return readEntrySelectionMark(detail) !== null;
-  if (path === "/account/wallet") return /^ledger:(all|funding|entries|purchases|refunds)$/.test(detail);
+  if (path === "/") return /^bundle:[0-9a-z]{48}:(?:[0-9a-z]{2}){0,5}:[012]$/.test(detail);
+  if (path.startsWith("/items/")) {
+    if (/^photo:\d{1,3}$/.test(detail)) return true;
+    const [quantity, photo, extra] = detail.split("~");
+    return readEntrySelectionMark(quantity) !== null && extra === undefined && (photo === undefined || /^photo:\d{1,3}$/.test(photo));
+  }
+  if (path === "/account/wallet") return readLedgerView(detail) !== null;
   if (path === "/account/orders") return /^order:(closed|[a-zA-Z0-9_-]{1,125})$/.test(detail);
-  if (path === "/faq") return /^faq:(all|entries|wallet|rewards|account|support):[01]{1,125}$/.test(detail);
+  if (path === "/faq") return /^faq:(all|entries|wallet|rewards|account|support):(?:[01]{1,125}|s:[A-Za-z0-9+/]{0,128}={0,2})$/.test(detail);
   return false;
 }
 export const SHARED_DECLINE_RESULT = "zl-demo-decline-result";
@@ -204,7 +210,7 @@ export function readViewMessage(value: string): ViewMessage | null {
       (baseSeq !== undefined && (!Number.isSafeInteger(baseSeq) || baseSeq < 0)) ||
       (detail != null && (typeof detail !== "string" ||
         !(surface === "page" && validPageDetail(url, detail)) &&
-        !(surface === "info" && url.startsWith("/items/") && detail === "entry-details") &&
+        !(surface === "info" && url.startsWith("/items/") && (detail === "entry-details" || detail === "fulfillment")) &&
         !(surface === "filters" && /^\/browse(?:[?#]|$)/.test(url) && validSharedFilter(detail)) &&
         !(/^[a-zA-Z0-9_:-]{1,150}$/.test(detail) && ["updates","categories"].includes(surface)))) ||
       !surfaces.includes(surface) ||

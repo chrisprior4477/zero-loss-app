@@ -23,6 +23,7 @@ import { VoiceSearchControl } from "@/components/home/VoiceSearchButton";
 import { useVoiceSearch } from "@/components/search/useVoiceSearch";
 import { transactionDateRange } from "@/lib/wallet/date-presets";
 import { depositRecoveryHref } from "@/lib/wallet/funding-navigation";
+import { readLedgerView } from "@/lib/personal-demo/ledger-view";
 import { ledgerGroups } from "@/lib/wallet/ledger-groups";
 
 const filters: readonly [LedgerFilter, string][] = [["all", "All"], ["funding", "Funding"], ["entries", "Entries"], ["purchases", "Purchases"], ["refunds", "Refunds"]];
@@ -73,6 +74,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
   const desktop = useMenuViewport() === "desktop";
   const [filter, setFilter] = useState<LedgerFilter>(!compact && !selectedId && ordersFilter === "payment" ? "purchases" : "all");
   const [query, setQuery] = useState(initialSearch);
+  const [sharedMatches, setSharedMatches] = useState<Set<string> | null>(null);
   const [draft, setDraft] = useState(initialSearch);
   const [editing, setEditing] = useState(false);
   const [searchSubmissions, setSearchSubmissions] = useState(0);
@@ -106,7 +108,16 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     timeZone, locale,
     hasDepositReceipt: (entry: LedgerEntryRow) => depositsByLedgerId?.get(entry.id)?.amount === entry.amount,
   }), [timeZone, locale, depositsByLedgerId]);
-  const searched = useMemo(() => searchLedger(dated, query, searchDescription, entries, calendar), [dated, query, searchDescription, entries, calendar]);
+  // Only matching row identities and applied dates are shared. Visitors can
+  // search a reference or card nickname without sending the words they typed.
+  const searched = useMemo(() => sharedMatches ? dated.filter(entry => sharedMatches.has(entry.id))
+    : searchLedger(dated, query, searchDescription, entries, calendar), [dated, sharedMatches, query, searchDescription, entries, calendar]);
+  const sharedDetail = useMemo(() => {
+    if (compact) return undefined;
+    if (!sharedMatches && !query && !appliedDates.from && !appliedDates.through) return "ledger:" + filter;
+    const matches = sharedMatches ? [...sharedMatches].join(",") : query ? searched.map(row => row.id).join(",") : "*";
+    return ["ledger", filter, appliedDates.from, appliedDates.through, matches].join(":");
+  }, [compact, filter, appliedDates, sharedMatches, searched, query]);
   const searchMonth = ledgerSearchMonth(query, calendar);
   const searchMonthLabel = searchMonth ? new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" })
     .format(new Date(searchMonth + "-01T00:00:00Z")) : null;
@@ -199,6 +210,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
       cancelVoice();
       setEditing(false);
       setFilter(saved.filter);
+      setSharedMatches(null);
       setQuery(saved.query ?? "");
       setDraft(saved.draftQuery ?? saved.query ?? "");
       setFrom(saved.draftFrom ?? saved.from);
@@ -304,10 +316,12 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
 
   const followFilter = useEffectEvent((event: Event) => {
     if (compact) return;
-    const key = filters.find(([key]) => "ledger:" + key === (event as CustomEvent<string>).detail)?.[0];
-    if (!key) return;
-    setFilter(key);
-    updateBookmark({ filter: key, offset: 0 });
+    const view = readLedgerView(String((event as CustomEvent<string>).detail));
+    if (!view) return;
+    setFilter(view.filter); setSharedMatches(view.ids ? new Set(view.ids) : null);
+    setQuery(""); setDraft(""); setEditing(false);
+    setFrom(view.from); setThrough(view.through); setAppliedDates({ from: view.from, through: view.through });
+    updateBookmark({ filter: view.filter, from: view.from, through: view.through, query: "", draftQuery: "", draftFrom: view.from, draftThrough: view.through, offset: 0 });
     batches.reset();
   });
   useEffect(() => {
@@ -353,6 +367,8 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     if (anchor.hasAttribute("data-wallet-deposit") && row?.id.startsWith("transaction-")) rememberLedgerSupportReturn(saved, row.id.slice("transaction-".length));
   }
   function applySearch(next: string) {
+    window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
+    setSharedMatches(null);
     voice.reset();
     updateBookmark({ query: next, offset: 0 });
     setQuery(next);
@@ -370,6 +386,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     } else searchInput.current?.blur();
   }
   function resetFilters() {
+    setSharedMatches(null);
     voice.reset();
     updateBookmark({ query: "", filter: "all", from: "", through: "", draftFrom: "", draftThrough: "", offset: 0 });
     setQuery("");
@@ -389,6 +406,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
       updateBookmark({ draftFrom: nextFrom, draftThrough: nextThrough });
       return;
     }
+    window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
     const dates = { from: nextFrom, through: nextThrough };
     setAppliedDates(dates);
     updateBookmark({ ...dates, draftFrom: nextFrom, draftThrough: nextThrough, offset: 0 });
@@ -468,9 +486,9 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
         {ordersFilter ? <><input type="hidden" name="fromOrders" value="1" /><input type="hidden" name="orderFilter" value={ordersFilter} /></> : null}
         <label htmlFor={`${dateErrorId}-search`}>Search transactions</label>
         <div className={styles.ledgerSearchField}>
-          <input ref={searchInput} id={`${dateErrorId}-search`} type="search" name="transactionSearch" maxLength={240} autoComplete="off" enterKeyHint="search" placeholder="Product, retailer, or amount" value={draft} aria-invalid={invalidSearchDraft || undefined} aria-describedby={invalidSearchDraft ? `${dateErrorId}-search-error` : undefined}
+          <input ref={searchInput} id={`${dateErrorId}-search`} type="search" name="transactionSearch" maxLength={240} autoComplete="off" enterKeyHint="search" placeholder={sharedMatches ? "Showing shared search results" : "Product, retailer, or amount"} value={draft} aria-invalid={invalidSearchDraft || undefined} aria-describedby={invalidSearchDraft ? `${dateErrorId}-search-error` : undefined}
             onFocus={() => { if (!restoringSearchFocus.current) setEditing(true); }} onChange={event => { voice.reset(); setEditing(true); setDraft(event.target.value); }} />
-          {draft || query ? <button className={styles.ledgerSearchClear} type="button" aria-label="Clear transaction search" title="Clear search" onClick={() => { applySearch(""); searchInput.current?.focus({ preventScroll: true }); }}>×</button> : null}
+          {draft || query || sharedMatches ? <button className={styles.ledgerSearchClear} type="button" aria-label="Clear transaction search" title="Clear search" onClick={() => { applySearch(""); searchInput.current?.focus({ preventScroll: true }); }}>×</button> : null}
           {draft.trim() && !invalidSearchDraft && !voice.busy ? <button className={styles.ledgerSearchGo} type="submit" aria-label="Go to transaction search results">Go</button> : null}
           <VoiceSearchControl listening={voice.listening} finishing={voice.finishing} error={editing ? voice.error : ""} toggle={() => { searchInput.current?.blur(); setEditing(true); voice.toggle(); }} />
           {editing ? <button className={`${styles.ledgerSearchClear} ${styles.ledgerSearchClose}`} type="button" aria-label="Close transaction search" title="Close search" onClick={event => closeSearch(event.detail === 0)}>×</button> : null}
@@ -493,13 +511,13 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
       {displayEntries.some(entry => entry.productDetailsIncomplete) && <p role="status">Some transaction product details could not be loaded. <button type="button" onClick={() => { updateBookmark({}); window.location.reload(); }}>Retry product details</button></p>}
       {historyIncomplete && <p role="status">Only recent transactions loaded. Search and filters apply to the available history. <button type="button" onClick={() => { updateBookmark({}); window.location.reload(); }}>Retry full history</button></p>}
       <div className={styles.historyResultCount}>
-        {visible.length > 0 && (query || from || through || filter !== "all") ? <button type="button" onClick={resetFilters}>Reset filters</button> : null}
+        {visible.length > 0 && (query || sharedMatches || from || through || filter !== "all") ? <button type="button" onClick={resetFilters}>Reset filters</button> : null}
         <p aria-live="polite">Showing {firstRecord > 0 || lastRecord < matching.length ? `${firstRecord + 1}–${lastRecord}` : lastRecord} of {matching.length}{totalCount && totalCount > entries.length ? ` available (${totalCount - (showArchived ? 0 : hiddenIds.length)} total)` : ""} transactions{searchMonthLabel ? " · " + searchMonthLabel : ""}</p>
       </div>
     </div> : null}
-    {!compact ? <nav data-demo-page-detail={"ledger:" + filter} id="wallet-transaction-list-filters" aria-label="Transaction filters" className={styles.ledgerFilters}>{filters.map(([key, label]) => <button key={key} type="button" data-ledger-filter={key} aria-label={label} aria-describedby={`${dateErrorId}-count-${key}`} aria-pressed={filter === key} onClick={() => { const nextQuery = invalidSearchDraft ? query : draft.trim(); updateBookmark({ filter: key, filterFocus: true, query: nextQuery, offset: 0 }); setQuery(nextQuery); setFilter(key); batches.reset(); }}><AccountIcon name={key === "funding" ? "wallet" : key === "entries" ? "completion" : key === "purchases" ? "orders" : key === "refunds" ? "gift" : "all"} /><span>{label}</span><b id={`${dateErrorId}-count-${key}`}>{key === "all" ? searched.length : searched.filter(entry => category(entry) === key).length}</b></button>)}</nav> : null}
-    {visible.length === 0 ? <div ref={emptyResults} tabIndex={-1} className={`${styles.empty} ${styles.transactionPage}`}><h3>{historyIncomplete ? "No matches in loaded transactions" : displayEntries.length === 0 ? hiddenIds.length ? "No transactions in this demo view" : "No transactions yet" : query.trim() || filter === "all" ? "No matching transactions" : ({ funding: "No funding transactions", entries: "No entry transactions", purchases: "No gift-card purchases", refunds: "No refunds" })[filter]}</h3><p>{historyIncomplete ? "Retry full history to search older activity." : displayEntries.length === 0 ? hiddenIds.length ? hideArchived ? "Your demo transaction history has been reset." : "Earlier demo transactions are archived below and can be viewed again." : "Nothing has been added or spent. Your first posted transaction will appear here." : query.trim() ? "Try a different product, retailer, or amount, or reset your filters." : "No posted ledger activity matches this filter."}</p>
-      {!compact && (query || from || through || filter !== "all") ? <button type="button" onClick={resetFilters} className="mt-2 font-bold underline">Reset filters</button> : null}
+    {!compact ? <nav data-demo-page-detail={sharedDetail} id="wallet-transaction-list-filters" aria-label="Transaction filters" className={styles.ledgerFilters}>{filters.map(([key, label]) => <button key={key} type="button" data-ledger-filter={key} aria-label={label} aria-describedby={`${dateErrorId}-count-${key}`} aria-pressed={filter === key} onClick={() => { const nextQuery = invalidSearchDraft ? query : draft.trim(); updateBookmark({ filter: key, filterFocus: true, query: nextQuery, offset: 0 }); if (nextQuery) setSharedMatches(null); setQuery(nextQuery); setFilter(key); batches.reset(); }}><AccountIcon name={key === "funding" ? "wallet" : key === "entries" ? "completion" : key === "purchases" ? "orders" : key === "refunds" ? "gift" : "all"} /><span>{label}</span><b id={`${dateErrorId}-count-${key}`}>{key === "all" ? searched.length : searched.filter(entry => category(entry) === key).length}</b></button>)}</nav> : null}
+    {visible.length === 0 ? <div ref={emptyResults} tabIndex={-1} className={`${styles.empty} ${styles.transactionPage}`}><h3>{historyIncomplete ? "No matches in loaded transactions" : displayEntries.length === 0 ? hiddenIds.length ? "No transactions in this demo view" : "No transactions yet" : query.trim() || sharedMatches || filter === "all" ? "No matching transactions" : ({ funding: "No funding transactions", entries: "No entry transactions", purchases: "No gift-card purchases", refunds: "No refunds" })[filter]}</h3><p>{historyIncomplete ? "Retry full history to search older activity." : displayEntries.length === 0 ? hiddenIds.length ? hideArchived ? "Your demo transaction history has been reset." : "Earlier demo transactions are archived below and can be viewed again." : "Nothing has been added or spent. Your first posted transaction will appear here." : query.trim() ? "Try a different product, retailer, or amount, or reset your filters." : "No posted ledger activity matches this filter."}</p>
+      {!compact && (query || sharedMatches || from || through || filter !== "all") ? <button type="button" onClick={resetFilters} className="mt-2 font-bold underline">Reset filters</button> : null}
     </div> : <div className={styles.ledger}>
       {!compact && <TicketBatchControls {...controls} top />}
       {twoColumns && <WalletColumnHeadings />}
