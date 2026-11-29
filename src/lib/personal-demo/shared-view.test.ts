@@ -1,8 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { entrySelectionMark, readEntrySelectionMark, readViewMessage, sharedDestination } from "./shared-view";
 import { purchaseDetail, matchingPurchaseChoice, purchaseReviewDetail } from "./purchase-view";
+import { readLedgerView } from "./ledger-view";
+import { retailerView } from "./retailer-view";
 
 describe("shopping views shared between demo devices", () => {
+  it("keeps decorated catalog searches and the wallet's selected reward", () => {
+    for (const query of ["Sony®", "Sony 🎧", "Sony!"]) {
+      const url = "/browse?" + new URLSearchParams({ q: query }) + "#search-results";
+      expect(sharedDestination(url)).toBe(url);
+    }
+    const card = "acde0000-0000-4000-8000-000000000001";
+    expect(sharedDestination("/account/wallet?rewards=ready&card=" + card)).toBe("/account/wallet?card=" + card + "&rewards=ready");
+    expect(sharedDestination("/account/favorites?card=" + card)).toBe("/account/favorites");
+  });
+  it("shares the targeted transaction and expanded groups only on the wallet, and retailer results only in the picker", () => {
+    const source = "acde0000-0000-4000-8000-000000000001";
+    const view = { code: "0007", source, x: 0, y: 0, mark: "", url: "/account/wallet", surface: "page" };
+    const detail = "ledger:all~" + source + "~" + source;
+    expect(readLedgerView(detail)).toMatchObject({ anchor: source, openRows: [source] });
+    expect(readViewMessage(JSON.stringify({ ...view, detail }))).not.toBeNull();
+    expect(readLedgerView("ledger:all~typed text~")).toBeNull();
+    for (const detail of [retailerView(null), retailerView([]), retailerView(["Target", "Crate & Barrel", "Macy’s"])]) {
+      expect(readViewMessage(JSON.stringify({ ...view, url: "/browse", surface: "retailers", detail }))).not.toBeNull();
+      expect(readViewMessage(JSON.stringify({ ...view, detail }))).toBeNull();
+    }
+    expect(readViewMessage(JSON.stringify({ ...view, url: "/", detail: "marketplace:playstation-5-slim" }))).not.toBeNull();
+  });
   it("hands over the exact offers and remaining choice, even in a different display order", () => {
     const offers = Array.from({ length: 40 }, (_, i) => ({
       completionOptionId: "11111111-1111-4111-8111-" + String(i).padStart(12, "0"), remainingCents: 2400,

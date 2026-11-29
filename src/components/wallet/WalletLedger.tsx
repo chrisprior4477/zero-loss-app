@@ -93,7 +93,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
   const [showArchived, setShowArchived] = useState(() => !hideArchived && Boolean(selectedId && hiddenIds.includes(selectedId)));
   function close() {
     updateBookmark({ offset: 0 });
-    batches.reset();
+    resetLedgerPage();
     document.getElementById("transactions-heading")?.focus({ preventScroll: true });
     document.getElementById("transactions")?.scrollIntoView?.({ block: "start", behavior: "auto" });
   }
@@ -112,7 +112,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
   // search a reference or card nickname without sending the words they typed.
   const searched = useMemo(() => sharedMatches ? dated.filter(entry => sharedMatches.has(entry.id))
     : searchLedger(dated, query, searchDescription, entries, calendar), [dated, sharedMatches, query, searchDescription, entries, calendar]);
-  const sharedDetail = useMemo(() => {
+  const filterDetail = useMemo(() => {
     if (compact) return undefined;
     if (!sharedMatches && !query && !appliedDates.from && !appliedDates.through) return "ledger:" + filter;
     const matches = sharedMatches ? [...sharedMatches].join(",") : query ? searched.map(row => row.id).join(",") : "*";
@@ -127,10 +127,26 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
   const visible = compact ? groups : groups.slice(batches.origin, batches.end);
   const firstRecord = groups[batches.origin]?.offset ?? 0;
   const lastRecord = groups[batches.end]?.offset ?? matching.length;
+  type SharedPosition = { filters: string; anchor: string; openRows: string[] };
+  const [position, setPosition] = useState<SharedPosition | null>(null);
+  const pendingPosition = useRef<SharedPosition | null>(null);
+  const sharedDetail = position && position.filters === filterDetail
+    ? filterDetail + "~" + position.anchor + "~" + position.openRows.join(",") : filterDetail;
+  function resetLedgerPage() {
+    setPosition(null);
+    pendingPosition.current = null;
+    batches.reset();
+  }
+  function sharePosition(index: number, openRows: string[] = []) {
+    const anchor = groups[index]?.rows[0].id;
+    if (!filterDetail || !anchor) return;
+    pendingPosition.current = null;
+    setPosition({ filters: filterDetail, anchor, openRows });
+  }
   const twoColumns = !compact && desktop && visible.length > 3;
   const controls = { ...batches, remaining: matching.length - lastRecord, close, listId: "wallet-transaction-list", noun: "transactions",
-    more: () => { updateBookmark({ offset: lastRecord }); batches.more(); },
-    previousPage: batches.previousPage ? () => { updateBookmark({ offset: groups[Math.max(0, batches.start - batches.size)]?.offset ?? 0 }); batches.previousPage?.(); } : undefined };
+    more: () => { sharePosition(batches.end); updateBookmark({ offset: lastRecord }); batches.more(); },
+    previousPage: batches.previousPage ? () => { const index = Math.max(0, batches.start - batches.size); sharePosition(index); updateBookmark({ offset: groups[index]?.offset ?? 0 }); batches.previousPage?.(); } : undefined };
   const restoreBatch = batches.restore;
   const readingRow = useRef<string | null>(null);
   const previousDesktop = useRef(desktop);
@@ -318,12 +334,34 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     if (compact) return;
     const view = readLedgerView(String((event as CustomEvent<string>).detail));
     if (!view) return;
+    const next = view.anchor ? { filters: view.filters, anchor: view.anchor, openRows: view.openRows } : null;
+    setPosition(next);
+    pendingPosition.current = next;
+    if (next && filterDetail === view.filters) return;
     setFilter(view.filter); setSharedMatches(view.ids ? new Set(view.ids) : null);
     setQuery(""); setDraft(""); setEditing(false);
     setFrom(view.from); setThrough(view.through); setAppliedDates({ from: view.from, through: view.through });
     updateBookmark({ filter: view.filter, from: view.from, through: view.through, query: "", draftQuery: "", draftFrom: view.from, draftThrough: view.through, offset: 0 });
     batches.reset();
   });
+  useLayoutEffect(() => {
+    const followPosition = pendingPosition.current;
+    if (!followPosition || followPosition !== position || followPosition.filters !== filterDetail) return;
+    const index = groups.findIndex(group => group.rows.some(row => row.id === followPosition.anchor));
+    if (index < 0) return;
+    if (index < batches.start || index >= batches.end) {
+      restoreBatch(index);
+      return;
+    }
+    const list = listRef.current;
+    for (const details of list?.querySelectorAll("details[data-transaction-stack]") ?? []) {
+      (details as HTMLDetailsElement).open = followPosition.openRows.includes(details.closest("li")!.id.slice("transaction-stack-".length));
+    }
+    const row = groups[index].rows[0];
+    const rowId = groups[index].stack ? stackId(row) : "transaction-" + row.id;
+    document.getElementById(rowId)?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+    pendingPosition.current = null;
+  }, [position, filterDetail, groups, batches.start, batches.end, listRef, restoreBatch]);
   useEffect(() => {
     const follow = (event: Event) => followFilter(event);
     window.addEventListener("zl-demo-follow-page-detail", follow);
@@ -373,7 +411,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     updateBookmark({ query: next, offset: 0 });
     setQuery(next);
     setDraft(next);
-    batches.reset();
+    resetLedgerPage();
   }
   function closeSearch(keepKeyboardFocus: boolean) {
     cancelVoice();
@@ -395,7 +433,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     setFrom("");
     setThrough("");
     setAppliedDates({ from: "", through: "" });
-    batches.reset();
+    resetLedgerPage();
     searchInput.current?.focus({ preventScroll: true });
     searchInput.current?.scrollIntoView?.({ block: "center", behavior: "instant" });
   }
@@ -410,7 +448,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     const dates = { from: nextFrom, through: nextThrough };
     setAppliedDates(dates);
     updateBookmark({ ...dates, draftFrom: nextFrom, draftThrough: nextThrough, offset: 0 });
-    batches.reset();
+    resetLedgerPage();
   }
   const historyIncomplete = typeof totalCount === "number" && totalCount > entries.length;
   const selectedRow = useRef<HTMLLIElement>(null);
@@ -515,7 +553,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
         <p aria-live="polite">Showing {firstRecord > 0 || lastRecord < matching.length ? `${firstRecord + 1}–${lastRecord}` : lastRecord} of {matching.length}{totalCount && totalCount > entries.length ? ` available (${totalCount - (showArchived ? 0 : hiddenIds.length)} total)` : ""} transactions{searchMonthLabel ? " · " + searchMonthLabel : ""}</p>
       </div>
     </div> : null}
-    {!compact ? <nav data-demo-page-detail={sharedDetail} id="wallet-transaction-list-filters" aria-label="Transaction filters" className={styles.ledgerFilters}>{filters.map(([key, label]) => <button key={key} type="button" data-ledger-filter={key} aria-label={label} aria-describedby={`${dateErrorId}-count-${key}`} aria-pressed={filter === key} onClick={() => { const nextQuery = invalidSearchDraft ? query : draft.trim(); updateBookmark({ filter: key, filterFocus: true, query: nextQuery, offset: 0 }); if (nextQuery) setSharedMatches(null); setQuery(nextQuery); setFilter(key); batches.reset(); }}><AccountIcon name={key === "funding" ? "wallet" : key === "entries" ? "completion" : key === "purchases" ? "orders" : key === "refunds" ? "gift" : "all"} /><span>{label}</span><b id={`${dateErrorId}-count-${key}`}>{key === "all" ? searched.length : searched.filter(entry => category(entry) === key).length}</b></button>)}</nav> : null}
+    {!compact ? <nav data-demo-page-detail={sharedDetail} id="wallet-transaction-list-filters" aria-label="Transaction filters" className={styles.ledgerFilters}>{filters.map(([key, label]) => <button key={key} type="button" data-ledger-filter={key} aria-label={label} aria-describedby={`${dateErrorId}-count-${key}`} aria-pressed={filter === key} onClick={() => { const nextQuery = invalidSearchDraft ? query : draft.trim(); updateBookmark({ filter: key, filterFocus: true, query: nextQuery, offset: 0 }); if (nextQuery) setSharedMatches(null); setQuery(nextQuery); setFilter(key); resetLedgerPage(); }}><AccountIcon name={key === "funding" ? "wallet" : key === "entries" ? "completion" : key === "purchases" ? "orders" : key === "refunds" ? "gift" : "all"} /><span>{label}</span><b id={`${dateErrorId}-count-${key}`}>{key === "all" ? searched.length : searched.filter(entry => category(entry) === key).length}</b></button>)}</nav> : null}
     {visible.length === 0 ? <div ref={emptyResults} tabIndex={-1} className={`${styles.empty} ${styles.transactionPage}`}><h3>{historyIncomplete ? "No matches in loaded transactions" : displayEntries.length === 0 ? hiddenIds.length ? "No transactions in this demo view" : "No transactions yet" : query.trim() || sharedMatches || filter === "all" ? "No matching transactions" : ({ funding: "No funding transactions", entries: "No entry transactions", purchases: "No gift-card purchases", refunds: "No refunds" })[filter]}</h3><p>{historyIncomplete ? "Retry full history to search older activity." : displayEntries.length === 0 ? hiddenIds.length ? hideArchived ? "Your demo transaction history has been reset." : "Earlier demo transactions are archived below and can be viewed again." : "Nothing has been added or spent. Your first posted transaction will appear here." : query.trim() ? "Try a different product, retailer, or amount, or reset your filters." : "No posted ledger activity matches this filter."}</p>
       {!compact && (query || sharedMatches || from || through || filter !== "all") ? <button type="button" onClick={resetFilters} className="mt-2 font-bold underline">Reset filters</button> : null}
     </div> : <div className={styles.ledger}>
@@ -531,7 +569,12 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
         const label = hold ? "2 records" : `${rows.length} entries`;
         return <li id={stackId(first)} key={stackId(first)} className={styles.transactionStack}>
           <details data-transaction-stack open={rows.some(row => row.id === selectedId) || undefined} onToggle={rememberExpandedRows}>
-            <summary className={styles.stackSummary} data-layers={Math.min(3, rows.length - 1)}>
+            <summary className={styles.stackSummary} data-layers={Math.min(3, rows.length - 1)} onClick={event => {
+              const open = new Set(expandedLedgerRows().map(id => id.slice("transaction-stack-".length)));
+              if (event.currentTarget.closest("details")?.open) open.delete(first.id);
+              else open.add(first.id);
+              sharePosition(groups.findIndex(group => group.rows[0].id === first.id), [...open]);
+            }}>
               <span className={styles.stackLayer} aria-hidden="true" />
               <span className={styles.stackFace}>
                 <time dateTime={first.created_at}>{dateLabel(first.created_at, timeZone, locale)}</time>
@@ -555,6 +598,6 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     </div>}
     {!compact && <TicketBatchControls {...controls} />}
     {!compact && canResetDemoHistory && entries.some(entry => !archived.has(entry.id)) ? <DemoHistoryClearButton kind="transactions" walletId={walletId} /> : null}
-    {!compact && !hideArchived && hiddenIds.length > 0 ? <button type="button" className={styles.archiveToggle} onClick={() => { updateBookmark({ showArchived: !showArchived, offset: 0 }); setShowArchived(value => !value); batches.reset(); }} aria-expanded={showArchived}>{showArchived ? "Hide archived demo transactions" : `View archived demo transactions (${hiddenIds.length})`}</button> : null}
+    {!compact && !hideArchived && hiddenIds.length > 0 ? <button type="button" className={styles.archiveToggle} onClick={() => { updateBookmark({ showArchived: !showArchived, offset: 0 }); setShowArchived(value => !value); resetLedgerPage(); }} aria-expanded={showArchived}>{showArchived ? "Hide archived demo transactions" : `View archived demo transactions (${hiddenIds.length})`}</button> : null}
   </>;
 }

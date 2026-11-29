@@ -231,11 +231,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     (data: Demo, action = "state") => {
       const previous = current.current;
       const ended = data.notice?.kind === "ended" && previous?.notice?.kind !== "ended";
-      const returning = action === "home" || (action === "leave" && previous?.guest);
+      const leftInAnotherTab = action === "state" && previous?.guest && !data.guest && previous.code !== data.code && !ended;
+      const returning = action === "home" || (action === "leave" && previous?.guest) || leftInAnotherTab;
       if (returning) {
         try { sessionStorage.setItem(returnNoticeKey, JSON.stringify({ code: data.code, action, at: Date.now() })); } catch {}
       }
-      if ((action === "home" || action === "leave" && previous?.guest || ended) && location.pathname.startsWith("/account")) {
+      if ((returning || ended) && location.pathname.startsWith("/account")) {
         const slug = location.pathname.match(/^\/account\/purchase-options\/([a-z0-9-]+)$/)?.[1] ?? new URLSearchParams(location.search).get("reward");
         // Load the new account and its destination in one document. The old
         // reward cannot be operated under the new wallet while the page loads.
@@ -351,6 +352,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     let live = true,
       timer: ReturnType<typeof setTimeout>,
       checking = false;
+    let lastInspection = 0;
     async function read(initial = false) {
       if (checking || inFlight.current || document.hidden || !live) return;
       checking = true;
@@ -371,7 +373,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         const token = incomingToken.current;
         if (first && !hasDemoAccount && !token) router.refresh();
         if (token && invite.current === token) setPanel(old => old || invitationPanel.current);
-        if (token && invite.current !== token) {
+        const checkingOpenInvite = token === invite.current && invitationPanel.current === "join" && Date.now() - lastInspection >= 3500;
+        if (token && (invite.current !== token || checkingOpenInvite)) {
+          lastInspection = Date.now();
           const offered = await command("inspect", token).catch(e => {
             if (e instanceof InviteEnded) {
               if (!live || epoch !== version.current || incomingToken.current !== token) return null;
@@ -392,7 +396,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
               finishLink();
               setPanel("");
               if (!hasDemoAccount) router.refresh();
-            } else {
+            } else if (!checkingOpenInvite) {
               invitationPanel.current = "join";
               setOffer(offered.sharedCode ?? "");
               setPanel("join");
@@ -521,7 +525,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       if (action === "allow") setMessage("Your other device is connected.");
       if (action === "ack") chip.current?.focus({ preventScroll: true });
     } catch (e) {
-      if (e instanceof InviteEnded) setPanel("invite-ended");
+      if (e instanceof InviteEnded) {
+        invitationPanel.current = "invite-ended";
+        setPanel("invite-ended");
+      }
       else setError(e instanceof Error ? e.message : "Try again.");
     } finally {
       inFlight.current = false;
@@ -874,6 +881,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                     disabled={busy}
                     onClick={() => {
                       if (demo?.guest || demo?.canReturnHome) {
+                        incomingToken.current = "";
+                        finishLink();
+                        invite.current = "";
                         void act(demo.guest ? "leave" : "home");
                         return;
                       }

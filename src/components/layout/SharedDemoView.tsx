@@ -60,6 +60,8 @@ function surfaceDetail(panel: Surface) {
     return value && visible('button[data-demo-offer-details][aria-expanded="true"]') ? value + ":info" : value;
   }
   if (panel === "page") {
+    const marketplace = visible("[data-demo-marketplace]")?.dataset.demoMarketplace;
+    if (location.pathname === "/" && marketplace) return "marketplace:" + marketplace;
     const detail = visible("[data-demo-page-detail]")?.dataset.demoPageDetail;
     const photo = visible("[data-demo-gallery-index]")?.dataset.demoGalleryIndex;
     return photo !== undefined ? [detail, "photo:" + photo].filter(Boolean).join("~") : detail;
@@ -74,10 +76,11 @@ function surfaceDetail(panel: Surface) {
     return kind === "product" ? undefined : kind;
   }
   if (panel === "updates") return visible("dialog[open][data-demo-notice]")?.dataset.demoNotice;
+  if (panel === "retailers") return visible("dialog[open] [data-demo-retailer-results]")?.dataset.demoRetailerResults;
   if (panel === "categories") return visible("dialog[open] [data-demo-category-preview]")?.dataset.demoCategoryPreview;
 }
 function localReview() {
-  return Boolean(document.querySelector('dialog[open][aria-labelledby="confirm-funding-title"],[data-demo-review]'));
+  return Boolean(document.querySelector('dialog[open][aria-labelledby="confirm-funding-title"],dialog[open][data-demo-private-share],[data-demo-review]'));
 }
 function here() {
   return sharedDestination(location.pathname + location.search + location.hash);
@@ -447,7 +450,7 @@ export function SharedDemoView({
       if (
         !target ||
         !state.following ||
-        state.paused || (reviewing && !sameCheckout) ||
+        state.paused || (reviewing && (!sameCheckout || Boolean(document.querySelector("dialog[open][data-demo-private-share]")))) ||
         (editingField && editingField === document.activeElement) ||
         (isAccountRefreshHeld() && !sameCheckout)
       ) {
@@ -495,6 +498,7 @@ export function SharedDemoView({
         if (!delivered && Date.now() - waitingSince < 8000) return;
       }
       if (target.surface === "page" && target.detail && !purchaseSnapshot && detail !== target.detail && panel === "page") {
+        if (target.detail.startsWith("bundle:")) visible("[data-demo-marketplace]")?.removeAttribute("data-demo-marketplace");
         const parts = target.url.startsWith("/items/") ? target.detail.split("~") : [target.detail];
         for (const part of parts) {
           const event = readEntrySelectionMark(part) ? FOLLOW_ENTRY_SELECTION : "zl-demo-follow-page-detail";
@@ -550,6 +554,10 @@ export function SharedDemoView({
         }
       }
       if (targetPanel === "info" && surface() !== "info" && Date.now() - waitingSince < 3500) return;
+      if (targetPanel === "retailers" && target.detail && detail !== target.detail) {
+        if (surface() === "retailers") window.dispatchEvent(new CustomEvent("zl-demo-follow-retailers", { detail: target.detail }));
+        if (Date.now() - waitingSince < 3500) return;
+      }
       if (targetPanel === "filters" && target.detail && target.detail !== detail) {
         const form = visible("dialog[open] form[data-demo-filter-draft]");
         form?.dispatchEvent(new CustomEvent("zl-demo-follow-filters", { detail: target.detail.split("~")[0] }));

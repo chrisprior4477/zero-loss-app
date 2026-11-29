@@ -1,6 +1,8 @@
 import { shareUuid } from "../sharing/saved-shares";
 import { readLedgerView } from "./ledger-view";
 import { validPurchaseDetail } from "./purchase-view";
+import { catalogSearchTooLong, invalidCatalogSearch } from "../catalog/search-text";
+import { validRetailerView } from "./retailer-view";
 
 // Only visitor-facing shopping destinations can follow someone to another screen.
 // In particular, a return URL, invite token or value from an account form must
@@ -83,6 +85,8 @@ export function sharedDestination(input: string): string | null {
     }
     if (key === "offer" && url.pathname === "/account/declined-offers" && shareUuid.test(value))
       result.searchParams.set(key, value);
+    if (key === "card" && url.pathname === "/account/wallet" && shareUuid.test(value))
+      result.searchParams.set(key, value);
     if (key === "share" && url.pathname === "/account/favorites" && url.searchParams.get("tab") === "shared" && shareUuid.test(value))
       result.searchParams.set(key, value);
     if (url.pathname === "/" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) &&
@@ -109,8 +113,8 @@ export function sharedDestination(input: string): string | null {
     }
     if ((key === "fromUpdates" && value === "1") || (key === "updateCategory" && /^(wins|options|entries|support|shared|saved)$/.test(value)))
       result.searchParams.set(key, value);
-    if (key === "q" && url.pathname === "/browse" && value.length <= 512 &&
-        /[\p{L}\p{N}]/u.test(value) && /^[\p{L}\p{M}\p{N}\p{P}\p{Zs}$&+×=]+$/u.test(value))
+    if (key === "q" && url.pathname === "/browse" && value.trim() && !invalidCatalogSearch(value) &&
+        !catalogSearchTooLong(value) && !/[\u0000-\u001f\u007f]/.test(value))
       result.searchParams.set(key, value);
     if (keys.has(key) && option.test(value)) result.searchParams.set(key, value);
     if (
@@ -181,7 +185,7 @@ export function validSharedFilter(value: string) {
 function validPageDetail(url: string, detail: string) {
   const path = url.split(/[?#]/)[0];
   if (path.startsWith("/account/purchase-options/")) return validPurchaseDetail(detail.replace(/:info$/, ""));
-  if (path === "/") return /^bundle:[0-9a-z]{48}:(?:[0-9a-z]{2}){0,5}:[012]$/.test(detail);
+  if (path === "/") return /^bundle:[0-9a-z]{48}:(?:[0-9a-z]{2}){0,5}:[012]$/.test(detail) || /^marketplace:[a-z0-9-]{1,120}$/.test(detail);
   if (path.startsWith("/items/")) {
     if (/^photo:\d{1,3}$/.test(detail)) return true;
     const [quantity, photo, extra] = detail.split("~");
@@ -212,6 +216,7 @@ export function readViewMessage(value: string): ViewMessage | null {
         !(surface === "page" && validPageDetail(url, detail)) &&
         !(surface === "info" && url.startsWith("/items/") && (detail === "entry-details" || detail === "fulfillment")) &&
         !(surface === "filters" && /^\/browse(?:[?#]|$)/.test(url) && validSharedFilter(detail)) &&
+        !(surface === "retailers" && /^\/browse(?:[?#]|$)/.test(url) && validRetailerView(detail)) &&
         !(/^[a-zA-Z0-9_:-]{1,150}$/.test(detail) && ["updates","categories"].includes(surface)))) ||
       !surfaces.includes(surface) ||
       ![x, y].every((n) => Number.isInteger(n) && n >= 0 && n <= 1000)

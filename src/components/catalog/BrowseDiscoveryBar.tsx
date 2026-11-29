@@ -23,6 +23,7 @@ import styles from "./browse-discovery.module.css";
 import { BrowseSearchScope, useBrowseResultsSearch } from "./BrowseResultsSearch";
 import { forgetBrowseLowerTrigger, rememberBrowseCategoryTrigger, rememberBrowseLowerTrigger, requestBrowseResultsFocus } from "./SearchResultsAutoScroll";
 import popupStyles from "@/components/layout/responsive-popup.module.css";
+import { retailerView, validRetailerView } from "@/lib/personal-demo/retailer-view";
 
 const BrowseControlsContext = createContext<ReactNode>(null);
 type BrowsePanel = "categories" | "filters";
@@ -75,10 +76,17 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
   const panelOpen = Boolean(panel);
   const [mode, setMode] = useState<"categories" | "retailers">("categories");
   const [queries, setQueries] = useState({ categories: "", retailers: "" });
+  const [followedRetailers, setFollowedRetailers] = useState<Set<string> | null>(null);
   const query = queries[mode];
   const filterDraft = useRef<BrowseFilterDraft | undefined>(undefined);
   const [initialFilterDraft, setInitialFilterDraft] = useState<BrowseFilterDraft>();
-  function setQuery(value: string) { setQueries(current => ({ ...current, [mode]: value })); }
+  function setQuery(value: string) {
+    if (mode === "retailers") {
+      setFollowedRetailers(null);
+      window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
+    }
+    setQueries(current => ({ ...current, [mode]: value }));
+  }
   function changeMode(next: typeof mode) {
     if (next === mode) return;
     pickerVoice.reset();
@@ -88,8 +96,18 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
   const [preview, setPreview] = useState<string | null>(null);
   useLayoutEffect(() => {
     const follow = (event: Event) => setPreview((event as CustomEvent<string | null>).detail);
+    const followRetailers = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      if (!validRetailerView(detail)) return;
+      setQueries(current => ({ ...current, retailers: "" }));
+      setFollowedRetailers(detail === "retailers:all" ? null : new Set(detail.slice("retailers:list:".length).split("|")));
+    };
+    window.addEventListener("zl-demo-follow-retailers", followRetailers);
     window.addEventListener("zl-demo-follow-category", follow);
-    return () => window.removeEventListener("zl-demo-follow-category", follow);
+    return () => {
+      window.removeEventListener("zl-demo-follow-retailers", followRetailers);
+      window.removeEventListener("zl-demo-follow-category", follow);
+    };
   }, []);
   const [refineTarget, setRefineTarget] = useState<{ category: MarketplaceCategoryId | null; href: string } | null>(null);
   const [refineVisit, setRefineVisit] = useState(0);
@@ -143,9 +161,10 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
     return `${url.pathname}${url.search}#search-results`;
   }
   const distinctGroups = groups.filter(group => !prizeCategoryLabels.has(group.category.toLowerCase()));
-  const retailerGroups = query.trim() ? props.retailerGroups : props.selectedRetailerGroup ? [props.selectedRetailerGroup] : props.retailerGroups;
+  const retailerSearchActive = Boolean(query.trim() || mode === "retailers" && followedRetailers);
+  const retailerGroups = retailerSearchActive ? props.retailerGroups : props.selectedRetailerGroup ? [props.selectedRetailerGroup] : props.retailerGroups;
   const retailers = Array.from(new Map(retailerGroups.flatMap(group => group.options.map(option => [option.value, { ...option, groupId: group.id }] as const))).values())
-    .filter(option => !query.trim() || searchTextMatches(option.label, query))
+    .filter(option => mode === "retailers" && followedRetailers ? followedRetailers.has(encodeURIComponent(option.value)) : !query.trim() || searchTextMatches(option.label, query))
     .sort((left, right) => left.label.localeCompare(right.label));
 
   useLayoutEffect(() => {
@@ -226,6 +245,7 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
     setPreview(null);
     setRefineTarget(null);
     setQueries({ categories: "", retailers: "" });
+    setFollowedRetailers(null);
     filterDraft.current = undefined;
     setInitialFilterDraft(undefined);
     setMode("categories"); setOpenPanel({ panel: next, position });
@@ -547,14 +567,14 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
             <label className={styles.srOnly} htmlFor={`${id}-picker`}>Find a category or retailer</label>
             <input id={`${id}-picker`} ref={pickerInput} type="search" value={query} maxLength={maxCatalogSearchLength} aria-invalid={(invalidCatalogSearch(query) || catalogSearchTooLong(query.trim())) || undefined} aria-describedby={(invalidCatalogSearch(query) || catalogSearchTooLong(query.trim())) ? `${id}-picker-limit` : undefined} enterKeyHint="search" autoComplete="off"
               onChange={event => { pickerVoice.reset(); setQuery(event.target.value); setPreview(null); }} placeholder="Search categories, retailers, or prizes" />
-            {query ? <button type="button" className={styles.clearSearch} aria-label="Clear search" onClick={() => {
+            {query || mode === "retailers" && followedRetailers ? <button type="button" className={styles.clearSearch} aria-label="Clear search" onClick={() => {
               pickerVoice.reset(); setQuery(""); setPreview(null); pickerInput.current?.focus();
             }}>×</button> : null}
             {query.trim() && !pickerVoice.busy && !invalidCatalogSearch(query) && !(invalidCatalogSearch(query) || catalogSearchTooLong(query.trim())) ? <button type="submit" className={styles.go} aria-label="Go to search results">Go</button> : null}
             <VoiceSearchControl {...pickerVoice} />
           </form>
           {(invalidCatalogSearch(query) || catalogSearchTooLong(query.trim())) ? <p id={`${id}-picker-limit`} role="status" className="mb-2 text-sm font-bold text-amber-100">{invalidCatalogSearch(query) ? invalidCatalogSearchMessage : catalogSearchLimitMessage}</p> : null}
-          <div data-demo-category-preview={preview === "" ? "all-categories" : preview ?? undefined} ref={categoryList} className={wideCategories && mode === "categories" ? styles.wideChoices : styles.wheel}
+          <div data-demo-retailer-results={mode === "retailers" ? retailerView(retailerSearchActive ? retailers.map(option => option.value) : null) : undefined} data-demo-category-preview={preview === "" ? "all-categories" : preview ?? undefined} ref={categoryList} className={wideCategories && mode === "categories" ? styles.wideChoices : styles.wheel}
             role="region" aria-label={mode === "categories" ? wideCategories ? "Prize categories" : "Scrollable categories" : "Scrollable retailers"} tabIndex={0}>
             {mode === "categories" ? <>
               {wideCategories ? Array.from({ length: Math.ceil(categoryChoices.length / 4) }, (_, index) => {
@@ -581,7 +601,7 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
                 <div className={styles.categoryRow}>{retailerCategoryChoices}</div>
               </details> : retailerCategoryChoices}
             </>
-              : <>{!query.trim() ? <button type="button" className={styles.choice} onClick={() => navigateFromPanel(prizeCategoryHref(""))}>
+              : <>{!retailerSearchActive ? <button type="button" className={styles.choice} onClick={() => navigateFromPanel(prizeCategoryHref(""))}>
                 All categories<span aria-hidden="true">→</span>
               </button> : null}{retailers.map(option => {
                 const hasScopedOffer = scopedOfferRetailers ? scopedOfferRetailers.has(option.value) : option.hasOffer;

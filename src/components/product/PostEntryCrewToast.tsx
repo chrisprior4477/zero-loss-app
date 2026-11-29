@@ -728,7 +728,7 @@ export function PostEntryCrewToast({ request, product, onClose, focusOnOpen = fa
   const suggestedPeople = people.length || query.trim() ? people : members.map(member => ({ memberId: member.id, name: member.name, avatarUrl: null }));
   const visiblePeople = [...suggestedPeople].sort((a, b) => Number(personAdded(a.memberId)) - Number(personAdded(b.memberId)));
 
-  return <dialog ref={dialog} className={`${styles.toast} ${popupStyles.dialog} ${journey ? styles.journeyDialog : ""}`} aria-labelledby={`${id}-title`} aria-label="Optional item sharing" onKeyDown={containDialogTab} onCancel={event => { event.preventDefault(); if (!busyRef.current) onClose(); }}>
+  return <dialog ref={dialog} data-demo-private-share className={`${styles.toast} ${popupStyles.dialog} ${journey ? styles.journeyDialog : ""}`} aria-labelledby={`${id}-title`} aria-label="Optional item sharing" onKeyDown={containDialogTab} onCancel={event => { event.preventDefault(); if (!busyRef.current) onClose(); }}>
     <div className={`${styles.paper} ${compact ? styles.compact : styles.journey} ${step === "home" ? styles.perforated : ""} ${step === "email" ? styles.emailPaper : ""}`} ref={paper}>
       <div className={styles.top}>
         {step === "home" ? <div>{request ? <p className={styles.eyebrow} role="status">✓ Entry confirmed</p> : null}{titleHeading}</div> : <button type="button" className={styles.back} onClick={back} disabled={busy}>← Back</button>}
