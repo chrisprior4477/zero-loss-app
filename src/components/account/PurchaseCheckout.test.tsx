@@ -15,9 +15,26 @@ import { TimeZoneProvider } from "./TimeZoneProvider";
 import * as requireContext from "@/lib/wallet/wallet-funding-context";
 import { purchaseSelectionKey } from "@/lib/wallet/wallet-funding-context";
 import { ACCOUNT_CHANGED_EVENT } from "@/lib/account/account-state-events";
+import { FOLLOW_PURCHASE_CHOICE, purchaseDetail } from "@/lib/personal-demo/purchase-view";
 const options: ActivityItem[] = Array.from({ length: 3 }, (_, i) => ({ entryId: `entry-${i}`, completionOptionId: `option-${i}`, slug: "nintendo-switch", title: "Nintendo Switch", retailer: "Best Buy", image: "/catalog/nintendo-switch-oled.jpg", status: "completion", rewardKind: "digital", priceCents: 40000, paidCents: 100, remainingCents: 39900, availability: "Available", completionExpiresAt: new Date(Date.now() + 30 * 86400000).toISOString() }));
 function setup(balance = 13900, blocked = false) { return render(<PurchaseCheckout ownerId="account-a" options={options} initialBalance={balance} cards={[{ token: "demo_card_5556", lastFour: "5556", isDefault: true }]} fundingAvailable fundingBlocked={blocked} />); }
 function fundPopup() { fireEvent.click(screen.getByRole("button", { name: "Add funds: $260 to continue" })); return within(screen.getByRole("dialog")); }
+test("a friend's revised selection invalidates an open purchase confirmation", () => {
+  const offers = options.map((option, index) => ({
+    ...option, completionOptionId: "11111111-1111-4111-8111-" + String(index).padStart(12, "0"),
+  }));
+  window.history.replaceState(null, "", "/account/purchase-options/nintendo-switch");
+  render(<PurchaseCheckout ownerId="demo" options={offers} initialBalance={200000} cards={[]} fundingAvailable />);
+  fireEvent.click(screen.getByRole("button", { name: "Make purchase: $399" }));
+  expect(screen.getByRole("button", { name: "Confirm purchase" })).toBeTruthy();
+  const detail = purchaseDetail(offers, [offers[1].completionOptionId, offers[2].completionOptionId], false, false);
+  act(() => { window.dispatchEvent(new CustomEvent(FOLLOW_PURCHASE_CHOICE, { detail, cancelable: true })); });
+  expect(screen.queryByRole("button", { name: "Confirm purchase" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Back to purchase options" }));
+  expect(screen.getByRole("button", { name: "Make purchase: $798" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Keep for later/ }).getAttribute("aria-pressed")).toBe("true");
+  expect(mocks.purchase).not.toHaveBeenCalled();
+});
 beforeEach(() => { vi.clearAllMocks(); vi.spyOn(window, "scrollTo").mockImplementation(() => {}); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); sessionStorage.clear(); localStorage.clear(); window.history.replaceState(null, "", "/"); });
 function updatedCheckout(balance: number) {

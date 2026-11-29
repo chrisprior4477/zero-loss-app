@@ -1,3 +1,5 @@
+import { validPurchaseDetail } from "./purchase-view";
+
 // Only visitor-facing shopping destinations can follow someone to another screen.
 // In particular, a return URL, invite token or value from an account form must
 // never become part of the shared view.
@@ -151,7 +153,9 @@ export function readViewMessage(value: string): ViewMessage | null {
       typeof source !== "string" ||
       !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(source) ||
       (baseSeq !== undefined && (!Number.isSafeInteger(baseSeq) || baseSeq < 0)) ||
-      (detail != null && (typeof detail !== "string" || !/^[a-zA-Z0-9_:-]{1,150}$/.test(detail) || !["updates","categories"].includes(surface))) ||
+      (detail != null && (typeof detail !== "string" ||
+        !(surface === "page" && url.startsWith("/account/purchase-options/") && validPurchaseDetail(detail)) &&
+        !(/^[a-zA-Z0-9_:-]{1,150}$/.test(detail) && ["updates","categories"].includes(surface)))) ||
       !surfaces.includes(surface) ||
       ![x, y].every((n) => Number.isInteger(n) && n >= 0 && n <= 1000)
     )

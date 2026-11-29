@@ -1,7 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { entrySelectionMark, readEntrySelectionMark, readViewMessage, sharedDestination } from "./shared-view";
+import { purchaseDetail, matchingPurchaseChoice, purchaseReviewDetail } from "./purchase-view";
 
 describe("shopping views shared between demo devices", () => {
+  it("hands over the exact offers and remaining choice, even in a different display order", () => {
+    const offers = Array.from({ length: 40 }, (_, i) => ({
+      completionOptionId: "11111111-1111-4111-8111-" + String(i).padStart(12, "0"), remainingCents: 2400,
+    }));
+    const selected = [offers[12].completionOptionId, offers[1].completionOptionId];
+    for (const decline of [false, true]) {
+      const detail = purchaseDetail(offers, selected, decline, false);
+      expect(matchingPurchaseChoice(detail, [...offers].reverse())).toEqual({ selected, decline, needsReview: false });
+      expect(matchingPurchaseChoice(detail, offers.slice(1))).toBeNull();
+      expect(matchingPurchaseChoice(detail, [{ ...offers[0], remainingCents: 100 }, ...offers.slice(1)])).toBeNull();
+      const view = { code: "0789", source: "342f4ee4-f69b-4e27-910d-d65fae418805", url: "/account/purchase-options/walgreens", mark: "", x: 500, y: 500, surface: "page", detail };
+      expect(readViewMessage(JSON.stringify(view))).toEqual(view);
+      expect(readViewMessage(JSON.stringify({ ...view, url: "/account/wallet" }))).toBeNull();
+    }
+    expect(purchaseDetail(offers, [], false, true)).toBe(purchaseReviewDetail);
+  });
   it("keeps a product's public search return and strips private fields from it", () => {
     const from = "/browse?q=Sony&maxValue=75#prize-headphones";
     const asProduct = (returnTo: string) => "/items/headphones?" + new URLSearchParams({ from: returnTo });

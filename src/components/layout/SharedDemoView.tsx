@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { FOLLOW_PURCHASE_CHOICE, PURCHASE_CHOICE_EDITED, READ_PURCHASE_CHOICE } from "@/lib/personal-demo/purchase-view";
 import { useRouter } from "next/navigation";
 import { isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import {
@@ -47,6 +49,11 @@ function surface(): Surface {
   return visible('[data-demo-cards="true"]') ? "cards" : "page";
 }
 function surfaceDetail(panel: Surface) {
+  if (panel === "page" && location.pathname.startsWith("/account/purchase-options/")) {
+    let value: string | undefined;
+    window.dispatchEvent(new CustomEvent(READ_PURCHASE_CHOICE, { detail: (detail: string) => { value = detail; } }));
+    return value;
+  }
   if (panel === "updates") return visible("dialog[open][data-demo-notice]")?.dataset.demoNotice;
   if (panel === "categories") return visible("dialog[open] [data-demo-category-preview]")?.dataset.demoCategoryPreview;
 }
@@ -110,6 +117,7 @@ export function SharedDemoView({
   send: (value: ViewMessage) => Promise<DemoView | null>;
 }) {
   const router = useRouter();
+  const [catchingUp, setCatchingUp] = useState<"busy" | "settled" | null>(null);
   const latest = useRef({ canLeadInitially, followExistingView, following, view, paused, onFundingReview, onEntrySelection, onShortfall });
   useEffect(() => {
     latest.current = { canLeadInitially, followExistingView, following, view, paused, onFundingReview, onEntrySelection, onShortfall };
@@ -132,6 +140,24 @@ export function SharedDemoView({
       navigating = "",
       navigateStarted = 0;
     let pickerOpenStarted = 0;
+    let waitingSince = 0;
+    let announced = false;
+    let dismissTimer: ReturnType<typeof setTimeout> | undefined;
+    let previousChoiceAt = 0;
+    let packedEdits = false;
+    function showWaiting() {
+      clearTimeout(dismissTimer);
+      announced = true;
+      setCatchingUp("busy");
+    }
+    function stopWaiting() {
+      if (announced) {
+        announced = false;
+        setCatchingUp("settled");
+        dismissTimer = setTimeout(() => setCatchingUp(null), 700);
+      }
+      waitingSince = 0;
+    }
     let pendingTap: Pick<DemoView, "mark" | "x" | "y"> | null = null;
     let lastPulse: Pick<DemoView, "mark" | "x" | "y"> | null = null,
       pulseTime = 0;
@@ -167,6 +193,8 @@ export function SharedDemoView({
     }
     function publish(url: string, panel: Surface, pulse: typeof pendingTap) {
       queued = { source, code, url, baseSeq: seen, surface: panel, detail: surfaceDetail(panel), ...(pulse ?? { mark: "", x: 500, y: 500 }) };
+      if (packedEdits && queued.detail?.startsWith("pc1:") && !queued.mark.startsWith("buy")) queued.mark = "choices";
+      packedEdits = false;
       void flush();
     }
     function click(event: MouseEvent) {
@@ -189,6 +217,7 @@ export function SharedDemoView({
           : null;
       localIntent = true;
       target = null;
+      stopWaiting();
       navigating = "";
       pendingTap = {
         mark: el.closest("form") ? "tap" : markerId(el),
@@ -221,6 +250,13 @@ export function SharedDemoView({
       localIntent = true;
       target = null;
       navigating = "";
+      stopWaiting();
+    }
+    function editedChoice() {
+      const now = performance.now();
+      packedEdits = previousChoiceAt > 0 && now - previousChoiceAt < 1100;
+      previousChoiceAt = now;
+      back();
     }
     function key(event: KeyboardEvent) {
       if (!localReview() && event.isTrusted && (event.key === "Escape" || event.key === "Enter")) back();
@@ -245,11 +281,12 @@ export function SharedDemoView({
         } catch {}
     }
     function tick() {
-      if (document.hidden) return;
+      if (document.hidden) { stopWaiting(); return; }
       const url = here(),
         panel = surface(),
         state = latest.current;
       if (!url) {
+        stopWaiting();
         lastUrl = null;
         target = null;
         localIntent = false;
@@ -306,26 +343,35 @@ export function SharedDemoView({
         lastSurface = panel;
       }
       if (!sending && !queued && remote && remote.seq > seen) {
+        const skipped = seen > 0 && remote.seq > seen + 1;
         seen = remote.seq;
         lastSharedAt = Date.now();
         if (state.following && remote.source !== source && sharedDestination(remote.url) === remote.url) {
+          if (!state.paused && !localReview() && remote.detail?.startsWith("pc1:") &&
+              remote.detail !== detail && (skipped || remote.mark === "choices" || target)) showWaiting();
           target = remote;
           navigating = "";
           pickerOpenStarted = 0;
           localIntent = false;
+          waitingSince ||= Date.now();
         }
       }
+      const purchaseSnapshot = target?.surface === "page" && target.url.startsWith("/account/purchase-options/") && target.detail?.startsWith("pc1:");
+      const sameCheckout = purchaseSnapshot && target?.url === url;
       if (
         !target ||
         !state.following ||
-        state.paused || localReview() ||
+        state.paused || (localReview() && !sameCheckout) ||
         (editingField && editingField === document.activeElement) ||
-        isAccountRefreshHeld()
+        (isAccountRefreshHeld() && !sameCheckout)
       ) {
+        stopWaiting();
         lastUrl = url;
         lastSurface = panel;
         return;
       }
+      waitingSince ||= Date.now();
+      if (Date.now() - waitingSince >= 850 && !localReview() && !announced) showWaiting();
       const destination = new URL(target.url, location.origin);
       const browse = destination.searchParams.get("rewardBrowse");
       const reward = destination.searchParams.get("reward");
@@ -342,10 +388,15 @@ export function SharedDemoView({
         } else if (Date.now() - navigateStarted > 8000) {
           target = null;
           navigating = "";
+          stopWaiting();
         }
         return;
       }
       navigating = "";
+      if (purchaseSnapshot && target.detail) {
+        const delivered = !window.dispatchEvent(new CustomEvent(FOLLOW_PURCHASE_CHOICE, { detail: target.detail, cancelable: true }));
+        if (!delivered && Date.now() - waitingSince < 8000) return;
+      }
       const targetPanel = target.surface;
       if (targetPanel === "cards" && panel !== "cards" && !visible("button[data-demo-reveal-cards]")) {
         if (!pickerOpenStarted) pickerOpenStarted = Date.now();
@@ -388,14 +439,16 @@ export function SharedDemoView({
         const selection = readEntrySelectionMark(target.mark);
         if (selection) state.onEntrySelection?.(selection.quantity, selection.totalCents);
         else if (target.mark) paint(target);
-      } else if (target.mark) paint(target);
+      } else if (target.mark && target.mark !== "choices") paint(target);
 
       target = null;
+      stopWaiting();
       lastUrl = url;
       lastSurface = surface();
     }
     window.addEventListener("zl-demo-funding-review", fundingReview);
     window.addEventListener(SHARED_ENTRY_SELECTION, entrySelection);
+    window.addEventListener(PURCHASE_CHOICE_EDITED, editedChoice);
     window.addEventListener(SHARED_FUNDING_SHORTFALL, shortfall);
     document.addEventListener("click", click, true);
     document.addEventListener("keydown", key, true);
@@ -408,8 +461,11 @@ export function SharedDemoView({
       live = false;
       clearInterval(interval);
       clearTimeout(timer);
+      clearTimeout(dismissTimer);
+      setCatchingUp(null);
       window.removeEventListener("zl-demo-funding-review", fundingReview);
       window.removeEventListener(SHARED_ENTRY_SELECTION, entrySelection);
+      window.removeEventListener(PURCHASE_CHOICE_EDITED, editedChoice);
       window.removeEventListener(SHARED_FUNDING_SHORTFALL, shortfall);
       document.removeEventListener("click", click, true);
       document.removeEventListener("keydown", key, true);
@@ -419,5 +475,8 @@ export function SharedDemoView({
       window.removeEventListener("pagehide", pagehide);
     };
   }, [code, router, send]);
-  return null;
+  return catchingUp && following && !paused ? createPortal(
+    <div role="status" data-state={catchingUp} className={styles.catchUp}><span aria-hidden="true">↻</span>Catching up to your friend’s screen…</div>,
+    document.body,
+  ) : null;
 }

@@ -2,6 +2,7 @@
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ActivityItem } from "@/lib/account/activity";
+import { FOLLOW_PURCHASE_CHOICE, matchingPurchaseChoice, purchaseDetail, PURCHASE_CHOICE_EDITED, READ_PURCHASE_CHOICE } from "@/lib/personal-demo/purchase-view";
 import { purchaseSelectionKey } from "@/lib/wallet/wallet-funding-context";
 import { purchaseChoicePattern, readPurchaseHandoff, savePurchaseHandoff } from "@/lib/wallet/purchase-selection-handoff";
 
@@ -100,7 +101,7 @@ export function useCheckoutSelection(ownerId: string, options: ActivityItem[], e
     catch { /* The cross-tab snapshot remains independent of tab storage. */ }
   }, [available, firstId, key, ownerId, slug, locationSearch]);
 
-  function updateChoice(change: Partial<Choice>) {
+  function updateChoice(change: Partial<Choice>, local = true) {
     const next = { ...choice, ...change };
     setChoice(next);
     const draft = { ...next, available, slug, ownerId };
@@ -109,7 +110,33 @@ export function useCheckoutSelection(ownerId: string, options: ActivityItem[], e
     inMemory.current = { key, location: window.location.search, raw: JSON.stringify(draft), handoffId: editableId };
     try { sessionStorage.setItem(key, inMemory.current.raw); }
     catch { /* The selection remains usable in the current page. */ }
+    if (local) window.dispatchEvent(new Event(PURCHASE_CHOICE_EDITED));
   }
+
+  // Only a mounted shared-demo follower asks for this snapshot. Registered
+  // checkouts keep using the same browser-local draft and confirmation flow.
+  useLayoutEffect(() => {
+    const path = "/account/purchase-options/" + slug;
+    let snapshot: string | undefined;
+    function read(event: Event) {
+      if (location.pathname !== path) return;
+      snapshot ??= purchaseDetail(options, choice.selected, choice.decline, choice.needsReview);
+      (event as CustomEvent<(value: string) => void>).detail(snapshot);
+    }
+    function follow(event: Event) {
+      if (location.pathname !== path) return;
+      event.preventDefault(); // A mounted checkout accepted delivery on this route.
+      const value = (event as CustomEvent<string>).detail;
+      if (value === purchaseDetail(options, choice.selected, choice.decline, choice.needsReview)) return;
+      updateChoice(matchingPurchaseChoice(value, options) ?? { selected: [], decline: false, needsReview: true }, false);
+    }
+    window.addEventListener(READ_PURCHASE_CHOICE, read);
+    window.addEventListener(FOLLOW_PURCHASE_CHOICE, follow);
+    return () => {
+      window.removeEventListener(READ_PURCHASE_CHOICE, read);
+      window.removeEventListener(FOLLOW_PURCHASE_CHOICE, follow);
+    };
+  });
   const freezeHandoff = useCallback(() => {
     if (inMemory.current) inMemory.current.editable = false;
   }, []);

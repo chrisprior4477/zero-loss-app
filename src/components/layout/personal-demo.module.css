@@ -269,3 +269,41 @@
 @media (prefers-reduced-motion: reduce) {
   .peerTap { animation: none; }
 }
+.catchUp {
+  position: fixed;
+  z-index: 200;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 15px;
+  border: 1px solid #fff;
+  border-radius: 12px;
+  background: #123551;
+  color: white;
+  box-shadow: 0 4px 13px #091c3536;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.28;
+}
+.catchUp span {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  flex: none;
+  border-radius: 50%;
+  background: #244964;
+  color: #a0e5ff;
+  font: 700 21px/1 Arial, sans-serif;
+  animation: catchUpTurn 1.6s linear infinite;
+}
+.catchUp[data-state="settled"] { animation: catchUpExit .7s ease-in both; }
+@keyframes catchUpExit { 0%, 45% { opacity: 1; } to { opacity: 0; } }
+@keyframes catchUpTurn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .catchUp span { animation: none; } }

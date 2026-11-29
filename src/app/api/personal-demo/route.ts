@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { readViewMessage } from "@/lib/personal-demo/shared-view";
+import { purchaseDetailLimit } from "@/lib/personal-demo/purchase-view";
 import {
   demoCommand,
   demoEnabled,
@@ -42,7 +43,7 @@ export async function POST(request: NextRequest) {
     if (
       !actions.has(action) ||
       typeof value !== "string" ||
-      value.length > (action === "present" ? 1000 : 160)
+      value.length > (action === "present" ? purchaseDetailLimit + 1000 : 160)
     )
       return json({}, 400);
     const normal = await createClient();
