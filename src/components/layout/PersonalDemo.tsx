@@ -88,10 +88,27 @@ async function command(
 function linkInAddress() {
   return new URLSearchParams(location.hash.slice(1)).get("demo-invite") ?? "";
 }
+// A refresh after joining can remount the shell while a second invitation is opening.
+const incomingKey = "zl-incoming-demo-invite";
+function rememberIncoming(token: string) {
+  try {
+    if (token && /^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(token)) {
+      sessionStorage.setItem(incomingKey, JSON.stringify({ token, path: location.pathname, until: Date.now() + 120000 }));
+    } else sessionStorage.removeItem(incomingKey);
+  } catch { /* The current page can still handle the invitation. */ }
+}
+function resumeIncoming() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(incomingKey) || "null");
+    if (saved?.path === location.pathname && saved.until > Date.now() && /^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(saved.token)) return String(saved.token);
+  } catch { /* Storage is optional. */ }
+  return "";
+}
 async function sendView(value: ViewMessage) {
   return (await command("present", JSON.stringify(value))).view;
 }
 function finishLink() {
+  rememberIncoming("");
   if (linkInAddress()) history.replaceState(history.state, "", location.pathname + location.search);
 }
 let starting: ReturnType<typeof command> | undefined;
@@ -168,6 +185,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     tip = useRef<HTMLElement>(null),
     focusTip = useRef(false);
   const incomingToken = useRef("");
+  const invitationPanel = useRef<"join" | "invite-ended">("join");
   const invite = useRef(""),
     pendingRefresh = useRef(false);
   const authPage = /^\/(login|signup|auth|reset-password|forgot-password)(\/|$)/.test(pathname);
@@ -198,6 +216,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const endPanelHistory = useDialogBack(transientPanel && !authPage, close, busy, true, false, "personal-demo-tools");
   useEffect(() => {
     if (!registered || authPage) return;
+    rememberIncoming("");
     function checkInvitation() {
       const token = linkInAddress();
       setCopied(null);
@@ -280,7 +299,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   }, []);
   useEffect(() => {
     if (registered || authPage || inviteOnly && !linkInAddress() && !incomingToken.current) return;
-    if (linkInAddress()) incomingToken.current = linkInAddress();
+    if (linkInAddress()) rememberIncoming(linkInAddress());
+    incomingToken.current = linkInAddress() || incomingToken.current || resumeIncoming();
     if (linkInAddress() && !invite.current) setPanel("opening");
     let live = true,
       timer: ReturnType<typeof setTimeout>,
@@ -304,11 +324,13 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         }
         const token = incomingToken.current;
         if (first && !hasDemoAccount && !token) router.refresh();
+        if (token && invite.current === token) setPanel(old => old || invitationPanel.current);
         if (token && invite.current !== token) {
           const offered = await command("inspect", token).catch(e => {
             if (e instanceof InviteEnded) {
               if (!live || epoch !== version.current || incomingToken.current !== token) return null;
               invite.current = token;
+              invitationPanel.current = "invite-ended";
               setPanel("invite-ended");
               setError("");
               return null;
@@ -325,6 +347,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
               setPanel("");
               if (!hasDemoAccount) router.refresh();
             } else {
+              invitationPanel.current = "join";
               setOffer(offered.sharedCode ?? "");
               setPanel("join");
             }
@@ -368,6 +391,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     window.addEventListener("focus", onFocus);
     const onHashChange = (event: HashChangeEvent) => {
       const token = new URLSearchParams(new URL(event.newURL).hash.slice(1)).get("demo-invite") ?? "";
+      rememberIncoming(token);
       incomingToken.current = token;
       if (token && invite.current !== token) setPanel("opening");
       onFocus();
