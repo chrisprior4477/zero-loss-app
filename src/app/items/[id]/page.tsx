@@ -107,7 +107,7 @@ export default async function ItemPage({ params, searchParams }: PageProps) {
   const savedShareId = account && shareId && shareUuid.test(shareId) ? shareId : undefined;
   const sharedContext = await getSharedProductContext(product.slug, query.share, Boolean(account), savedShareId);
   const unavailableShare = query.share !== undefined && !sharedContext;
-  const shareToken = unavailableShare ? undefined : query.share;
+  const shareToken = unavailableShare ? undefined : (sharedContext?.token ?? query.share);
   const shareReview = query.reviewShare === "options" || query.reviewShare === "membership" ? query.reviewShare : undefined;
   const sharedControls = unavailableShare ? (
     <p role="status" className="mb-3 rounded-lg bg-[#103757] px-4 py-3 text-sm text-white">This shared link couldn’t be opened. You can still view the prize below.</p>

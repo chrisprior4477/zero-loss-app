@@ -20,6 +20,7 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
   const [expanded, setExpanded] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const panel = useRef<HTMLElement>(null);
+  const revealOnFollow = useRef<string | null>(null);
   const [remoteResults, setRemoteResults] = useState<string[] | null>(null);
   const searching = remoteResults !== null || faqSearchWords(query).length > 0;
   const fillerOnly = /[a-z0-9]/i.test(query) && !searching;
@@ -59,12 +60,7 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
     }
     const previouslyOpen = searching ? items.filter(item => !collapsed.includes(item.id)).map(item => item.id) : expanded;
     const newlyOpen = open.filter(id => !previouslyOpen.includes(id));
-    if (newlyOpen.length === 1) {
-      requestAnimationFrame(() => {
-        const summary = document.getElementById("faq-" + newlyOpen[0])?.querySelector("summary");
-        if (summary?.isConnected) revealBelowHeader(summary);
-      });
-    }
+    revealOnFollow.current = newlyOpen.length === 1 ? newlyOpen[0] : !results && open.length === 1 ? open[0] : null;
     const closed = results?.filter(id => !open.includes(id)) ?? [];
     setRemoteResults(results);
     setCategory(match[0]);
@@ -76,6 +72,23 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
     window.addEventListener("zl-demo-follow-page-detail", follow);
     return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
   }, []);
+  useLayoutEffect(() => {
+    const id = revealOnFollow.current;
+    if (!id) return;
+    revealOnFollow.current = null;
+    const reveal = () => {
+      const summary = document.getElementById("faq-" + id)?.querySelector("summary");
+      if (summary?.parentElement?.hasAttribute("open")) revealBelowHeader(summary);
+    };
+    const frame = requestAnimationFrame(reveal);
+    const timer = window.setTimeout(reveal, 220);
+    const cancel = () => { cancelAnimationFrame(frame); clearTimeout(timer); };
+    window.addEventListener("pointerdown", cancel, { once: true });
+    window.addEventListener("wheel", cancel, { once: true, passive: true });
+    return () => {
+      cancel(); window.removeEventListener("pointerdown", cancel); window.removeEventListener("wheel", cancel);
+    };
+  }, [expanded, collapsed, remoteResults]);
   function changeQuery(value: string) { window.dispatchEvent(new Event("zl-demo-page-detail-edited")); setRemoteResults(null); updateBookmark({ query: value, collapsed: [] }); setCollapsed([]); setQuery(value); }
   function clearQuery() {
     changeQuery("");

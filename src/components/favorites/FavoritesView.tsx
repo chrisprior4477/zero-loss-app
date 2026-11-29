@@ -415,7 +415,7 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
   const visibleFavorites = watching ? watchedSlugs : slugs;
   const detailHref = detailProduct && detailStatus && detailStatus.remaining > 0 ? productHrefWithBrowseReturn(detailProduct.slug, selectedShare ? savedShareHref(selectedShare.id, selectedShare.declinedAt ? "declined" : "available")
     + (notificationOrigin ? "&fromUpdates=1" : "") + (notificationOrigin === "shared" ? "&updateCategory=shared" : "") : favoritesHref(favoriteFilter, detailProduct.slug))
-    + (selectedShare?.token ? `&share=${selectedShare.token}` : "") : null;
+    + (selectedShare?.token && !selectedShare.demo ? `&share=${selectedShare.token}` : "") : null;
   return <section className={styles.page} aria-labelledby="saved-items-heading">
     <FavoritesLandingScroll enabled={!selectedSlug && !skipFreshLanding && !requestedShareUnavailable && !requestedFavoriteUnavailable} />
     <div className={styles.container}>
@@ -495,7 +495,7 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
               : <div aria-label="Items shared with you" className={styles.grid}>{visibleShares.map(share => {
                 const { product, status } = productState(share.slug);
                 const reopenHref = share.declinedAt && product && status && status.remaining > 0
-                  ? productHrefWithBrowseReturn(share.slug, savedShareHref(share.id, "declined")) + (share.token ? `&share=${share.token}` : "") : null;
+                  ? productHrefWithBrowseReturn(share.slug, savedShareHref(share.id, "declined")) + (share.token && !share.demo ? `&share=${share.token}` : "") : null;
                 return <article key={share.id} className={styles.card}>{art(share.slug, false, share.id)}<div className={styles.cardBody}>{sender(share)}<span className={`${styles.badge} ${share.declinedAt ? styles.declined : ""}`}>{savedShareStatus(share)}</span><p className={styles.merchant}>{product?.retailer ?? "Zero Loss"}</p><h2>{product?.title ?? share.title}</h2><button type="button" className={styles.viewButton} data-saved-item={share.id} onClick={() => openItem(share.slug, share.id)}>{share.declinedAt ? "View declined share" : "View prize"} <span aria-hidden="true">→</span></button>{reopenHref ? <Link className={styles.reopenButton} href={reopenHref}>Reopen prize →</Link> : null}</div></article>;
               })}</div>}
         </>}
