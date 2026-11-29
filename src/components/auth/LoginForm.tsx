@@ -181,7 +181,7 @@ export function LoginForm({
           onChange={event => { setEmail(event.target.value); if (invalidField === "email") setInvalidField(null); }}
           autoFocus={focusOnMount}
           required
-          className="mt-2 min-h-12 w-full rounded-xl border border-white/15 bg-[#00132e]/75 px-4 text-base text-white outline-none transition hover:border-white/25 focus:border-cyan-300 focus:ring-4 focus:ring-cyan-300/10"
+          className="mt-1 min-h-10 w-full rounded-xl sm:mt-2 sm:min-h-12 border border-white/15 bg-[#00132e]/75 px-4 text-base text-white outline-none transition hover:border-white/25 focus:border-cyan-300 focus:ring-4 focus:ring-cyan-300/10"
         />
       </div>
 
@@ -202,7 +202,7 @@ export function LoginForm({
           aria-describedby={invalidField === "password" ? "login-field-error" : undefined}
           onChange={() => { if (invalidField === "password") setInvalidField(null); }}
           required
-          className="mt-2 min-h-12 w-full rounded-xl border border-white/15 bg-[#00132e]/75 px-4 text-base text-white outline-none transition hover:border-white/25 focus:border-cyan-300 focus:ring-4 focus:ring-cyan-300/10"
+          className="mt-1 min-h-10 w-full rounded-xl sm:mt-2 sm:min-h-12 border border-white/15 bg-[#00132e]/75 px-4 text-base text-white outline-none transition hover:border-white/25 focus:border-cyan-300 focus:ring-4 focus:ring-cyan-300/10"
         />
       </div>
 
@@ -228,7 +228,7 @@ export function LoginForm({
       <button
         type="submit"
         disabled={pending}
-        className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-[#00b9ff] px-5 text-base font-black text-[#00132e] transition hover:bg-cyan-200 disabled:opacity-60"
+        className="inline-flex min-h-10 w-full items-center justify-center rounded-xl sm:min-h-12 bg-[#00b9ff] px-5 text-base font-black text-[#00132e] transition hover:bg-cyan-200 disabled:opacity-60"
       >
         {pending ? "Signing in…" : "Sign in"}
       </button>
