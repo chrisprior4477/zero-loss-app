@@ -39,7 +39,16 @@
   background: #def2ff;
 }
 .panel.sharePanel { left: 0; right: auto; }
-.panel .collapse { margin-top: 10px; background: #edf4f8; color: #214963; }
+.panel .collapse {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 10px;
+  background: #bd4900;
+  color: #fff;
+}
 .together, .chip { min-width: 44px; justify-content: center; }
 .panel,
 .tip {

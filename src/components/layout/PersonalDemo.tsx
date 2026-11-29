@@ -825,7 +825,11 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             {(panel === "menu" || panel === "share") && demo && <button className={styles.collapse} type="button" onClick={() => {
               close();
               collapseTabs(true);
-            }}>Collapse demo tabs</button>}
+            }}>
+              <LinkIcon />
+              Collapse demo tabs
+              <LinkIcon />
+            </button>}
             {(panel === "menu" || panel === "share") && demo && !registered && (
               <div className={styles.accountFooter}><DemoAccountLinks replace onNavigate={() => {
                 endPanelHistory(true);
