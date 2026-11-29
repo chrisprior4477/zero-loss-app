@@ -78,7 +78,15 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
     revealOnFollow.current = null;
     const reveal = () => {
       const summary = document.getElementById("faq-" + id)?.querySelector("summary");
-      if (summary?.parentElement?.hasAttribute("open")) revealBelowHeader(summary);
+      const answer = summary?.parentElement;
+      if (!summary || !answer?.hasAttribute("open")) return;
+      const top = (document.querySelector("header.sticky")?.getBoundingClientRect().bottom ?? 0) + 12;
+      const bottom = (window.visualViewport?.height ?? window.innerHeight) - 12;
+      const bounds = summary.getBoundingClientRect();
+      const readingEnd = Math.min(answer.getBoundingClientRect().bottom, bounds.bottom + 120);
+      if (bounds.top < top || readingEnd > bottom) {
+        window.scrollTo({ top: Math.max(0, window.scrollY + bounds.top - top), behavior: "instant" });
+      }
     };
     const frame = requestAnimationFrame(reveal);
     const timer = window.setTimeout(reveal, 220);
