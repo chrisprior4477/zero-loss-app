@@ -19,6 +19,8 @@ type Demo = {
   sharing: boolean;
   pending: string | null;
   waiting: boolean;
+  waitingId?: string;
+  canReturnHome?: boolean;
   balance: number;
   revision: string | null;
   activityRevision: string | null;
@@ -36,6 +38,11 @@ const money = (cents: number) =>
     currency: "USD",
     minimumFractionDigits: cents % 100 ? 2 : 0,
   }).format(cents / 100);
+function pairingLabel(id: string) {
+  const words = ["Maple", "Coral", "Cedar", "Pearl", "Birch", "Jade", "Wren", "Sage",
+    "Pine", "Amber", "Robin", "Aspen", "Elm", "Opal", "Finch", "Iris"];
+  return words[parseInt(id[0], 16)] + " " + id.slice(1, 7).toUpperCase();
+}
 function LinkIcon() {
   return (
     <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none"
@@ -69,6 +76,7 @@ async function command(
   const response = await fetch("/api/personal-demo", {
     method: "POST",
     cache: "no-store",
+    signal: action === "state" ? AbortSignal.timeout(8000) : undefined,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, value }),
   });
@@ -136,6 +144,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     if (previous?.code === demo.code && latestDeposit && previous.id !== latestDeposit.id)
       showFunds(money(latestDeposit.amount) + " added · Shared balance " + money(walletBalance));
   }, [demo, watchingSharedDemo, hasDemoAccount, latestDeposit, walletBalance, showFunds]);
+  const [connectionPaused, setConnectionPaused] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const originChip = useRef<HTMLButtonElement | null>(null);
   function collapseTabs(value: boolean) {
@@ -189,6 +198,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     if (!registered || authPage) return;
     function checkInvitation() {
       const token = linkInAddress();
+      setCopied(null);
+      setMessage("");
       setPanel(/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(token) ? "registered-invite" : "");
     }
     checkInvitation();
@@ -201,11 +212,13 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       current.current = data;
       setDemo(data);
       setGuest(data.guest);
+      setConnectionPaused(!navigator.onLine);
       if (
         data.notice?.kind === "ended" &&
         (previous?.notice?.kind !== "ended" || previous.notice.code !== data.notice.code)
       )
         setPanel("ended");
+      else if (data.waiting && !previous?.waiting) setPanel("wait");
       else if (data.pending && previous?.pending !== data.pending) setPanel("approve");
       else if (data.notice?.kind === "connected" && (previous?.notice?.kind !== "connected" || previous?.code !== data.code || previous?.waiting)) {
         setPanel("menu");
@@ -218,7 +231,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         setError("The request expired. Enter the code again.");
       }
       if (previous?.pending && !data.pending) setPanel((old) => (old === "approve" ? "menu" : old));
-      if ((action === "leave" && previous?.guest || data.notice?.kind === "ended" && previous?.notice?.kind !== "ended") && location.pathname.startsWith("/account")) {
+      if ((action === "home" || action === "leave" && previous?.guest || data.notice?.kind === "ended" && previous?.notice?.kind !== "ended") && location.pathname.startsWith("/account")) {
         const slug = location.pathname.match(/^\/account\/purchase-options\/([a-z0-9-]+)$/)?.[1] ?? new URLSearchParams(location.search).get("reward");
         router.replace(slug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ? "/items/" + slug : "/browse");
       }
@@ -310,6 +323,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           setError("");
           return;
         }
+        if (live && epoch === version.current) setConnectionPaused(true);
         if (live && (initial || linkInAddress())) {
           setError(e instanceof Error ? e.message : "Couldn’t reach your demo.");
           setPanel(linkInAddress() ? "opening" : "menu");
@@ -325,12 +339,13 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           poll,
           current.current?.guests ||
             current.current?.guest ||
+            current.current?.pending ||
             current.current?.waiting ||
             current.current?.paired
             ? 1100
             : current.current?.sharing
               ? 2200
-              : 12000,
+              : 2500,
         );
     }
     void poll();
@@ -338,12 +353,17 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       if (!document.hidden) void read(!current.current);
     };
     document.addEventListener("visibilitychange", onFocus);
+    const offline = () => setConnectionPaused(true);
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", onFocus);
     window.addEventListener("focus", onFocus);
     window.addEventListener("hashchange", onFocus);
     return () => {
       live = false;
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onFocus);
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", onFocus);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("hashchange", onFocus);
     };
@@ -419,6 +439,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         setMessage(
           demo?.guest ? "You left the shared wallet. Your own demo is ready." : "Your own demo is ready.",
         );
+      if (action === "home") setMessage("You’re back in your original demo wallet.");
       if (action === "allow") setMessage("Your desktop is connected.");
       if (action === "ack") chip.current?.focus({ preventScroll: true });
     } catch (e) {
@@ -547,7 +568,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           followExistingView={demo.guest || demo.notice?.kind === "connected"}
           onShortfall={(kind, cents) => showFunds("Your friend needs " + money(cents) + " more to " + (kind === "entry" ? "enter this prize." : "complete this purchase."))}
           view={demo.view}
-          paused={["opening", "invite-ended", "join", "entry", "end", "ended", "approve", "wait"].includes(panel)}
+          paused={connectionPaused || ["opening", "invite-ended", "join", "entry", "end", "ended", "approve", "wait"].includes(panel)}
           onFundingReview={amount => showFunds("Your friend selected " + money(amount) + " in demo funds.")}
           onEntrySelection={(quantity, totalCents) => showFunds("Your friend selected " + quantity + (quantity === 1 ? " entry" : " entries") + " · " + money(totalCents) + " total")}
           send={sendView}
@@ -575,7 +596,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           aria-controls="personal-demo-panel"
         >
           <LinkIcon />
-          {!collapsed && <span>{demo?.guest ? "Shared demo" : "Demo"} · <b ref={digits}>{demo?.code ?? "…"}</b></span>}
+          {!collapsed && <span>{watchingSharedDemo && connectionPaused ? "Connection paused" : demo?.guest ? "Shared demo" : "Demo"} · <b ref={digits}>{demo?.code ?? "…"}</b></span>}
         </button>}
         {!panel && fundsNotice && <div role="status" className={styles.fundsNotice}>{fundsNotice}</div>}
         {panel && (
@@ -625,7 +646,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             </>}
             {panel === "menu" && demo && (
               <>
-                {demo.guest ? (
+                {watchingSharedDemo && connectionPaused ? <p role="status">Connection paused · Reconnecting</p> : demo.guest ? (
                   <p className={styles.status}>
                     You and your friend follow the same shopping pages and share this demo wallet.
                   </p>
@@ -659,6 +680,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                     </>
                   )}
                 </div>
+                {demo.canReturnHome && <button type="button" disabled={busy} onClick={() => void act("home")}>Return to my original demo</button>}
                 {!demo.guest && demo.sharing && (
                   <div className={styles.manage}>
                     <span>{demo.guests > 1 ? demo.guests + " guests have access" : demo.guests === 1 ? "1 guest has access" : "Sharing link active"}</span>
@@ -706,6 +728,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             )}
             {panel === "wait" && (
               <>
+                {demo?.waitingId && <p>Match on both screens: <strong>{pairingLabel(demo.waitingId)}</strong></p>}
                 <p>Approve this connection on the phone showing that code.</p>
                 <button disabled={busy} onClick={() => void act("cancel", "", "entry")}>
                   Cancel
@@ -715,7 +738,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             {panel === "approve" && (
               <>
                 <p>
-                  A desktop entered your code. Approve only if you just entered it on your own desktop. It
+                  Match <strong>{demo?.pending && pairingLabel(demo.pending)}</strong> on your desktop. A desktop entered your code. Approve only if you just entered it on your own desktop. It
                   will follow your shopping pages and use the same demo wallet and prizes.
                 </p>
                 <div className={styles.row}>
@@ -773,18 +796,21 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                 <p>You’re signed in to your Zero Loss account. Open this invitation in a private or incognito window to join your friend’s demo and keep this account open here.</p>
                 <button type="button" onClick={async () => {
                   try {
+                    setCopied(null);
                     await navigator.clipboard.writeText(location.href);
                     setMessage("Invitation link copied.");
                   } catch {
-                    setMessage("Copy the invitation link from your browser’s address bar.");
+                    setMessage("");
+                    setCopied({ personal: true, manual: location.href });
                   }
                 }}>Copy invitation link</button>
               </>
             )}
             {panel === "invite-ended" && (
               <>
-                <p>You can still explore Zero Loss with your own demo wallet.</p>
-                <button type="button" onClick={() => demo?.guest ? void act("leave") : close()}>Try Zero Loss on my own</button>
+                <p>{demo?.guest ? "You’re still sharing demo " + demo.code + "." : "You can still explore Zero Loss with your own demo wallet."}</p>
+                <button type="button" onClick={close}>{demo?.guest ? "Return to demo " + demo.code : "Try Zero Loss on my own"}</button>
+                {demo?.guest && <button type="button" disabled={busy} onClick={() => void act("leave")}>Leave shared demo {demo.code}</button>}
               </>
             )}
             {panel === "ended" && demo?.notice && (

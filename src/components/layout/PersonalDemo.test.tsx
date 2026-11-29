@@ -29,6 +29,10 @@ test("a signed-in recipient can copy an explicit invitation without switching ac
     fireEvent.click(screen.getByRole("button", { name: "Copy invitation link" }));
     await screen.findByText("Invitation link copied.");
     expect(writeText).toHaveBeenCalledWith(original);
+    writeText.mockRejectedValueOnce(new Error("Clipboard unavailable"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy invitation link" }));
+    const link = await screen.findByRole("textbox", { name: "Link to copy" });
+    expect((link as HTMLInputElement).value).toBe(original);
     fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
     await waitFor(() => expect(location.hash).toBe(""));
     expect(fetchDemo).not.toHaveBeenCalled();

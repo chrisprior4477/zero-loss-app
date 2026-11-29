@@ -256,8 +256,13 @@ export function FavoritesView({ availability, hiddenSlugs, availabilityUnavailab
     const params = new URLSearchParams(window.location.search);
     if (listPosition.current || params.has("item") || params.has("share") || params.has("view") || params.has("watch")) restoreHistory(window.history.state, false);
     const onPopState = (event: PopStateEvent) => restoreHistory(event.state, true);
+    const follow = () => restoreHistory(null, false);
+    window.addEventListener("zl-demo-follow-favorite", follow);
     window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("zl-demo-follow-favorite", follow);
+    };
   }, [initialShareId, initialSharedView]);
   useLayoutEffect(() => {
     if (!selectedSlug || hasAccountHistoryReturn()) return;

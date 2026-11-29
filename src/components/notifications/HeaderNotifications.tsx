@@ -192,6 +192,25 @@ export function HeaderNotifications({ children }: { children: ReactNode }) {
     value.setOpen(true);
   }
   const fallback = unread.find(n => headerCategory(n)) ?? all.find(n => headerCategory(n));
+  useEffect(() => {
+    function follow(event: Event) {
+      const detail: string = (event as CustomEvent<string>).detail;
+      if (!value || !detail) return;
+      if (detail === "remaining") setView({ kind: "remaining" });
+      else if (detail.startsWith("list:")) {
+        const category = headerCategories.find(c => c.key === detail.slice(5));
+        if (!category) return;
+        setView({ kind: "list", category: category.key });
+      } else {
+        const record = value.notifications?.find(n => n.id === detail);
+        if (!record) return;
+        setView({ kind: "result", item: record });
+      }
+      value.setOpen(true);
+    }
+    window.addEventListener("zl-demo-follow-notice", follow);
+    return () => window.removeEventListener("zl-demo-follow-notice", follow);
+  }, [value]);
   const selectedId = view.kind === "result" ? view.item?.id : undefined;
   const item = view.kind === "result" ? all.find(n => n.id === selectedId && headerCategory(n)) ?? fallback : undefined;
   const resultCategory = item ? headerCategory(item) : null;
@@ -218,7 +237,7 @@ export function HeaderNotifications({ children }: { children: ReactNode }) {
         {bannerVisible ? <NotificationBanner style={value!.style} speed={value?.speed} displaySeconds={value?.displaySeconds} messages={messages} paused={value?.open} onCategoryChange={setBannerCategory} /> : <AccountIcon name="bell" className={styles.unreadBell} />}
       </button> : null}
     </div>
-    <dialog ref={dialog} className={`${styles.dialog} ${popupStyles.dialog} ${card.panel}`} data-popup-style={value?.popupStyle ?? "rounded"} aria-labelledby="header-updates-title" onCancel={closeUpdates} onKeyDown={containDialogTab} onClick={e => { if (e.target === e.currentTarget) closeUpdates(); }}>
+    <dialog data-demo-notice={view.kind === "remaining" ? "remaining" : view.kind === "list" ? "list:" + view.category : item?.id} ref={dialog} className={`${styles.dialog} ${popupStyles.dialog} ${card.panel}`} data-popup-style={value?.popupStyle ?? "rounded"} aria-labelledby="header-updates-title" onCancel={closeUpdates} onKeyDown={containDialogTab} onClick={e => { if (e.target === e.currentTarget) closeUpdates(); }}>
       <div className={card.content} ref={list} data-color={color}>
         <div className={card.heading}><h2 id="header-updates-title">{heading}</h2><button type="button" aria-label="Close updates" onClick={closeUpdates}>×</button></div>
         {item && resultCategory && resultCategory !== "saved" && <ResultPreview item={item} category={resultCategory} onOpen={() => showRecord(item)} />}

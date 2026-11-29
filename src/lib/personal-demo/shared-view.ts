@@ -77,6 +77,12 @@ export function sharedDestination(input: string): string | null {
       const browse = sharedDestination(value);
       if (browse) result.searchParams.set(key, browse);
     }
+    if (url.pathname === "/account/favorites" && ((key === "item" && /^[a-z0-9-]{1,120}$/.test(value)) || (key === "watch" && value === "1")))
+      result.searchParams.set(key, value);
+    if (url.pathname.startsWith("/items/") && key === "from" && /^\/account\/favorites\?item=[a-z0-9-]+(?:&watch=1)?$/.test(value))
+      result.searchParams.set(key, value);
+    if ((key === "fromUpdates" && value === "1") || (key === "updateCategory" && /^(wins|options|entries|support|shared|saved)$/.test(value)))
+      result.searchParams.set(key, value);
     if (keys.has(key) && option.test(value)) result.searchParams.set(key, value);
     if (
       ["q", "retailer", "subcategory"].includes(key) &&
@@ -101,10 +107,11 @@ export function isPublicShoppingOrigin(value: string) {
   return /^\/(?:browse(?:[?#]|$)|rewards\/[a-z0-9-]+(?:[?#]|$)|[?#]|$)/.test(value);
 }
 
-const surfaces = ["page", "menu", "categories", "retailers", "filters", "info"] as const;
+const surfaces = ["page", "menu", "categories", "retailers", "filters", "info", "updates", "cards"] as const;
 export type Surface = (typeof surfaces)[number];
 export type DemoView = {
   seq: number;
+  detail?: string | null;
   source: string;
   surface: Surface;
   url: string;
@@ -112,7 +119,7 @@ export type DemoView = {
   x: number;
   y: number;
 };
-export type ViewMessage = Omit<DemoView, "seq"> & { code: string };
+export type ViewMessage = Omit<DemoView, "seq"> & { code: string; baseSeq?: number };
 export const SHARED_FUNDING_SHORTFALL = "zl-demo-funding-shortfall";
 export const SHARED_ENTRY_SELECTION = "zl-demo-entry-selection";
 
@@ -133,7 +140,7 @@ export function readEntrySelectionMark(mark: string) {
 }
 export function readViewMessage(value: string): ViewMessage | null {
   try {
-    const { code, url, mark, x, y, source, surface } = JSON.parse(value);
+    const { code, url, mark, x, y, source, surface, detail, baseSeq } = JSON.parse(value);
     if (
       typeof code !== "string" ||
       !/^\d{4}$/.test(code) ||
@@ -143,11 +150,13 @@ export function readViewMessage(value: string): ViewMessage | null {
       !/^[a-z0-9]{0,20}$/.test(mark) ||
       typeof source !== "string" ||
       !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(source) ||
+      (baseSeq !== undefined && (!Number.isSafeInteger(baseSeq) || baseSeq < 0)) ||
+      (detail != null && (typeof detail !== "string" || !/^[a-zA-Z0-9_:-]{1,150}$/.test(detail) || !["updates","categories"].includes(surface))) ||
       !surfaces.includes(surface) ||
       ![x, y].every((n) => Number.isInteger(n) && n >= 0 && n <= 1000)
     )
       return null;
-    return { code, url, mark, x, y, source, surface };
+    return { code, url, mark, x, y, source, surface, ...(detail ? { detail } : {}), ...(baseSeq !== undefined ? { baseSeq } : {}) };
   } catch {
     return null;
   }

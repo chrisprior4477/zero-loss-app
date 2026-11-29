@@ -32,14 +32,26 @@ function visible(selector: string) {
     (el) => el.getClientRects().length > 0,
   );
 }
+function closeSurface(panel: Surface) {
+  if (panel === "updates") visible('dialog[open] button[aria-label="Close updates"]')?.click();
+  else if (panel !== "page" && panel !== "cards") visible(disclosures[panel][1])?.click();
+}
 function surface(): Surface {
+  if (visible("dialog[open][data-demo-notice]")) return "updates";
   for (const [name, [opener]] of Object.entries(disclosures)) {
     if (!document.querySelector(opener + '[aria-expanded="true"]')) continue;
     if (name === "categories" && visible('dialog[open] button[data-demo-picker-mode="retailers"][aria-pressed="true"]'))
       return "retailers";
     return name as Surface;
   }
-  return "page";
+  return visible('[data-demo-cards="true"]') ? "cards" : "page";
+}
+function surfaceDetail(panel: Surface) {
+  if (panel === "updates") return visible("dialog[open][data-demo-notice]")?.dataset.demoNotice;
+  if (panel === "categories") return visible("dialog[open] [data-demo-category-preview]")?.dataset.demoCategoryPreview;
+}
+function localReview() {
+  return Boolean(document.querySelector('dialog[open][aria-labelledby="confirm-funding-title"],[data-demo-review]'));
 }
 function here() {
   return sharedDestination(location.pathname + location.search + location.hash);
@@ -111,8 +123,11 @@ export function SharedDemoView({
     let lastSharedAt = Date.now();
     let lastUrl = here(),
       lastSurface = surface(),
+      lastDetail = surfaceDetail(lastSurface),
       initialized = false,
       localIntent = false;
+    let lastRemote: DemoView | null = null;
+    let conflict: DemoView | null = null;
     let target: DemoView | null = null,
       navigating = "",
       navigateStarted = 0;
@@ -133,7 +148,8 @@ export function SharedDemoView({
       try {
         const saved = await send(payload);
         if (saved) {
-          seen = Math.max(seen, saved.seq);
+          if (saved.source === source) seen = Math.max(seen, saved.seq);
+          else conflict = saved;
           lastSharedAt = Date.now();
         }
       } catch {
@@ -150,12 +166,12 @@ export function SharedDemoView({
       if (live && queued) void flush();
     }
     function publish(url: string, panel: Surface, pulse: typeof pendingTap) {
-      queued = { source, code, url, surface: panel, ...(pulse ?? { mark: "", x: 500, y: 500 }) };
+      queued = { source, code, url, baseSeq: seen, surface: panel, detail: surfaceDetail(panel), ...(pulse ?? { mark: "", x: 500, y: 500 }) };
       void flush();
     }
     function click(event: MouseEvent) {
       if (
-        !event.isTrusted ||
+        !event.isTrusted || localReview() ||
         !here() ||
         !(event.target instanceof Element) ||
         event.target.closest('[data-personal-demo-tools],input,textarea,select,[contenteditable="true"]')
@@ -207,7 +223,7 @@ export function SharedDemoView({
       navigating = "";
     }
     function key(event: KeyboardEvent) {
-      if (event.isTrusted && (event.key === "Escape" || event.key === "Enter")) back();
+      if (!localReview() && event.isTrusted && (event.key === "Escape" || event.key === "Enter")) back();
     }
     function edit(event: Event) {
       if (
@@ -240,7 +256,13 @@ export function SharedDemoView({
         pendingTap = null;
         return;
       }
-      const remote = state.view;
+      const remote = conflict && conflict.seq > (state.view?.seq ?? 0) ? conflict : state.view;
+      if (!remote && lastRemote && state.canLeadInitially && !state.paused) {
+        // The last presenter left. Seed the room from this remaining owner's screen.
+        publish(url, panel, null);
+      }
+      lastRemote = remote;
+      if (state.view && conflict && state.view.seq >= conflict.seq) conflict = null;
       if (!initialized) {
         initialized = true;
         let arrived = false;
@@ -270,7 +292,9 @@ export function SharedDemoView({
         lastSharedAt = Date.now();
         publish(url, panel, null);
       }
-      const moved = lastUrl !== url || lastSurface !== panel;
+      const detail = surfaceDetail(panel);
+      const moved = lastUrl !== url || lastSurface !== panel || lastDetail !== detail;
+      lastDetail = detail;
       if (pendingTap || (localIntent && moved)) {
         if (pendingTap) {
           lastPulse = pendingTap;
@@ -294,7 +318,7 @@ export function SharedDemoView({
       if (
         !target ||
         !state.following ||
-        state.paused ||
+        state.paused || localReview() ||
         (editingField && editingField === document.activeElement) ||
         isAccountRefreshHeld()
       ) {
@@ -310,8 +334,11 @@ export function SharedDemoView({
         if (navigating !== target.url) {
           navigating = target.url;
           navigateStarted = Date.now();
-          if (panel !== "page") visible(disclosures[panel][1])?.click();
-          router.replace(target.url);
+          closeSurface(panel);
+          if (location.pathname === "/account/favorites" && destination.pathname === location.pathname) {
+            history.replaceState(history.state, "", target.url);
+            window.dispatchEvent(new Event("zl-demo-follow-favorite"));
+          } else router.replace(target.url);
         } else if (Date.now() - navigateStarted > 8000) {
           target = null;
           navigating = "";
@@ -320,13 +347,19 @@ export function SharedDemoView({
       }
       navigating = "";
       const targetPanel = target.surface;
+      if (targetPanel === "updates" && target.detail && (panel !== "updates" || target.detail !== detail)) {
+        window.dispatchEvent(new CustomEvent("zl-demo-follow-notice", { detail: target.detail }));
+        if (!pickerOpenStarted) pickerOpenStarted = Date.now();
+        if (Date.now() - pickerOpenStarted < 2000) return;
+      }
       if (panel !== targetPanel) {
         const browsingMode = panel === "categories" || panel === "retailers";
         const targetMode = targetPanel === "categories" || targetPanel === "retailers";
         if (!(browsingMode && targetMode)) {
-          if (panel !== "page") visible(disclosures[panel][1])?.click();
-          if (target.surface !== "page" && !pickerOpenStarted) {
-            visible(disclosures[target.surface][0])?.click();
+          closeSurface(panel);
+          if (target.surface !== "page" && target.surface !== "updates" && !pickerOpenStarted) {
+            if (target.surface === "cards") visible("button[data-demo-reveal-cards]")?.click();
+            else visible(disclosures[target.surface][0])?.click();
             if (targetMode) pickerOpenStarted = Date.now();
           }
         }
@@ -335,6 +368,12 @@ export function SharedDemoView({
           if (choice?.getAttribute("aria-pressed") === "false") choice.click();
           if (!choice && pickerOpenStarted && Date.now() - pickerOpenStarted < 1200) return;
         }
+      }
+      if (targetPanel === "categories" && (target.detail ?? undefined) !== detail) {
+        const category = target.detail === "all-categories" ? "" : target.detail ?? null;
+        window.dispatchEvent(new CustomEvent("zl-demo-follow-category", { detail: category }));
+        if (!pickerOpenStarted) pickerOpenStarted = Date.now();
+        if (Date.now() - pickerOpenStarted < 2000) return;
       }
       const short = /^(need|buy)([1-9]\d{0,15})$/.exec(target.mark);
       if (short) {

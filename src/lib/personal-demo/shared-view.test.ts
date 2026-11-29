@@ -19,6 +19,14 @@ describe("shopping views shared between demo devices", () => {
     }
     expect(sharedDestination('/browse?q=50%22+TV')).toBe('/browse?q=50%22+TV');
   });
+  it("keeps the selected favorite and the return path from an alert", () => {
+    const favorite = "/account/favorites?item=playstation&watch=1";
+    const product = "/items/playstation?" + new URLSearchParams({ from: favorite });
+    expect(sharedDestination(favorite)).toBe(favorite);
+    expect(sharedDestination(product)).toBe(product);
+    const ticket = "/account/entries/ent_a9?fromUpdates=1&updateCategory=entries";
+    expect(sharedDestination(ticket)).toBe(ticket);
+  });
   it("passes an exact ticket count and price in a marker without changing the selection", () => {
     for (const [quantity, totalCents] of [[3, 300], [2147483647, Number.MAX_SAFE_INTEGER]]) {
       const mark = entrySelectionMark(quantity, totalCents);

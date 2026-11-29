@@ -34,7 +34,7 @@ export function CompletedPurchaseReceipt({ title, totalCents, count, cards, slug
         <strong>{allReady ? count === 1 ? "Your gift card is ready" : `Your ${count} gift cards are ready` : "Purchase complete"}</strong>
         <p>{formatUsdFromCents(totalCents)} paid from your wallet</p>
       </div>
-      <button type="button" className={styles.dismiss} aria-label="Dismiss purchase confirmation" onClick={revealCards}>×</button>
+      <button type="button" data-demo-reveal-cards className={styles.dismiss} aria-label="Dismiss purchase confirmation" onClick={revealCards}>×</button>
       <div className={styles.actions}>
         {count > 1 ? <button type="button" className={checkout.primary} onClick={revealCards}>View {count} gift cards</button>
           : first ? <Link className={checkout.primary} href={purchasedRewardHref(first.id, slug, receipt)} prefetch={false}>{allReady ? "Open gift card" : "View gift card status"}</Link>
@@ -42,7 +42,7 @@ export function CompletedPurchaseReceipt({ title, totalCents, count, cards, slug
         <Link className={styles.secondary} href={checkoutRewardsHref(slug, receipt)} prefetch={false}>Open My Gift Cards &amp; Rewards</Link>
       </div>
     </aside> : null}
-    <section className={`${checkout.ticket} ${checkout.content}`} aria-labelledby="purchased-cards-heading">
+    <section data-demo-cards={showCards || undefined} className={`${checkout.ticket} ${checkout.content}`} aria-labelledby="purchased-cards-heading">
       <h2 id="purchased-cards-heading" ref={cardsHeading} tabIndex={-1} className={styles.heading}>Cards from this checkout</h2>
       <p>{title} · {count} {count === 1 ? "gift card" : "gift cards"}</p>
       {showCards ? <CheckoutGiftCardList cards={cards} count={count} slug={slug} receipt={receipt} /> : null}

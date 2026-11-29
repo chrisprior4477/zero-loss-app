@@ -86,6 +86,11 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
     setPreview(null);
   }
   const [preview, setPreview] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    const follow = (event: Event) => setPreview((event as CustomEvent<string | null>).detail);
+    window.addEventListener("zl-demo-follow-category", follow);
+    return () => window.removeEventListener("zl-demo-follow-category", follow);
+  }, []);
   const [refineTarget, setRefineTarget] = useState<{ category: MarketplaceCategoryId | null; href: string } | null>(null);
   const [refineVisit, setRefineVisit] = useState(0);
   const refining = panel === "filters" ? refineTarget : null;
@@ -519,7 +524,7 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
             <VoiceSearchControl {...pickerVoice} />
           </form>
           {(invalidCatalogSearch(query) || catalogSearchTooLong(query.trim())) ? <p id={`${id}-picker-limit`} role="status" className="mb-2 text-sm font-bold text-amber-100">{invalidCatalogSearch(query) ? invalidCatalogSearchMessage : catalogSearchLimitMessage}</p> : null}
-          <div ref={categoryList} className={wideCategories && mode === "categories" ? styles.wideChoices : styles.wheel}
+          <div data-demo-category-preview={preview === "" ? "all-categories" : preview ?? undefined} ref={categoryList} className={wideCategories && mode === "categories" ? styles.wideChoices : styles.wheel}
             role="region" aria-label={mode === "categories" ? wideCategories ? "Prize categories" : "Scrollable categories" : "Scrollable retailers"} tabIndex={0}>
             {mode === "categories" ? <>
               {wideCategories ? Array.from({ length: Math.ceil(categoryChoices.length / 4) }, (_, index) => {
