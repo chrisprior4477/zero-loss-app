@@ -262,6 +262,10 @@ export function SharedDemoView({
       if (!localReview() && event.isTrusted && (event.key === "Escape" || event.key === "Enter")) back();
     }
     function edit(event: Event) {
+      // Choosing a checkout quantity commits immediately. The radio can keep
+      // keyboard focus while a friend takes over and changes the selection.
+      if (event.target instanceof HTMLInputElement && event.target.type === "radio" &&
+          location.pathname.startsWith("/account/purchase-options/")) return;
       if (
         event.isTrusted &&
         event.target instanceof Element &&
