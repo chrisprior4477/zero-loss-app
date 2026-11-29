@@ -157,6 +157,9 @@ export function SharedDemoView({
     let target: DemoView | null = null,
       navigating = "",
       navigateStarted = 0;
+    // A private dialog and its dismissal share the shopping page's URL.
+    // Its Back event must not discard a friend's view waiting on that page.
+    let reviewPage: string | null = null;
     let pickerOpenStarted = 0;
     let waitingSince = 0;
     let announced = false;
@@ -226,6 +229,7 @@ export function SharedDemoView({
       const el = event.target.closest<HTMLElement>(targets);
       if (!el) return;
       mirroredClose = null;
+      reviewPage = null;
       leavingFor =
         el instanceof HTMLAnchorElement &&
         el.origin === location.origin &&
@@ -294,7 +298,7 @@ export function SharedDemoView({
       publish(url, "page", null);
     }
     function back(event?: Event) {
-      if (event && (isDialogHistoryReturn(event) || (mirroredClose && mirroredClose.url === here() &&
+      if (event && (isDialogHistoryReturn(event) || (target && reviewPage && reviewPage === here()) || (mirroredClose && mirroredClose.url === here() &&
           performance.now() - mirroredClose.at < 2000))) return;
       mirroredClose = null;
       localIntent = true;
@@ -423,10 +427,12 @@ export function SharedDemoView({
       }
       const purchaseSnapshot = target?.surface === "page" && target.url.startsWith("/account/purchase-options/") && target.detail?.startsWith("pc1:");
       const sameCheckout = purchaseSnapshot && target?.url === url;
+      const reviewing = localReview();
+      if (target && reviewing && !sameCheckout) reviewPage = url;
       if (
         !target ||
         !state.following ||
-        state.paused || (localReview() && !sameCheckout) ||
+        state.paused || (reviewing && !sameCheckout) ||
         (editingField && editingField === document.activeElement) ||
         (isAccountRefreshHeld() && !sameCheckout)
       ) {
@@ -545,6 +551,7 @@ export function SharedDemoView({
       } else if (target.mark && target.mark !== "choices") paint(target);
 
       target = null;
+      reviewPage = null;
       stopWaiting();
       lastUrl = url;
       lastSurface = surface();
