@@ -35,7 +35,7 @@ export function ExtraEntryExplanation({ productTitle, productValue, retailer, en
     };
   }, []);
 
-  return <dialog ref={dialog} aria-labelledby={titleId} className={styles.ticket} onClose={onClose} onKeyDown={containDialogTab}
+  return <dialog data-demo-review ref={dialog} aria-labelledby={titleId} className={styles.ticket} onClose={onClose} onKeyDown={containDialogTab}
     onClick={event => { if (event.target === event.currentTarget) {
       const rect = event.currentTarget.getBoundingClientRect();
       if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) onClose();

@@ -442,6 +442,22 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
     rememberScroll(event.currentTarget);
   }
 
+  const followDetails = useEffectEvent((event: Event) => {
+    const value = (event as CustomEvent<string>).detail;
+    if (!value.startsWith("order:")) return;
+    const id = value.slice(6);
+    if (id === "closed") {
+      if (opened) closeDetails();
+    } else if (ticketIds.includes(id) && id !== opened?.id) {
+      const trigger = document.getElementById("reward-" + id)?.querySelector<HTMLButtonElement>("[data-order-details]");
+      if (trigger && gallery.current?.contains(trigger)) openDetails(id, trigger);
+    }
+  });
+  useEffect(() => {
+    const follow = (event: Event) => followDetails(event);
+    window.addEventListener("zl-demo-follow-page-detail", follow);
+    return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
+  }, []);
   function openDetails(id: string, anchor: HTMLButtonElement) {
     lastDetails.current = { id, anchor };
     detailsOrigin.current = anchor;
@@ -462,7 +478,7 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
     rememberPage(opened?.id ?? pageAnchor, null);
   }
 
-  return <div ref={gallery} className={styles.gallery} data-order-gallery onPointerDownCapture={() => { suppressTicketClick.current = false; }} onClickCapture={event => {
+  return <div ref={gallery} className={styles.gallery} data-demo-page-detail={"order:" + (opened?.id ?? "closed")} data-order-gallery onPointerDownCapture={() => { suppressTicketClick.current = false; }} onClickCapture={event => {
     if (suppressTicketClick.current && event.detail > 0) {
       suppressTicketClick.current = false;
       event.preventDefault();

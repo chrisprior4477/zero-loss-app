@@ -36,7 +36,7 @@ export function InsufficientBalanceToast({ quantity, totalCents, balanceCents, f
   }, []);
 
   return createPortal(
-    <dialog ref={dialog} className={styles.overlay} aria-label="Insufficient playable balance" onKeyDown={containDialogTab}
+    <dialog data-demo-review ref={dialog} className={styles.overlay} aria-label="Insufficient playable balance" onKeyDown={containDialogTab}
       onCancel={event => { event.preventDefault(); onClose(); }}
       onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
       <section className={styles.ticket}>

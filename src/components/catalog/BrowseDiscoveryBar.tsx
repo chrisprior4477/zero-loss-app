@@ -192,11 +192,11 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
   }, [panel, preview]);
 
   useLayoutEffect(() => {
-    if (!desktop) return;
     function restorePreview() {
       const destination = comparableBrowseHref(props.browseHref);
       const state = window.history.state;
       const explicit = /^#category-preview~(top|bottom)~([a-z0-9-]*)~([a-z0-9-]+)$/.exec(window.location.hash);
+      if (!desktop && !explicit) return;
       const saved = explicit
         ? { destination, position: explicit[1], category: explicit[2], slug: explicit[3] }
         : state?.[previewHistoryKey];
@@ -341,6 +341,31 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
     if (term.trim() && !invalidCatalogSearch(term) && !catalogSearchTooLong(term.trim())) url.searchParams.set("q", term.trim());
     return `${url.pathname}${url.search}#search-results`;
   }
+  function refineCategory(category: MarketplaceCategoryId | null) {
+    pickerVoice.cancel();
+    const href = prizeCategoryHref(category ?? "");
+    setPreview(category ?? "");
+    if (refineTarget?.href !== href) {
+      setRefineTarget({ category, href });
+      setRefineVisit(visit => visit + 1);
+      filterDraft.current = undefined;
+      setInitialFilterDraft(undefined);
+    }
+    setOpenPanel(current => current && { ...current, panel: "filters" });
+  }
+  const followRefine = useEffectEvent((event: Event) => {
+    if (!panelOpen) return;
+    const value = (event as CustomEvent<string | null>).detail;
+    if (value === null) { setRefineTarget(null); return; }
+    const category = marketplaceCategories.find(item => item.id === value);
+    if (category || value === "all-categories") refineCategory(category?.id ?? null);
+  });
+  useEffect(() => {
+    const follow = (event: Event) => followRefine(event);
+    window.addEventListener("zl-demo-follow-refine", follow);
+    return () => window.removeEventListener("zl-demo-follow-refine", follow);
+  }, []);
+
   function choosePrizeCategory(value: string) {
     if (desktop && props.previews) {
       const term = search.trim();
@@ -450,16 +475,7 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
         <Link href={seeAllHref} prefetch={false} scroll={false} onNavigate={event => { event.preventDefault(); navigateFromPanel(seeAllHref); }}>
           {seeAllLabel} <span aria-hidden="true">→</span>
         </Link>
-        <button type="button" data-refine-preview onClick={() => {
-          pickerVoice.cancel();
-          if (refineTarget?.href !== href) {
-            setRefineTarget({ category: category.id || null, href });
-            setRefineVisit(visit => visit + 1);
-            filterDraft.current = undefined;
-            setInitialFilterDraft(undefined);
-          }
-          setOpenPanel(current => current && { ...current, panel: "filters" });
-        }}>Refine search</button>
+        <button type="button" data-refine-preview onClick={() => refineCategory(category.id || null)}>Refine search</button>
       </div>
     </section>;
   }
@@ -518,7 +534,7 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
       {!props.filters.retailer && props.selectedRetailerGroup ? <BrowseResultsLink target="heading" href={`${withoutRetailerGroup.pathname}${withoutRetailerGroup.search}#search-results`}>Remove {props.selectedRetailerGroup.category}</BrowseResultsLink> : null}
       {activeCount > 0 || props.filters.retailer || props.subcategory ? <BrowseResultsLink returnAnchor="browse-clear-filters" target="heading" href={`${props.clearHref}#search-results`}>Clear filters</BrowseResultsLink> : null}
     </div> : null}
-    {panel ? <dialog ref={dialog} className={`${styles.dialog} ${popupStyles.dialog} ${wideCategories && mode === "categories" ? styles.wideDialog : ""}`} aria-labelledby={`${id}-title`} onCancel={event => { event.preventDefault(); close(); }} onKeyDown={containDialogTab} onKeyDownCapture={event => {
+    {panel ? <dialog data-demo-refine={refining ? refining.category ?? "all-categories" : undefined} ref={dialog} className={`${styles.dialog} ${popupStyles.dialog} ${wideCategories && mode === "categories" ? styles.wideDialog : ""}`} aria-labelledby={`${id}-title`} onCancel={event => { event.preventDefault(); close(); }} onKeyDown={containDialogTab} onKeyDownCapture={event => {
       if (event.key === "Escape" && event.target instanceof HTMLInputElement && event.target.type === "search") {
         event.preventDefault(); event.stopPropagation(); close();
       }

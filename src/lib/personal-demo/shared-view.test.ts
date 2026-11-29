@@ -83,6 +83,29 @@ describe("shopping views shared between demo devices", () => {
       expect(readViewMessage(JSON.stringify({ ...message, ...extra, detail: "anything typed" }))).toBeNull();
     }
   });
+  it("retains exact homepage, category and activity return destinations on a guest", () => {
+    const entry = "ent_" + "1".repeat(32);
+    for (const from of ["/?marketplace-prize=lg-tv#marketplace-mosaic-title", "/browse?q=Sony#category-preview~top~electronics~sony-headphones"]) {
+      const product = "/items/sony-headphones?" + new URLSearchParams({ from });
+      expect(sharedDestination(product)).toBe(product);
+    }
+    expect(sharedDestination("/account/purchase-options/test?activityEntry=" + entry + "&activityFilter=completion")).toContain("activityEntry=" + entry + "&activityFilter=completion");
+    expect(sharedDestination("/account/entries?viewed=" + entry)).toContain("viewed=" + entry);
+    expect(sharedDestination("/account/entries?viewed=invalid")).toBe("/account/entries");
+  });
+
+  it("shares only recognized controls for each destination", () => {
+    const base = { source: "342f4ee4-f69b-4e27-910d-d65fae418805", code: "0789", mark: "", x: 500, y: 500 };
+    for (const [url, surface, detail] of [
+      ["/faq", "page", "faq:wallet:1010"], ["/account/wallet", "page", "ledger:funding"],
+      ["/items/ps5", "page", entrySelectionMark(3, 300)!], ["/account/orders", "page", "order:rw_123"],
+      ["/browse", "filters", "25:all:0:featured::25~everyday-items"],
+      ["/account/purchase-options/test", "page", "pc1:review:info"],
+    ]) {
+      expect(readViewMessage(JSON.stringify({ ...base, url, surface, detail }))).toBeTruthy();
+      expect(readViewMessage(JSON.stringify({ ...base, url: "/about", surface, detail }))).toBeNull();
+    }
+  });
   it("drops credentials, private routes and external destinations", () => {
     for (const route of [
       "/login",

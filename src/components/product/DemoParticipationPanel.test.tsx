@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ENTRY_REQUEST_EVENT, RECENT_ENTRY_STORAGE_KEY } from "@/lib/entries/request";
+import { FOLLOW_ENTRY_SELECTION, entrySelectionMark } from "@/lib/personal-demo/shared-view";
 import { DemoParticipationPanel } from "./DemoParticipationPanel";
 import { FreeEntryLink, ProductEntrySelection } from "./ProductEntrySelection";
 import { HeaderAccountMetrics } from "@/components/layout/HeaderAccountMetrics";
@@ -14,6 +15,14 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn(); actionMocks.enter.mockResolvedValue({ status: "idle" });
   Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value: function(this: HTMLDialogElement) { this.open = true; } });
   Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value: function(this: HTMLDialogElement) { this.open = false; } });
+});
+test("following an entry selection updates the payable amount without submitting an entry", () => {
+  render(<DemoParticipationPanel {...props} isSignedIn isDemoWallet balanceCents={0} />);
+  act(() => { window.dispatchEvent(new CustomEvent(FOLLOW_ENTRY_SELECTION, { detail: entrySelectionMark(3, 300), cancelable: true })); });
+  expect(screen.getByRole("spinbutton").getAttribute("aria-valuenow")).toBe("3");
+  fireEvent.click(screen.getByRole("button", { name: "Enter for $3.00" }));
+  expect(screen.getByRole("dialog").textContent).toContain("$3.00");
+  expect(actionMocks.enter).not.toHaveBeenCalled();
 });
 const props = { productSlug: "test-product", requestKey: "entry_request_key_01", requestHead: { ready: true as const, requestId: null }, productTitle: "Test product", retailer: "Test store", productValue: 100, entryPrice: 1, sold: 9, capacity: 20 };
 

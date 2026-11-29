@@ -51,6 +51,7 @@ function LinkIcon() {
     </svg>
   );
 }
+const returnNoticeKey = "zl-demo-wallet-return";
 const tipKey = "zl-personal-demo-intro";
 function seenTip() {
   try {
@@ -213,8 +214,6 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     setMessage("");
     (originChip.current ?? chip.current)?.focus({ preventScroll: true });
   }, [panel, hasDemoAccount, router]);
-  const transientPanel = ["menu", "share", "device", "entry", "end"].includes(panel);
-  const endPanelHistory = useDialogBack(transientPanel && !authPage, close, busy, true, false, "personal-demo-tools");
   useEffect(() => {
     if (!registered || authPage) return;
     rememberIncoming("");
@@ -231,6 +230,19 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const update = useCallback(
     (data: Demo, action = "state") => {
       const previous = current.current;
+      const ended = data.notice?.kind === "ended" && previous?.notice?.kind !== "ended";
+      if ((action === "home" || action === "leave" && previous?.guest || ended) && location.pathname.startsWith("/account")) {
+        const slug = location.pathname.match(/^\/account\/purchase-options\/([a-z0-9-]+)$/)?.[1] ?? new URLSearchParams(location.search).get("reward");
+        if (!ended) {
+          try { sessionStorage.setItem(returnNoticeKey, JSON.stringify({ code: data.code, action, at: Date.now() })); } catch {}
+        }
+        // Load the new account and its destination in one document. The old
+        // reward cannot be operated under the new wallet while the page loads.
+        document.body.inert = true;
+        window.addEventListener("pageshow", () => location.reload(), { once: true });
+        location.replace(slug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ? "/items/" + slug : "/browse");
+        return;
+      }
       current.current = data;
       setDemo(data);
       if ((data.guests > 0 || data.guest) && !(previous && (previous.guests > 0 || previous.guest))) {
@@ -258,9 +270,14 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         setError("The request expired. Enter the code again.");
       }
       if (previous?.pending && !data.pending) setPanel((old) => (old === "approve" ? "menu" : old));
-      if ((action === "home" || action === "leave" && previous?.guest || data.notice?.kind === "ended" && previous?.notice?.kind !== "ended") && location.pathname.startsWith("/account")) {
-        const slug = location.pathname.match(/^\/account\/purchase-options\/([a-z0-9-]+)$/)?.[1] ?? new URLSearchParams(location.search).get("reward");
-        router.replace(slug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ? "/items/" + slug : "/browse");
+      if (!previous) {
+        try {
+          const returned = JSON.parse(sessionStorage.getItem(returnNoticeKey) ?? "null");
+          sessionStorage.removeItem(returnNoticeKey);
+          if (returned?.code === data.code && Date.now() - returned.at < 120000) {
+            showFunds(returned.action === "home" ? "You’re back in your original demo wallet." : "You left the shared wallet. Your own demo is ready.");
+          }
+        } catch {}
       }
       if (previous && previous.code !== data.code) {
         setCopied(null);
@@ -281,7 +298,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         router.refresh();
       }
     },
-    [router, setGuest, startRoomSwitch],
+    [router, setGuest, startRoomSwitch, showFunds],
   );
   useEffect(() => {
     const release = () => {
@@ -305,6 +322,25 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     media.addEventListener("change", sync);
     return () => media.removeEventListener("change", sync);
   }, []);
+  useEffect(() => {
+    if (!inviteOnly || registered || authPage) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let delay = 1500;
+    function retry() {
+      clearTimeout(timer);
+      if (navigator.onLine && !document.hidden) router.refresh();
+      delay = Math.min(delay * 2, 30000);
+      timer = setTimeout(retry, delay);
+    }
+    timer = setTimeout(retry, delay);
+    window.addEventListener("online", retry);
+    document.addEventListener("visibilitychange", retry);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("online", retry);
+      document.removeEventListener("visibilitychange", retry);
+    };
+  }, [inviteOnly, registered, authPage, router]);
   useEffect(() => {
     if (registered || authPage || inviteOnly && !linkInAddress() && !incomingToken.current) return;
     if (linkInAddress()) rememberIncoming(linkInAddress());
@@ -456,14 +492,6 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       window.removeEventListener("resize", align);
     };
   }, [panel, demo?.code]);
-  useEffect(() => {
-    if (!panel) return;
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
-    };
-    window.addEventListener("keydown", escape);
-    return () => window.removeEventListener("keydown", escape);
-  }, [panel, close]);
   const act = async (action: string, value = "", next: Panel = "menu") => {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -498,6 +526,24 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       setBusy(false);
     }
   };
+  const transientPanel = ["menu", "share", "device", "entry", "wait", "end"].includes(panel);
+  const dismissPanel = () => {
+    if (panel === "wait") {
+      void act("cancel", "", "");
+      return true as const;
+    }
+    close();
+  };
+  const endPanelHistory = useDialogBack(transientPanel && !authPage, dismissPanel, busy, true, false, "personal-demo-tools");
+  const dismissOnEscape = useEffectEvent(dismissPanel);
+  useEffect(() => {
+    if (!panel) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") dismissOnEscape();
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [panel, close]);
   async function copy(personal: boolean) {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -613,7 +659,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           code={demo.code}
           canLeadInitially={!demo.guest && demo.notice?.kind !== "connected"}
           following={watchingSharedDemo}
-          followExistingView={demo.guest || demo.notice?.kind === "connected"}
+          followExistingView={demo.guest || demo.paired || demo.notice?.kind === "connected"}
           onShortfall={(kind, cents) => showFunds("Your friend needs " + money(cents) + " more to " + (kind === "entry" ? "enter this prize." : "complete this purchase."))}
           view={demo.view}
           paused={connectionPaused || ["opening", "invite-ended", "join", "entry", "end", "ended", "approve", "wait"].includes(panel)}
@@ -662,7 +708,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
               <button
                 type="button"
                 aria-label={panel === "tip" ? "Close demo explanation" : "Close demo tools"}
-                onClick={close}
+                onClick={dismissPanel}
               >
                 ×
               </button>

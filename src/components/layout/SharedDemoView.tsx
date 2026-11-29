@@ -14,6 +14,7 @@ import {
   SHARED_SHOPPING_DESTINATION,
   readEntrySelectionMark,
   SHARED_ENTRY_SELECTION,
+  FOLLOW_ENTRY_SELECTION,
   sharedDestination,
   type DemoView,
   type Surface,
@@ -28,7 +29,7 @@ const disclosures = {
   menu: ['button[aria-label="Open account menu"]', 'button[aria-label="Close account menu"]'],
   categories: ["button[data-browse-categories]", 'dialog[open] button[aria-label="Close browse options"]'],
   retailers: ["button[data-browse-categories]", 'dialog[open] button[aria-label="Close browse options"]'],
-  filters: ["button[data-browse-filter]", 'dialog[open] button[aria-label="Close browse options"]'],
+  filters: ["button[data-browse-filter]", 'dialog[open] button:is([aria-label="Close browse options"],[aria-label="Back to category preview"])'],
   info: ["button[data-demo-product-info]", "dialog[open] button[data-demo-close-info]"],
 } as const;
 const targets = 'a[href],button,summary,[role="button"],[role="tab"]';
@@ -56,9 +57,14 @@ function surfaceDetail(panel: Surface) {
   if (panel === "page" && location.pathname.startsWith("/account/purchase-options/")) {
     let value: string | undefined;
     window.dispatchEvent(new CustomEvent(READ_PURCHASE_CHOICE, { detail: (detail: string) => { value = detail; } }));
-    return value;
+    return value && visible('button[data-demo-offer-details][aria-expanded="true"]') ? value + ":info" : value;
   }
-  if (panel === "filters") return visible("dialog[open] form[data-demo-filter-draft]")?.dataset.demoFilterDraft;
+  if (panel === "page") return visible("[data-demo-page-detail]")?.dataset.demoPageDetail;
+  if (panel === "filters") {
+    const draft = visible("dialog[open] form[data-demo-filter-draft]")?.dataset.demoFilterDraft;
+    const scope = visible("dialog[open][data-demo-refine]")?.dataset.demoRefine;
+    return draft && scope ? draft + "~" + scope : draft;
+  }
   if (panel === "info" && visible('dialog[open] button[data-demo-close-info="entry-details"]')) return "entry-details";
   if (panel === "updates") return visible("dialog[open][data-demo-notice]")?.dataset.demoNotice;
   if (panel === "categories") return visible("dialog[open] [data-demo-category-preview]")?.dataset.demoCategoryPreview;
@@ -362,7 +368,7 @@ export function SharedDemoView({
         } catch {}
         // A guest joining or a newly paired device can start from the presenter’s current page.
         const navigation = performance.getEntriesByType("navigation")[0];
-        if (!arrived && (!state.followExistingView || url.startsWith("/items/")) && navigation &&
+        if ((arrived || !state.followExistingView) && navigation &&
             new URL(navigation.name).pathname === location.pathname && remote) {
           seen = remote.seq;
         }
@@ -448,7 +454,11 @@ export function SharedDemoView({
           if (location.pathname === "/account/favorites" && destination.pathname === location.pathname) {
             history.replaceState(history.state, "", target.url);
             window.dispatchEvent(new Event("zl-demo-follow-favorite"));
-          } else router.replace(target.url);
+          } else if (panel !== "page" || destination.pathname + destination.search === location.pathname + location.search) {
+            router.replace(target.url);
+          } else {
+            router.push(target.url);
+          }
         } else if (Date.now() - navigateStarted > 8000) {
           target = null;
           navigating = "";
@@ -458,10 +468,25 @@ export function SharedDemoView({
       }
       navigating = "";
       if (purchaseSnapshot && target.detail) {
-        const delivered = !window.dispatchEvent(new CustomEvent(FOLLOW_PURCHASE_CHOICE, { detail: target.detail, cancelable: true }));
+        const delivered = !window.dispatchEvent(new CustomEvent(FOLLOW_PURCHASE_CHOICE, { detail: target.detail.replace(/:info$/, ""), cancelable: true }));
+        const offerInfo = visible("button[data-demo-offer-details]");
+        if (offerInfo && !localReview() && (offerInfo.getAttribute("aria-expanded") === "true") !== target.detail.endsWith(":info")) offerInfo.click();
         if (!delivered && Date.now() - waitingSince < 8000) return;
       }
+      if (target.surface === "page" && target.detail && !purchaseSnapshot && detail !== target.detail) {
+        const event = readEntrySelectionMark(target.detail) ? FOLLOW_ENTRY_SELECTION : "zl-demo-follow-page-detail";
+        window.dispatchEvent(new CustomEvent(event, { detail: target.detail, cancelable: true }));
+        if (Date.now() - waitingSince < 3500) return;
+      }
       const targetPanel = target.surface;
+      if (targetPanel === "filters" && target.detail && (panel === "categories" || panel === "filters")) {
+        const scope = target.detail.split("~")[1] ?? null;
+        const currentScope = visible("dialog[open][data-demo-refine]")?.dataset.demoRefine ?? null;
+        if (scope !== currentScope) {
+          window.dispatchEvent(new CustomEvent("zl-demo-follow-refine", { detail: scope }));
+          if (Date.now() - waitingSince < 3500) return;
+        }
+      }
       if (targetPanel === "cards" && panel !== "cards" && !visible("button[data-demo-reveal-cards]")) {
         if (!pickerOpenStarted) pickerOpenStarted = Date.now();
         if (Date.now() - pickerOpenStarted < 3500) return;
@@ -499,7 +524,7 @@ export function SharedDemoView({
       if (targetPanel === "info" && surface() !== "info" && Date.now() - waitingSince < 3500) return;
       if (targetPanel === "filters" && target.detail && target.detail !== detail) {
         const form = visible("dialog[open] form[data-demo-filter-draft]");
-        form?.dispatchEvent(new CustomEvent("zl-demo-follow-filters", { detail: target.detail }));
+        form?.dispatchEvent(new CustomEvent("zl-demo-follow-filters", { detail: target.detail.split("~")[0] }));
         if (Date.now() - waitingSince < 3500) return;
       }
       if (targetPanel === "categories" && (target.detail ?? undefined) !== detail) {
@@ -515,7 +540,7 @@ export function SharedDemoView({
         state.onFundingReview?.(Number(target.mark.slice(4)));
       } else if (target.url.startsWith("/items/")) {
         const selection = readEntrySelectionMark(target.mark);
-        if (selection) state.onEntrySelection?.(selection.quantity, selection.totalCents);
+        if (selection && surfaceDetail("page") === target.mark) state.onEntrySelection?.(selection.quantity, selection.totalCents);
         else if (target.mark) paint(target);
       } else if (target.mark && target.mark !== "choices") paint(target);
 

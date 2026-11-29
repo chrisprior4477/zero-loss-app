@@ -86,7 +86,14 @@ export function sharedDestination(input: string): string | null {
       result.searchParams.set(key, value);
     if (url.pathname === "/" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) &&
         ((key === "choice-prize" && url.hash === "#dollar-choice-title") ||
+         (key === "marketplace-prize" && url.hash === "#marketplace-mosaic-title") ||
          (key === "upgrade-prize" && url.hash === "#dollar-choice-light-title")))
+      result.searchParams.set(key, value);
+    if ((url.pathname.startsWith("/account/purchase-options/") || url.pathname === "/account/wallet") &&
+        (key === "activityEntry" && /^ent_[a-f0-9]{32}$/.test(value) ||
+         key === "activityFilter" && value === "completion" && /^ent_[a-f0-9]{32}$/.test(url.searchParams.get("activityEntry") ?? "")))
+      result.searchParams.set(key, value);
+    if (url.pathname === "/account/entries" && key === "viewed" && /^ent_[a-f0-9]{32}$/.test(value))
       result.searchParams.set(key, value);
     if (url.pathname === "/account/favorites" && ((key === "item" && /^[a-z0-9-]{1,120}$/.test(value)) || (key === "watch" && value === "1")))
       result.searchParams.set(key, value);
@@ -114,6 +121,8 @@ export function sharedDestination(input: string): string | null {
   }
   result.searchParams.sort();
   if (/^#[a-z][a-z0-9_-]{0,90}$/.test(url.hash)) result.hash = url.hash;
+  if (url.pathname === "/browse" && /^#category-preview~(top|bottom)~[a-z0-9-]{0,50}~[a-z0-9-]{1,110}$/.test(url.hash))
+    result.hash = url.hash;
   if ((result.pathname + result.search + result.hash).length > 600 &&
       isPublicShoppingOrigin(result.searchParams.get("from") ?? "")) result.searchParams.delete("from");
   if ((result.pathname + result.search + result.hash).length > 600) {
@@ -143,6 +152,7 @@ export type DemoView = {
 export type ViewMessage = Omit<DemoView, "seq"> & { code: string; baseSeq?: number };
 export const SHARED_FUNDING_SHORTFALL = "zl-demo-funding-shortfall";
 export const SHARED_ENTRY_SELECTION = "zl-demo-entry-selection";
+export const FOLLOW_ENTRY_SELECTION = "zl-demo-follow-entry-selection";
 
 export function entrySelectionMark(quantity: number, totalCents: number) {
   if (!Number.isSafeInteger(quantity) || quantity < 1 || !Number.isSafeInteger(totalCents) || totalCents < 1) return null;
@@ -162,6 +172,20 @@ export function readEntrySelectionMark(mark: string) {
 // Only the visible shopping controls belong in a filter draft. Typed search
 // text is shared through the URL once the visitor submits it.
 export const filterSnapshot = /^(all|25|50|75|100|custom):(all|pictured|gift-cards):(0|1):(featured|fewest-left|price-low|value-high):(\d{0,7}):(\d{0,7})$/;
+export function validSharedFilter(value: string) {
+  const [draft, category, extra] = value.split("~");
+  return filterSnapshot.test(draft) && extra === undefined && (category === undefined || /^[a-z0-9-]{1,45}$/.test(category));
+}
+
+function validPageDetail(url: string, detail: string) {
+  const path = url.split(/[?#]/)[0];
+  if (path.startsWith("/account/purchase-options/")) return validPurchaseDetail(detail.replace(/:info$/, ""));
+  if (path.startsWith("/items/")) return readEntrySelectionMark(detail) !== null;
+  if (path === "/account/wallet") return /^ledger:(all|funding|entries|purchases|refunds)$/.test(detail);
+  if (path === "/account/orders") return /^order:(closed|[a-zA-Z0-9_-]{1,125})$/.test(detail);
+  if (path === "/faq") return /^faq:(all|entries|wallet|rewards|account|support):[01]{1,125}$/.test(detail);
+  return false;
+}
 export const SHARED_DECLINE_RESULT = "zl-demo-decline-result";
 export const SHARED_SHOPPING_DESTINATION = "zl-demo-shopping-destination";
 
@@ -179,9 +203,9 @@ export function readViewMessage(value: string): ViewMessage | null {
       !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(source) ||
       (baseSeq !== undefined && (!Number.isSafeInteger(baseSeq) || baseSeq < 0)) ||
       (detail != null && (typeof detail !== "string" ||
-        !(surface === "page" && url.startsWith("/account/purchase-options/") && validPurchaseDetail(detail)) &&
+        !(surface === "page" && validPageDetail(url, detail)) &&
         !(surface === "info" && url.startsWith("/items/") && detail === "entry-details") &&
-        !(surface === "filters" && /^\/browse(?:[?#]|$)/.test(url) && filterSnapshot.test(detail)) &&
+        !(surface === "filters" && /^\/browse(?:[?#]|$)/.test(url) && validSharedFilter(detail)) &&
         !(/^[a-zA-Z0-9_:-]{1,150}$/.test(detail) && ["updates","categories"].includes(surface)))) ||
       !surfaces.includes(surface) ||
       ![x, y].every((n) => Number.isInteger(n) && n >= 0 && n <= 1000)

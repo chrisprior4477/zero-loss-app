@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { faqCategories, faqItems, faqSearchWords, filterFaqs, isPasswordChangeQuery, type FaqCategory } from "@/lib/help/faq";
 import { FaqAnswer } from "./FaqAnswer";
@@ -31,6 +31,22 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
       href: window.location.href, query, category, expanded, collapsed, scrollY: window.scrollY, answer: null, answerTop: 0, ...changes,
     } }, "");
   }
+  // Only the topic and open answers belong to the shared view.
+  const sharedDetail = !query ? "faq:" + category + ":" + faqItems.map(item => expanded.includes(item.id) ? "1" : "0").join("") : undefined;
+  const followAnswers = useEffectEvent((event: Event) => {
+    const [, topic, mask] = String((event as CustomEvent<string>).detail).split(":");
+    const match = faqCategories.find(([id]) => id === topic);
+    if (!match || !mask || mask.length !== faqItems.length || !/^[01]+$/.test(mask)) return;
+    const open = faqItems.filter((_, index) => mask[index] === "1").map(item => item.id);
+    setCategory(match[0]);
+    setQuery(""); setCollapsed([]); setExpanded(open);
+    updateBookmark({ category: match[0], query: "", collapsed: [], expanded: open });
+  });
+  useEffect(() => {
+    const follow = (event: Event) => followAnswers(event);
+    window.addEventListener("zl-demo-follow-page-detail", follow);
+    return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
+  }, []);
   function changeQuery(value: string) { updateBookmark({ query: value, collapsed: [] }); setCollapsed([]); setQuery(value); }
   function clearQuery() {
     changeQuery("");
@@ -115,7 +131,7 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
       for (const name of ["pointerdown", "touchstart", "wheel", "keydown"]) window.removeEventListener(name, interrupt);
     };
   }, []);
-  return <section ref={panel} aria-label="Find an answer" onClickCapture={event => {
+  return <section data-demo-page-detail={sharedDetail} ref={panel} aria-label="Find an answer" onClickCapture={event => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
     if (!(anchor instanceof HTMLAnchorElement) || anchor.target && anchor.target !== "_self") return;

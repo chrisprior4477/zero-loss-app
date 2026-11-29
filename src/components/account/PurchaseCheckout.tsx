@@ -601,7 +601,7 @@ export function PurchaseCheckout({ ownerId, walletId, options, ticketLabels = of
         event.stopPropagation();
         closeOfferDetails();
       }}>
-        <button ref={offerDetailsTrigger} type="button" className={styles.offerDetailsButton} aria-expanded={offerDetailsOpen} aria-controls={offerDetailsId} onClick={() => offerDetailsOpen ? closeOfferDetails() : setOfferDetailsOpen(true)}>
+        <button data-demo-offer-details ref={offerDetailsTrigger} type="button" className={styles.offerDetailsButton} aria-expanded={offerDetailsOpen} aria-controls={offerDetailsId} onClick={() => offerDetailsOpen ? closeOfferDetails() : setOfferDetailsOpen(true)}>
           Offer details<AccountIcon name="chevron" />
         </button>
         <div ref={offerDetailsBody} id={offerDetailsId} className={styles.offerDetailsBody} hidden={!offerDetailsOpen}>
