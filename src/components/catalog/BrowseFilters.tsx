@@ -12,6 +12,7 @@ import { marketplaceCategories, type MarketplaceCategoryId } from "@/lib/catalog
 import { VoiceSearchControl } from "@/components/home/VoiceSearchButton";
 import { useVoiceSearch } from "@/components/search/useVoiceSearch";
 import { useBrowseResultsSearch } from "./BrowseResultsSearch";
+import { filterSnapshot } from "@/lib/personal-demo/shared-view";
 import { PrizeDollarField } from "./PrizeDollarField";
 import type { EndingSoonTicketRange } from "@/lib/catalog/ending-soon-ticket-ranges";
 
@@ -60,6 +61,22 @@ export function FilterForm({ filters, retailerGroups, selectedRetailerGroup, sel
   const [availableOnly, setAvailableOnly] = useState(initialDraft?.availableOnly ?? filters.availableOnly);
   const [sort, setSort] = useState(initialDraft?.sort ?? filters.sort);
   const [bounds, setBounds] = useState(initialDraft?.bounds ?? { minValue: String(filters.minValue ?? ""), maxValue: String(filters.maxValue ?? "") });
+  const sharedDraft = [mode, productType, availableOnly ? "1" : "0", sort, bounds.minValue, bounds.maxValue].join(":");
+  const applySharedDraft = (event: Event) => {
+    const snapshot = (event as CustomEvent<string>).detail;
+    if (!filterSnapshot.test(snapshot)) return;
+    const [valueMode, type, available, order, minValue, maxValue] = snapshot.split(":");
+    setMode(valueMode);
+    setProductType(type as BrowseFilterState["type"]);
+    setAvailableOnly(available === "1");
+    setSort(order as BrowseFilterState["sort"]);
+    setBounds({ minValue, maxValue });
+  };
+  useEffect(() => {
+    const form = document.getElementById(id + "-filter-form");
+    form?.addEventListener("zl-demo-follow-filters", applySharedDraft);
+    return () => form?.removeEventListener("zl-demo-follow-filters", applySharedDraft);
+  }, [id]);
   const reportDraft = useEffectEvent((draft: BrowseFilterDraft) => onDraftChange?.(draft));
   useLayoutEffect(() => {
     reportDraft({ search: localDraft, mode, productType, availableOnly, sort, bounds });
@@ -135,7 +152,7 @@ export function FilterForm({ filters, retailerGroups, selectedRetailerGroup, sel
   };
 
   return (
-    <form action="/browse" method="get" noValidate onSubmit={submit}
+    <form id={id + "-filter-form"} data-demo-filter-draft={filterSnapshot.test(sharedDraft) ? sharedDraft : undefined} action="/browse" method="get" noValidate onSubmit={submit}
       className="space-y-5 rounded-2xl border border-cyan-300/25 bg-[#0d2b50] p-4 text-white shadow-[0_12px_30px_rgba(0,0,0,.14)]">
       {selectedCategory ? <input type="hidden" name="category" value={selectedCategory} /> : null}
       {selectedCategory === "ending-soon" && ticketsLeft ? <input type="hidden" name="ticketsLeft" value={ticketsLeft} /> : null}

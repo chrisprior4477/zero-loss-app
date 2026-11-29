@@ -61,6 +61,28 @@ describe("shopping views shared between demo devices", () => {
     );
     expect(sharedDestination("/browse?q=Sony+TV&min=25")).toBe("/browse?min=25&q=Sony+TV");
   });
+  it("keeps a completed decline, a saved share and both home choice rails exact", () => {
+    const id = "00000000-0000-4000-9000-000000000001";
+    const receipt = "/account/favorites?share=" + id + "&tab=shared";
+    const decline = "/account/declined-offers?offer=" + id + "#declined-offer-" + id;
+    for (const path of [receipt, decline]) expect(sharedDestination(path)).toBe(path);
+    for (const from of [receipt, "/?choice-prize=ps5#dollar-choice-title", "/?upgrade-prize=ps5#dollar-choice-light-title"]) {
+      const url = "/items/ps5?" + new URLSearchParams({ from });
+      expect(sharedDestination(url)).toBe(url);
+    }
+    expect(sharedDestination("/items/ps5?share=" + id)).toBe("/items/ps5");
+    expect(sharedDestination("/account/favorites?share=nope&tab=shared")).toBe("/account/favorites?tab=shared");
+    expect(sharedDestination("/browse?q=PS5%2C+no+gift+cards")).toBe("/browse?q=PS5%2C+no+gift+cards");
+  });
+  it("scopes the entry explanation and public filter controls to their own screens", () => {
+    const message = { code: "0007", source: "342f4ee4-f69b-4e27-910d-d65fae418805", x: 0, y: 0, mark: "" };
+    for (const extra of [{ url: "/browse?q=Sony", surface: "filters", detail: "75:all:0:featured::75" },
+        { url: "/items/ps5", surface: "info", detail: "entry-details" }]) {
+      expect(readViewMessage(JSON.stringify({ ...message, ...extra }))).toMatchObject(extra);
+      expect(readViewMessage(JSON.stringify({ ...message, ...extra, url: "/account/wallet" }))).toBeNull();
+      expect(readViewMessage(JSON.stringify({ ...message, ...extra, detail: "anything typed" }))).toBeNull();
+    }
+  });
   it("drops credentials, private routes and external destinations", () => {
     for (const route of [
       "/login",

@@ -16,6 +16,7 @@ const actions = new Set([
   "start",
   "state",
   "share",
+  "forward",
   "inspect",
   "join",
   "leave",
@@ -74,6 +75,7 @@ export async function POST(request: NextRequest) {
       if (!view) return json({}, 400);
       input = JSON.stringify(view);
     }
+    if (action === "forward" && !/^\d{4}$/.test(value)) return json({}, 400);
     if (action === "share") input = newSecret();
     if (action === "inspect" || action === "join") {
       const verified = linkGeneration(value);
@@ -101,7 +103,7 @@ export async function POST(request: NextRequest) {
       revision: data.revision,
       activityRevision: data.activityRevision,
       view: data.view,
-      token: action === "share" ? data.generation + "." + sign("share", data.generation) : undefined,
+      token: (action === "share" || action === "forward") && /^[a-f0-9]{64}$/.test(data.generation) ? data.generation + "." + sign("share", data.generation) : undefined,
     });
   } catch (error) {
     return json(

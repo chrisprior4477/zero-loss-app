@@ -38,6 +38,8 @@
   color: #064771;
   background: #def2ff;
 }
+.panel .forwardLink { width: 100%; }
+.forwardLink small { display: block; font-size: .875em; font-weight: 500; }
 .panel.sharePanel { left: 0; right: auto; }
 .panel .collapse {
   display: flex;

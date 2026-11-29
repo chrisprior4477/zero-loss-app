@@ -5,7 +5,7 @@ import Image from "next/image";
 import { DemoOutcomeLetter } from "./DemoOutcomeLetter";
 import { BrowseResultsLink } from "./BrowsePrizeLink";
 import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { FilterForm, type BrowseFilterProps, type BrowseFilterDraft } from "./BrowseFilters";
 import { searchRetailerDirectory } from "@/lib/catalog/retailer-directory-search";
 import { discoveryCategoryHref } from "@/lib/catalog/discovery-navigation";
@@ -298,6 +298,20 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
       router.replace(destination, { scroll: false });
     }
   }
+  const followBrowseDestination = useEffectEvent((event: Event) => {
+    const url = (event as CustomEvent<string>).detail;
+    if (!panelOpen || typeof url !== "string" || !/^\/browse(?:[?#]|$)/.test(url)) return;
+    event.preventDefault();
+    dismissPicker();
+    endRefineHistory(true);
+    endPanelHistory(true);
+    router.replace(url, { scroll: false });
+  });
+  useEffect(() => {
+    const follow = (event: Event) => followBrowseDestination(event);
+    window.addEventListener("zl-demo-leave-browse-panel", follow);
+    return () => window.removeEventListener("zl-demo-leave-browse-panel", follow);
+  }, []);
   const validOuterSearch = invalidCatalogSearch(search) || catalogSearchTooLong(search.trim()) ? props.searchTerm : search.trim();
   function choose(href: string, preserveSubcategory = false, replacementSearch = validOuterSearch) {
     const url = new URL(href, "https://zeroloss.local");

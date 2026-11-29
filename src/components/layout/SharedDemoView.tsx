@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FOLLOW_PURCHASE_CHOICE, PURCHASE_CHOICE_EDITED, READ_PURCHASE_CHOICE } from "@/lib/personal-demo/purchase-view";
 import { useRouter } from "next/navigation";
+import { isDialogHistoryReturn } from "@/components/account/useDialogBack";
 import { isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import {
   entrySelectionMark,
   SHARED_FUNDING_SHORTFALL,
+  SHARED_DECLINE_RESULT,
   readEntrySelectionMark,
   SHARED_ENTRY_SELECTION,
   sharedDestination,
@@ -54,6 +56,8 @@ function surfaceDetail(panel: Surface) {
     window.dispatchEvent(new CustomEvent(READ_PURCHASE_CHOICE, { detail: (detail: string) => { value = detail; } }));
     return value;
   }
+  if (panel === "filters") return visible("dialog[open] form[data-demo-filter-draft]")?.dataset.demoFilterDraft;
+  if (panel === "info" && visible('dialog[open] button[data-demo-close-info="entry-details"]')) return "entry-details";
   if (panel === "updates") return visible("dialog[open][data-demo-notice]")?.dataset.demoNotice;
   if (panel === "categories") return visible("dialog[open] [data-demo-category-preview]")?.dataset.demoCategoryPreview;
 }
@@ -191,8 +195,8 @@ export function SharedDemoView({
       sending = false;
       if (live && queued) void flush();
     }
-    function publish(url: string, panel: Surface, pulse: typeof pendingTap) {
-      queued = { source, code, url, baseSeq: seen, surface: panel, detail: surfaceDetail(panel), ...(pulse ?? { mark: "", x: 500, y: 500 }) };
+    function publish(url: string, panel: Surface, pulse: typeof pendingTap, detail = url === here() ? surfaceDetail(panel) : undefined) {
+      queued = { source, code, url, baseSeq: seen, surface: panel, detail, ...(pulse ?? { mark: "", x: 500, y: 500 }) };
       if (packedEdits && queued.detail?.startsWith("pc1:") && !queued.mark.startsWith("buy")) queued.mark = "choices";
       packedEdits = false;
       void flush();
@@ -246,7 +250,18 @@ export function SharedDemoView({
       pendingTap = { mark, x: 500, y: 500 };
       localIntent = true;
     }
-    function back() {
+    function committedDecline(event: Event) {
+      const destination = (event as CustomEvent<string>).detail;
+      if (!latest.current.following || typeof destination !== "string" || !location.pathname.startsWith("/account/purchase-options/")) return;
+      const url = sharedDestination(destination);
+      if (!url || !(url.startsWith("/account/declined-offers?") || url.split(/[?#]/)[0] === location.pathname)) return;
+      localIntent = false;
+      target = pendingTap = lastPulse = null;
+      navigating = "";
+      publish(url, "page", null);
+    }
+    function back(event?: Event) {
+      if (event && isDialogHistoryReturn(event)) return;
       localIntent = true;
       target = null;
       navigating = "";
@@ -264,6 +279,10 @@ export function SharedDemoView({
     function edit(event: Event) {
       // Choosing a checkout quantity commits immediately. The radio can keep
       // keyboard focus while a friend takes over and changes the selection.
+      if (event.isTrusted && event.target instanceof HTMLInputElement && event.target.closest("dialog[open] form[data-demo-filter-draft]")) {
+        back();
+        if (event.target.type === "radio" || event.target.type === "checkbox") return;
+      }
       if (event.target instanceof HTMLInputElement && event.target.type === "radio" &&
           location.pathname.startsWith("/account/purchase-options/")) return;
       if (
@@ -391,6 +410,10 @@ export function SharedDemoView({
         if (navigating !== target.url) {
           navigating = target.url;
           navigateStarted = Date.now();
+          if (panel === "filters" || panel === "categories" || panel === "retailers") {
+            const accepted = !window.dispatchEvent(new CustomEvent("zl-demo-leave-browse-panel", { detail: target.url, cancelable: true }));
+            if (accepted) return;
+          }
           closeSurface(panel);
           if (location.pathname === "/account/favorites" && destination.pathname === location.pathname) {
             history.replaceState(history.state, "", target.url);
@@ -418,6 +441,10 @@ export function SharedDemoView({
         if (!pickerOpenStarted) pickerOpenStarted = Date.now();
         if (Date.now() - pickerOpenStarted < 2000) return;
       }
+      if (panel === "info" && targetPanel === "info" && detail !== (target.detail ?? undefined)) {
+        closeSurface(panel);
+        return;
+      }
       if (panel !== targetPanel) {
         const browsingMode = panel === "categories" || panel === "retailers";
         const targetMode = targetPanel === "categories" || targetPanel === "retailers";
@@ -425,6 +452,7 @@ export function SharedDemoView({
           closeSurface(panel);
           if (target.surface !== "page" && target.surface !== "updates" && (target.surface === "cards" || !pickerOpenStarted)) {
             if (target.surface === "cards") visible("button[data-demo-reveal-cards]")?.click();
+            else if (target.surface === "info") visible('button[data-demo-product-info="' + (target.detail === "entry-details" ? "entry-details" : "product") + '"]')?.click();
             else visible(disclosures[target.surface][0])?.click();
             if (targetMode) pickerOpenStarted = Date.now();
           }
@@ -434,6 +462,12 @@ export function SharedDemoView({
           if (choice?.getAttribute("aria-pressed") === "false") choice.click();
           if (!choice && pickerOpenStarted && Date.now() - pickerOpenStarted < 1200) return;
         }
+      }
+      if (targetPanel === "info" && surface() !== "info" && Date.now() - waitingSince < 3500) return;
+      if (targetPanel === "filters" && target.detail && target.detail !== detail) {
+        const form = visible("dialog[open] form[data-demo-filter-draft]");
+        form?.dispatchEvent(new CustomEvent("zl-demo-follow-filters", { detail: target.detail }));
+        if (Date.now() - waitingSince < 3500) return;
       }
       if (targetPanel === "categories" && (target.detail ?? undefined) !== detail) {
         const category = target.detail === "all-categories" ? "" : target.detail ?? null;
@@ -457,6 +491,7 @@ export function SharedDemoView({
       lastUrl = url;
       lastSurface = surface();
     }
+    window.addEventListener(SHARED_DECLINE_RESULT, committedDecline);
     window.addEventListener("zl-demo-funding-review", fundingReview);
     window.addEventListener(SHARED_ENTRY_SELECTION, entrySelection);
     window.addEventListener(PURCHASE_CHOICE_EDITED, editedChoice);
@@ -474,6 +509,7 @@ export function SharedDemoView({
       clearTimeout(timer);
       clearTimeout(dismissTimer);
       setCatchingUp(null);
+      window.removeEventListener(SHARED_DECLINE_RESULT, committedDecline);
       window.removeEventListener("zl-demo-funding-review", fundingReview);
       window.removeEventListener(SHARED_ENTRY_SELECTION, entrySelection);
       window.removeEventListener(PURCHASE_CHOICE_EDITED, editedChoice);

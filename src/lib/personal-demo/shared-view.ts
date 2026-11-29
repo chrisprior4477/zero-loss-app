@@ -1,3 +1,4 @@
+import { shareUuid } from "../sharing/saved-shares";
 import { validPurchaseDetail } from "./purchase-view";
 
 // Only visitor-facing shopping destinations can follow someone to another screen.
@@ -79,15 +80,33 @@ export function sharedDestination(input: string): string | null {
       const browse = sharedDestination(value);
       if (browse) result.searchParams.set(key, browse);
     }
+    if (key === "offer" && url.pathname === "/account/declined-offers" && shareUuid.test(value))
+      result.searchParams.set(key, value);
+    if (key === "share" && url.pathname === "/account/favorites" && url.searchParams.get("tab") === "shared" && shareUuid.test(value))
+      result.searchParams.set(key, value);
+    if (url.pathname === "/" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) &&
+        ((key === "choice-prize" && url.hash === "#dollar-choice-title") ||
+         (key === "upgrade-prize" && url.hash === "#dollar-choice-light-title")))
+      result.searchParams.set(key, value);
     if (url.pathname === "/account/favorites" && ((key === "item" && /^[a-z0-9-]{1,120}$/.test(value)) || (key === "watch" && value === "1")))
       result.searchParams.set(key, value);
     if (url.pathname.startsWith("/items/") && key === "from" && /^\/account\/favorites\?item=[a-z0-9-]+(?:&watch=1)?$/.test(value))
       result.searchParams.set(key, value);
+    if (key === "from" && url.pathname.startsWith("/items/") && value.startsWith("/account/favorites?")) {
+      const favorite = new URL(value, origin);
+      if (favorite.searchParams.get("tab") === "shared" && shareUuid.test(favorite.searchParams.get("share") ?? "")) {
+        const receipt = sharedDestination(value);
+        if (receipt) result.searchParams.set(key, receipt);
+      }
+    }
     if ((key === "fromUpdates" && value === "1") || (key === "updateCategory" && /^(wins|options|entries|support|shared|saved)$/.test(value)))
+      result.searchParams.set(key, value);
+    if (key === "q" && url.pathname === "/browse" && value.length <= 512 &&
+        /[\p{L}\p{N}]/u.test(value) && /^[\p{L}\p{M}\p{N}\p{P}\p{Zs}$&+×=]+$/u.test(value))
       result.searchParams.set(key, value);
     if (keys.has(key) && option.test(value)) result.searchParams.set(key, value);
     if (
-      ["q", "retailer", "subcategory"].includes(key) &&
+      ["retailer", "subcategory"].includes(key) &&
       url.pathname === "/browse" &&
       /^[\p{L}\p{N} .’'"“”″$&-]{1,80}$/u.test(value)
     )
@@ -140,6 +159,11 @@ export function readEntrySelectionMark(mark: string) {
   const totalCents = parseInt(mark.slice(boundary), 36);
   return entrySelectionMark(quantity, totalCents) === mark ? { quantity, totalCents } : null;
 }
+// Only the visible shopping controls belong in a filter draft. Typed search
+// text is shared through the URL once the visitor submits it.
+export const filterSnapshot = /^(all|25|50|75|100|custom):(all|pictured|gift-cards):(0|1):(featured|fewest-left|price-low|value-high):(\d{0,7}):(\d{0,7})$/;
+export const SHARED_DECLINE_RESULT = "zl-demo-decline-result";
+
 export function readViewMessage(value: string): ViewMessage | null {
   try {
     const { code, url, mark, x, y, source, surface, detail, baseSeq } = JSON.parse(value);
@@ -155,6 +179,8 @@ export function readViewMessage(value: string): ViewMessage | null {
       (baseSeq !== undefined && (!Number.isSafeInteger(baseSeq) || baseSeq < 0)) ||
       (detail != null && (typeof detail !== "string" ||
         !(surface === "page" && url.startsWith("/account/purchase-options/") && validPurchaseDetail(detail)) &&
+        !(surface === "info" && url.startsWith("/items/") && detail === "entry-details") &&
+        !(surface === "filters" && /^\/browse(?:[?#]|$)/.test(url) && filterSnapshot.test(detail)) &&
         !(/^[a-zA-Z0-9_:-]{1,150}$/.test(detail) && ["updates","categories"].includes(surface)))) ||
       !surfaces.includes(surface) ||
       ![x, y].every((n) => Number.isInteger(n) && n >= 0 && n <= 1000)

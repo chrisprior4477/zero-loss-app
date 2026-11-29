@@ -5,6 +5,10 @@ import { useCallback, useEffectEvent, useLayoutEffect, useRef } from "react";
 const stateKey = "zeroLossDialog";
 const programmaticReturns = new WeakMap<Event, { key: string; id: string; href: string }>();
 
+export function isDialogHistoryReturn(event: Event) {
+  return programmaticReturns.has(event);
+}
+
 function consumeHistoryStep(key: string, id: string, href: string) {
   window.addEventListener("popstate", event => programmaticReturns.set(event, { key, id, href }), { once: true, capture: true });
   window.history.back();

@@ -232,6 +232,11 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       const previous = current.current;
       current.current = data;
       setDemo(data);
+      if ((data.guests > 0 || data.guest) && !(previous && (previous.guests > 0 || previous.guest))) {
+        tipSeen.current = true;
+        markTipSeen();
+        setPanel(old => old === "tip" && !focusTip.current ? "" : old);
+      }
       setGuest(data.guest);
       setConnectionPaused(!navigator.onLine);
       if (
@@ -414,7 +419,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       seconds = Number(sessionStorage.getItem(tipKey)) || 0;
     } catch {}
     const interval = setInterval(() => {
-      if (document.hidden || onShoppingForm() || seenTip()) return;
+      if (document.hidden || onShoppingForm() || tipSeen.current || seenTip()) return;
       seconds += 2;
       if (seconds % 10 === 0)
         try {
@@ -499,8 +504,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     setMessage("");
     setError("");
     const payload = personal
-      ? command("share").then((data) => {
-          if (!data.token) throw Error("Couldn’t create your sharing link.");
+      ? command(demo?.guest ? "forward" : "share", demo?.guest ? demo.code : "").then((data) => {
+          if (!data.token) throw Error("This demo link is no longer available.");
           update(data);
           return site + "#demo-invite=" + data.token;
         })
@@ -680,8 +685,15 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
               </>
             )}
             {panel === "share" && demo && <>
-              <p>{demo.guest ? "Forward the link your friend texted you. Anyone who joins can follow along and use this shared demo wallet." : <>Share your link to demo <b>{demo.code}</b>. Anyone who joins can follow you around the site and use the same demo wallet.</>}</p>
-              {!demo.guest && <button type="button" disabled={busy} onClick={() => void copy(true)}>Copy demo link to {desktop ? "email" : "text"}</button>}
+              {demo.guest ? (
+                <button className={styles.forwardLink} type="button" disabled={busy} onClick={() => void copy(true)}>
+                  Copy the link your friend texted you
+                  <small>Anyone you send this to can join this demo.</small>
+                </button>
+              ) : <>
+                <p>Share your link to demo <b>{demo.code}</b>. Anyone who joins can follow you around the site and use the same demo wallet.</p>
+                <button type="button" disabled={busy} onClick={() => void copy(true)}>Copy demo link to {desktop ? "email" : "text"}</button>
+              </>}
               <p>Showing someone around? Pause between steps so everyone can follow along.</p>
             </>}
             {panel === "menu" && demo && (
@@ -873,7 +885,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                 <strong>
                   {copied.manual
                     ? "Copy the " + (copied.personal ? "personal demo" : "public website") + " link below."
-                    : (copied.personal ? "Personal demo" : "Public website") + " link copied."}
+                    : (copied.personal ? demo?.guest ? "Shared demo" : "Personal demo" : "Public website") + " link copied."}
                 </strong>
                 <strong>
                   Paste it into {desktop ? "an email" : "a text"} to{" "}
