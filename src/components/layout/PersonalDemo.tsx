@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ACCOUNT_REFRESH_RELEASED_EVENT, isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import { useDialogBack } from "@/components/account/useDialogBack";
@@ -162,6 +162,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       showFunds(money(latestDeposit.amount) + " added · Shared balance " + money(walletBalance));
   }, [demo, watchingSharedDemo, hasDemoAccount, latestDeposit, walletBalance, showFunds]);
   const [connectionPaused, setConnectionPaused] = useState(false);
+  const [switchingRoom, startRoomSwitch] = useTransition();
   const [collapsed, setCollapsed] = useState(false);
   const originChip = useRef<HTMLButtonElement | null>(null);
   function collapseTabs(value: boolean) {
@@ -264,7 +265,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       if (previous && previous.code !== data.code) {
         setCopied(null);
         setFundsNotice("");
-        router.refresh();
+        // The account shell remounts for the new wallet. Let it finish before
+        // a guest opens the sharing controls and copies their friend's link.
+        startRoomSwitch(() => router.refresh());
       } else if (
         previous &&
         (previous.activityRevision !== data.activityRevision ||
@@ -278,7 +281,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         router.refresh();
       }
     },
-    [router, setGuest],
+    [router, setGuest, startRoomSwitch],
   );
   useEffect(() => {
     const release = () => {
@@ -620,7 +623,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         />
       )}
       <div className={styles.anchor}>
-        {demo && !registered && <button type="button" disabled={panel === "join" || panel === "opening"} className={styles.together} aria-label={collapsed ? "Expand demo tabs" : "Try together"} aria-expanded={!collapsed && panel === "share"} onClick={event => {
+        {demo && !registered && <button type="button" disabled={switchingRoom || panel === "join" || panel === "opening"} className={styles.together} aria-label={collapsed ? "Expand demo tabs" : "Try together"} aria-expanded={!collapsed && panel === "share"} onClick={event => {
           originChip.current = event.currentTarget;
           if (collapsed) collapseTabs(false);
           else if (panel === "share") close();
@@ -630,6 +633,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           ref={chip}
           className={styles.chip}
           type="button"
+          disabled={switchingRoom}
           aria-label={collapsed ? "Expand demo tabs" : undefined}
           onClick={event => {
             originChip.current = event.currentTarget;

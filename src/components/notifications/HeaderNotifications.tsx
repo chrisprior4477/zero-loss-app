@@ -14,6 +14,7 @@ import { headerCategories, headerCategory, headerCounts, isResultCategory, resul
 import { containDialogTab } from "@/components/account/dialog-keyboard";
 import { AccountIcon } from "@/components/account/AccountIcon";
 import { useDialogBack } from "@/components/account/useDialogBack";
+import { SHARED_SHOPPING_DESTINATION } from "@/lib/personal-demo/shared-view";
 import styles from "./notifications.module.css";
 type Panel = { kind: "result"; item?: AccountNotification } | { kind: "remaining" } | { kind: "list"; category: HeaderCategory };
 
@@ -117,6 +118,7 @@ export function HeaderNotifications({ children }: { children: ReactNode }) {
       const hadDialogStep = value.open;
       value.setOpen(false);
       const destination = notificationDestination(href, category);
+      if (category === "shared") window.dispatchEvent(new CustomEvent(SHARED_SHOPPING_DESTINATION, { detail: destination }));
       if (hadDialogStep) router.replace(destination);
       else router.push(destination);
     }

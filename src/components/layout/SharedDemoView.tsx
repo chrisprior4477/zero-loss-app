@@ -6,11 +6,12 @@ import { FOLLOW_PURCHASE_CHOICE, PURCHASE_CHOICE_EDITED, READ_PURCHASE_CHOICE } 
 import { useRouter } from "next/navigation";
 import { isDialogHistoryReturn, releaseDialogStepsForNavigation } from "@/components/account/useDialogBack";
 import { isAccountRefreshHeld } from "@/lib/account/account-state-events";
+import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/account/notification-events";
 import {
   entrySelectionMark,
   SHARED_FUNDING_SHORTFALL,
   SHARED_DECLINE_RESULT,
-  SHARED_CATALOG_SEARCH,
+  SHARED_SHOPPING_DESTINATION,
   readEntrySelectionMark,
   SHARED_ENTRY_SELECTION,
   sharedDestination,
@@ -134,6 +135,12 @@ export function SharedDemoView({
       queued: ViewMessage | null = null,
       seen = 0;
     let lastSharedAt = Date.now();
+    let mirroredClose: { url: string | null; at: number } | null = null;
+    function closeFollowedSurface(panel: Surface) {
+      if (panel === "page" || panel === "cards") return;
+      mirroredClose = { url: here(), at: performance.now() };
+      closeSurface(panel);
+    }
     let lastUrl = here(),
       lastSurface = surface(),
       lastDetail = surfaceDetail(lastSurface),
@@ -212,6 +219,7 @@ export function SharedDemoView({
         return;
       const el = event.target.closest<HTMLElement>(targets);
       if (!el) return;
+      mirroredClose = null;
       leavingFor =
         el instanceof HTMLAnchorElement &&
         el.origin === location.origin &&
@@ -251,13 +259,16 @@ export function SharedDemoView({
       pendingTap = { mark, x: 500, y: 500 };
       localIntent = true;
     }
-    function submittedSearch(event: Event) {
+    function openShoppingDestination(event: Event) {
       const submitted = (event as CustomEvent<string>).detail;
-      if (!latest.current.following || typeof submitted !== "string" || !submitted.startsWith("/browse?q=")) return;
+      if (!latest.current.following || typeof submitted !== "string") return;
       const url = sharedDestination(submitted);
-      if (!url || !new URL(url, location.origin).searchParams.has("q")) return;
-      // A header search can replace the whole document. Publish the accepted
-      // search before the presenter's old product and its controls unmount.
+      if (!url) return;
+      const { pathname, searchParams } = new URL(url, location.origin);
+      if (!(pathname === "/browse" && searchParams.has("q")) &&
+          !(pathname === "/account/favorites" && searchParams.has("share"))) return;
+      // Both the form and the notification dialog can unmount before the
+      // next poll. Share the chosen destination as soon as navigation starts.
       leavingFor = url;
       localIntent = true;
       target = pendingTap = lastPulse = null;
@@ -277,7 +288,9 @@ export function SharedDemoView({
       publish(url, "page", null);
     }
     function back(event?: Event) {
-      if (event && isDialogHistoryReturn(event)) return;
+      if (event && (isDialogHistoryReturn(event) || (mirroredClose && mirroredClose.url === here() &&
+          performance.now() - mirroredClose.at < 2000))) return;
+      mirroredClose = null;
       localIntent = true;
       target = null;
       navigating = "";
@@ -431,7 +444,7 @@ export function SharedDemoView({
             if (accepted) return;
           }
           if (panel !== "page") releaseDialogStepsForNavigation();
-          closeSurface(panel);
+          closeFollowedSurface(panel);
           if (location.pathname === "/account/favorites" && destination.pathname === location.pathname) {
             history.replaceState(history.state, "", target.url);
             window.dispatchEvent(new Event("zl-demo-follow-favorite"));
@@ -454,19 +467,22 @@ export function SharedDemoView({
         if (Date.now() - pickerOpenStarted < 3500) return;
       }
       if (targetPanel === "updates" && target.detail && (panel !== "updates" || target.detail !== detail)) {
+        if (!pickerOpenStarted) {
+          pickerOpenStarted = Date.now();
+          window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
+        }
         window.dispatchEvent(new CustomEvent("zl-demo-follow-notice", { detail: target.detail }));
-        if (!pickerOpenStarted) pickerOpenStarted = Date.now();
-        if (Date.now() - pickerOpenStarted < 2000) return;
+        if (Date.now() - pickerOpenStarted < 10000) return;
       }
       if (panel === "info" && targetPanel === "info" && detail !== (target.detail ?? undefined)) {
-        closeSurface(panel);
+        closeFollowedSurface(panel);
         return;
       }
       if (panel !== targetPanel) {
         const browsingMode = panel === "categories" || panel === "retailers";
         const targetMode = targetPanel === "categories" || targetPanel === "retailers";
         if (!(browsingMode && targetMode)) {
-          closeSurface(panel);
+          closeFollowedSurface(panel);
           if (target.surface !== "page" && target.surface !== "updates" && (target.surface === "cards" || !pickerOpenStarted)) {
             if (target.surface === "cards") visible("button[data-demo-reveal-cards]")?.click();
             else if (target.surface === "info") visible('button[data-demo-product-info="' + (target.detail === "entry-details" ? "entry-details" : "product") + '"]')?.click();
@@ -509,7 +525,7 @@ export function SharedDemoView({
       lastSurface = surface();
     }
     window.addEventListener(SHARED_DECLINE_RESULT, committedDecline);
-    window.addEventListener(SHARED_CATALOG_SEARCH, submittedSearch);
+    window.addEventListener(SHARED_SHOPPING_DESTINATION, openShoppingDestination);
     window.addEventListener("zl-demo-funding-review", fundingReview);
     window.addEventListener(SHARED_ENTRY_SELECTION, entrySelection);
     window.addEventListener(PURCHASE_CHOICE_EDITED, editedChoice);
@@ -528,7 +544,7 @@ export function SharedDemoView({
       clearTimeout(dismissTimer);
       setCatchingUp(null);
       window.removeEventListener(SHARED_DECLINE_RESULT, committedDecline);
-      window.removeEventListener(SHARED_CATALOG_SEARCH, submittedSearch);
+      window.removeEventListener(SHARED_SHOPPING_DESTINATION, openShoppingDestination);
       window.removeEventListener("zl-demo-funding-review", fundingReview);
       window.removeEventListener(SHARED_ENTRY_SELECTION, entrySelection);
       window.removeEventListener(PURCHASE_CHOICE_EDITED, editedChoice);

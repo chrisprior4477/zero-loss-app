@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { scrollToCurrentSearch, searchExamples, searchResultsHref } from "@/lib/navigation/search-examples";
 import { useVoiceSearch } from "@/components/search/useVoiceSearch";
 import { requestBrowseResultsFocus } from "@/components/catalog/SearchResultsAutoScroll";
-import { SHARED_CATALOG_SEARCH } from "@/lib/personal-demo/shared-view";
+import { SHARED_SHOPPING_DESTINATION } from "@/lib/personal-demo/shared-view";
 import { catalogSearchLimitMessage, catalogSearchTooLong, invalidCatalogSearch, invalidCatalogSearchMessage, maxCatalogSearchLength } from "@/lib/catalog/search-text";
 
 function HeaderMicrophoneIcon() {
@@ -148,7 +148,7 @@ function HeaderSearchForm({ inputId, initialQuery, active, onActivate, onSubmitt
         inputRef.current?.blur();
         onSubmitted?.();
         const href = searchResultsHref(query);
-        window.dispatchEvent(new CustomEvent(SHARED_CATALOG_SEARCH, { detail: navigate ? href : href.split("#")[0] }));
+        window.dispatchEvent(new CustomEvent(SHARED_SHOPPING_DESTINATION, { detail: navigate ? href : href.split("#")[0] }));
         if (navigate) {
           event.preventDefault();
           requestBrowseResultsFocus(href);
