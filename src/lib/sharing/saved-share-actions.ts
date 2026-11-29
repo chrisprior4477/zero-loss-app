@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { createClient as createShoppingClient } from "@/lib/personal-demo/shopper";
 import { storeNotificationReads } from "@/lib/account/notification-read-store";
 import { getDemoProduct } from "@/lib/catalog/demo-products";
 import { parseSavedProductShares, savedShareHref, shareUuid } from "./saved-shares";
@@ -20,7 +21,7 @@ export async function recordReceivedProduct(slug: string, token: string | null, 
 
 export async function readReceivedProductState(id: string) {
   if (!shareUuid.test(id)) return null;
-  const db = await createClient();
+  const db = await createShoppingClient();
   const { data, error } = await db.rpc("get_saved_product_shares");
   return error ? null : parseSavedProductShares(data)?.find(share => share.id === id) ?? null;
 }
@@ -28,7 +29,7 @@ export async function readReceivedProductState(id: string) {
 export async function setReceivedProductState(id: string, state: "viewed" | "declined" | "restore") {
   const failure = { ok: false as const, message: "This shared item could not be updated. Please try again." };
   if (typeof id !== "string" || !shareUuid.test(id) || !["viewed", "declined", "restore"].includes(state)) return failure;
-  const db = await createClient();
+  const db = await createShoppingClient();
   const { data: { user }, error: authError } = await db.auth.getUser();
   if (authError || !user) return { ok: false as const, message: "Sign in to update this shared item." };
   const { data, error } = await db.rpc("set_saved_product_share_state", { p_id: id, p_state: state });

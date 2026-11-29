@@ -1,5 +1,5 @@
 "use server";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/personal-demo/shopper";
 import { isPreviewDataEnvironment } from "@/lib/preview/environment";
 import type { AccountNotification } from "@/lib/account/notifications";
 import { getDemoProduct } from "@/lib/catalog/demo-products";
@@ -11,7 +11,7 @@ export async function sendDemoShare(requestId: string) {
   if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requestId)) return { ok: false, message: "Please try again." };
   const db = await createClient();
   const { data: { user } } = await db.auth.getUser();
-  if (!user) return { ok: false, message: "Sign in to send a demo share to your account." };
+  if (!user) return { ok: false, message: "Your session is unavailable. Refresh the page and try again." };
   const { data: shareId, error } = await db.rpc("send_demo_product_share", { p_request_id: requestId });
   if (error) return { ok: false, message: error.code === "P0001" ? error.message : "We couldn’t confirm your demo share. Try again safely." };
   // Return the confirmed receipt without waiting for a full account refresh.
@@ -32,6 +32,6 @@ export async function sendDemoShare(requestId: string) {
   } : undefined;
   return { ok: true, message: share && available
     ? `${share.sender} shared ${share.title}. Open Shared with You in your notifications.`
-    : share ? "That shared prize is no longer available. Try Send demo share again for an open prize."
+    : share ? "That shared prize is no longer available. Try again for an open prize."
     : "Your demo share was saved. Refresh notifications to check its saved status.", notification, isRead: Boolean(read.data) };
 }
