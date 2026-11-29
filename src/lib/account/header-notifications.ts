@@ -49,8 +49,11 @@ export function headerCounts(items: AccountNotification[]) {
 }
 export function notificationMessages(notifications: AccountNotification[]): BannerMessage[] {
   const counts = headerCounts(notifications);
-  // Open entries remain in the dropdown and ticket link, never in the rotation.
-  return headerCategories.filter(c => c.key !== "entries" && c.key !== "saved" && counts[c.key] > 0).map(c => ({ label: c.label === "You won" ? "You won!" : c.label, count: counts[c.key], color: c.color, category: c.key }));
+  const priority = headerCategories.filter(c => c.key !== "entries" && c.key !== "saved" && counts[c.key] > 0);
+  if (!priority.length && counts.entries) {
+    return [{ label: counts.entries === 1 ? "Open entry" : "Open entries", count: counts.entries, color: "blue", category: "entries" }];
+  }
+  return priority.map(c => ({ label: c.label === "You won" ? "You won!" : c.label, count: counts[c.key], color: c.color, category: c.key }));
 }
 export type HeaderEntryGroup = { slug: string; title: string; image?: string; count: number; href: string; targetId?: string };
 function productKey(n: AccountNotification) {

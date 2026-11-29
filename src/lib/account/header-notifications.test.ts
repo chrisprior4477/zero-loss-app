@@ -2,10 +2,12 @@ import { expect, test } from "vitest";
 import { groupedOpenEntries, groupedActivityUpdates, headerCategories, headerCategoryIds, headerCounts, headerDestinations, notificationMessages } from "./header-notifications";
 import type { AccountNotification } from "./notifications";
 const make = (id: string, tone: AccountNotification["tone"], extra: Partial<AccountNotification> = {}): AccountNotification => ({ id, tone, category: "activity", title: id, body: "", meta: "", href: `/account/entries/${id}`, action: "View", ...extra });
-test("routine wallet records and open entries alone do not cover the normal ticket links", () => {
-  expect(notificationMessages([make("wallet-hold", "wallet"), make("wallet-debit", "wallet"), make("wallet-release", "wallet"), make("active-1", "active"), make("account-email-confirmed", "account")])).toEqual([]);
+test("routine records stay quiet and an unread entry gets a named blue alert", () => {
+  const routine = [make("wallet-hold", "wallet"), make("wallet-debit", "wallet"), make("wallet-release", "wallet"), make("account-email-confirmed", "account")];
+  expect(notificationMessages(routine)).toEqual([]);
+  expect(notificationMessages([...routine, make("active-1", "active")])).toEqual([{ label: "Open entry", count: 1, color: "blue", category: "entries" }]);
 });
-test("open entries stay in the dropdown but never rotate, even alongside support", () => {
+test("support takes priority over open entries in the banner", () => {
   expect(notificationMessages([make("active-1", "active"), make("support-case", "account"), make("wallet-debit", "wallet")])).toEqual([
     { label: "Support tickets", count: 1, color: "purple", category:"support" },
   ]);

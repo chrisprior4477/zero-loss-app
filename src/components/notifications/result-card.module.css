@@ -44,7 +44,6 @@ dialog.panel.panel[open] { display: block; overflow-y: auto; scrollbar-width: th
 .returnTools { width: min(442px, calc(100% - 24px)); margin: 10px auto; background: white; border-top: 5px solid var(--accent); border-radius: 11px; padding: 6px 10px 9px; }
 .detailLabel { display: block; background: var(--accent); color: #102844; border-radius: 7px; padding: 6px 10px; font-size: 14px; }
 .returnTools[data-color="blue"] .detailLabel { background: #0969d5; color: white; }
-.remainingCount { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 3px; border-radius: 20px; background: #cff1ff; color: #08274b; font-size: 12px; font-weight: 850; }
 .panel :is(button, a, input):focus-visible, .returnTools :is(button, a, input):focus-visible { outline: 2px solid #075a9f; outline-offset: 1px; }
 @media (max-width: 540px) {
   dialog.panel.panel { max-width: calc(100vw - 18px); width: calc(100vw - 18px); }

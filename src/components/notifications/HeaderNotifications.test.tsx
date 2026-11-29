@@ -75,10 +75,16 @@ test("two tickets for one prize can be opened separately without reading the oth
   await waitFor(()=>expect(mock.replace).toHaveBeenCalledWith(b.href+"?fromUpdates=1&updateCategory=entries"));
   expect(mock.markRead).toHaveBeenCalledExactlyOnceWith([b.id]);
 });
-test("open entries alone have an inbox button alongside the normal ticket link", () => {
+test("a single fresh entry shows a labeled banner, then returns to the wallet after opening", () => {
   mock.unread=[make("active-1","active"),make("wallet-1","wallet")]; mock.notifications=mock.unread;
   render(<HeaderNotifications>{metrics}</HeaderNotifications>);
-  expect(screen.getByRole("button",{name:/1 unread updates/})).toBeTruthy(); expect(screen.getByText("Balance").parentElement?.hasAttribute("inert")).toBe(false);
+  const button = screen.getByRole("button", { name: /Open entry 1/ });
+  expect(within(button).getByText("Open entry")).toBeTruthy();
+  fireEvent.click(button);
+  expect(mock.markRead).toHaveBeenCalledExactlyOnceWith(["active-1"]);
+  expect(screen.getByText("Balance").parentElement?.hasAttribute("inert")).toBe(false);
+  expect(button.querySelector("svg")).toBeTruthy();
+  expect(button.textContent).toBe("");
 });
 test("support goes to the exact conversation and uses purple", async () => {
   mock.unread=[make("support-1","account",{title:"Reply to your case",href:"/support?case=one#conversation"})]; mock.notifications=mock.unread;

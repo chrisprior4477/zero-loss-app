@@ -12,6 +12,7 @@ import { useNotifications } from "./NotificationProvider";
 import { NotificationBanner, previewMessages } from "./NotificationBanner";
 import { headerCategories, headerCategory, headerCounts, isResultCategory, resultTypes, headerDestinations, notificationMessages, notificationDestination, type HeaderCategory } from "@/lib/account/header-notifications";
 import { containDialogTab } from "@/components/account/dialog-keyboard";
+import { AccountIcon } from "@/components/account/AccountIcon";
 import { useDialogBack } from "@/components/account/useDialogBack";
 import styles from "./notifications.module.css";
 type Panel = { kind: "result"; item?: AccountNotification } | { kind: "remaining" } | { kind: "list"; category: HeaderCategory };
@@ -214,7 +215,7 @@ export function HeaderNotifications({ children }: { children: ReactNode }) {
       <div className={styles.balances} inert={bannerVisible || previewing ? true : undefined} aria-hidden={bannerVisible || previewing ? true : undefined}>{children}</div>
       {previewing ? <div className={styles.samplePreview} role="img" aria-label="Sample notification banner preview. These examples are not account alerts."><NotificationBanner style={value!.style} speed={value?.speed} displaySeconds={value?.displaySeconds} messages={previewMessages} /></div> : null}
       {active ? <button ref={trigger} type="button" className={styles.trigger} data-banner-hidden={!bannerVisible || undefined} aria-label={`${currentBanner ? `${currentBanner.label} ${currentBanner.count > 99 ? "99+" : currentBanner.count}. ` : ""}${alertCount} unread updates. Open notifications`} aria-haspopup="dialog" aria-expanded={value?.open} onPointerDown={() => { keyboardOpened.current = false; }} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") keyboardOpened.current = true; }} onClick={openAlert}>
-        {bannerVisible ? <NotificationBanner style={value!.style} speed={value?.speed} displaySeconds={value?.displaySeconds} messages={messages} paused={value?.open} onCategoryChange={setBannerCategory} /> : <span className={card.remainingCount}>{alertCount > 99 ? "99+" : alertCount}</span>}
+        {bannerVisible ? <NotificationBanner style={value!.style} speed={value?.speed} displaySeconds={value?.displaySeconds} messages={messages} paused={value?.open} onCategoryChange={setBannerCategory} /> : <AccountIcon name="bell" className={styles.unreadBell} />}
       </button> : null}
     </div>
     <dialog ref={dialog} className={`${styles.dialog} ${popupStyles.dialog} ${card.panel}`} data-popup-style={value?.popupStyle ?? "rounded"} aria-labelledby="header-updates-title" onCancel={closeUpdates} onKeyDown={containDialogTab} onClick={e => { if (e.target === e.currentTarget) closeUpdates(); }}>
