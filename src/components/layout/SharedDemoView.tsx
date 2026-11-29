@@ -336,6 +336,13 @@ export function SharedDemoView({
       const detail = surfaceDetail(panel);
       const moved = lastUrl !== url || lastSurface !== panel || lastDetail !== detail;
       lastDetail = detail;
+      // Opening a private review doesn't change the shared selection. Sending its
+      // old snapshot here could race a friend's edit made at the same moment.
+      if (!moved && detail?.startsWith("pc1:") && localReview() && pendingTap &&
+          !pendingTap.mark.startsWith("buy")) {
+        pendingTap = null;
+        localIntent = false;
+      }
       if (pendingTap || (localIntent && moved)) {
         if (pendingTap) {
           lastPulse = pendingTap;
