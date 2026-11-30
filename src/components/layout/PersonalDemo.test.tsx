@@ -33,6 +33,19 @@ test("a recovered connection clears its error and a paired owner's completed sha
   expect(screen.getByRole("button", { name: /Share my demo with a friend/ })).toBeTruthy();
 });
 
+test("a guest leaves the previous grocery card when the presenter reopens the same category", async () => {
+  const url = "/browse?category=groceries";
+  history.replaceState({ saved: true }, "", url + "#grocery-idea-fresh-for-the-week");
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({
+    code: "4827", guest: true, guests: 1, paired: false, sharing: true, balance: 0, notice: null,
+    view: { seq: 1, source: "342f4ee4-f69b-4e27-910d-d65fae418805", surface: "page", url, mark: "", x: 500, y: 500 },
+  }) }));
+  render(<PersonalDemo hasDemoAccount />);
+  await waitFor(() => expect(location.pathname + location.search + location.hash).toBe(url));
+  expect(history.state.saved).toBe(true);
+});
+
 test("a signed-in recipient can copy an explicit invitation without switching accounts", async () => {
   const fetchDemo = vi.fn();
   const writeText = vi.fn().mockResolvedValue(undefined);

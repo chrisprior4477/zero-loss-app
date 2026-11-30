@@ -551,6 +551,12 @@ export function SharedDemoView({
           if (location.pathname === "/account/favorites" && destination.pathname === location.pathname) {
             history.replaceState(history.state, "", target.url);
             window.dispatchEvent(new Event("zl-demo-follow-favorite"));
+          } else if (!destination.hash && location.hash && url.includes("#") && sharedDestination(location.pathname + location.search) === target.url) {
+            // Next can retain the old fragment when replacing an otherwise identical URL.
+            // That leaves every subsequent selection waiting for a navigation that never finishes.
+            const oldURL = location.href;
+            history.replaceState(history.state, "", target.url);
+            window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL, newURL: location.href }));
           } else if (panel !== "page" || destination.pathname + destination.search === location.pathname + location.search) {
             router.replace(target.url);
           } else {
@@ -562,6 +568,14 @@ export function SharedDemoView({
           stopWaiting();
         }
         return;
+      }
+      if (navigating === target.url && !target.detail && destination.pathname === "/browse" && destination.hash.startsWith("#grocery-idea-")) {
+        const card = document.getElementById(destination.hash.slice(1));
+        if (card) {
+          card.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "instant" });
+          revealBelowHeader(card);
+          card.focus({ preventScroll: true });
+        }
       }
       navigating = "";
       if (purchaseSnapshot && target.detail) {
