@@ -131,7 +131,7 @@ export function DeleteAllFundsButton({ value, walletId }: { value: string; walle
       {notice && balanceCents === null ? <span className={styles.notice} role="status">{notice}</span> : null}
     </div>
     {balanceCents !== null && typeof document !== "undefined" ? createPortal(
-      <dialog ref={dialogRef} className={styles.dialog} onCancel={event => { event.preventDefault(); if (!pending) closeDialog(); }} aria-labelledby="demo-balance-clear-title" aria-describedby="demo-balance-clear-description">
+      <dialog data-demo-private-review ref={dialogRef} className={styles.dialog} onCancel={event => { event.preventDefault(); if (!pending) closeDialog(); }} aria-labelledby="demo-balance-clear-title" aria-describedby="demo-balance-clear-description">
         <div className={styles.ticket}>
           <h2 id="demo-balance-clear-title">Delete demo funds?</h2>
           <p id="demo-balance-clear-description">This will clear <strong>{formatUsdFromCents(balanceCents)}</strong> from your demo Playable Balance. It will not delete your entries, gift cards, rewards, or wallet history. This does not charge or refund a card.</p>

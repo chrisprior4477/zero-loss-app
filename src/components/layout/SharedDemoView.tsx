@@ -9,6 +9,7 @@ import { isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/account/notification-events";
 import {
   entrySelectionMark,
+  mobileWeeklyReceiptPath,
   SHARED_FUNDING_SHORTFALL,
   SHARED_DECLINE_RESULT,
   SHARED_SHOPPING_DESTINATION,
@@ -89,8 +90,9 @@ function surfaceDetail(panel: Surface) {
   if (panel === "retailers") return visible("dialog[open] [data-demo-retailer-results]")?.dataset.demoRetailerResults;
   if (panel === "categories") return visible("dialog[open] [data-demo-category-preview]")?.dataset.demoCategoryPreview;
 }
+const privateDialog = "dialog[open]:is([data-demo-private-share],[data-demo-private-identity],[data-demo-private-review])";
 function localReview() {
-  return Boolean(document.querySelector('dialog[open][aria-labelledby="confirm-funding-title"],dialog[open][data-demo-private-share],dialog[open][data-demo-private-identity],[data-demo-review],[data-demo-card-draft="true"]'));
+  return Boolean(document.querySelector(privateDialog + ',dialog[open][aria-labelledby="confirm-funding-title"],[data-demo-review],[data-demo-card-draft="true"]'));
 }
 function here() {
   return sharedDestination(location.pathname + location.search + location.hash);
@@ -500,7 +502,7 @@ export function SharedDemoView({
           const week = address.searchParams.get("weeklyDeposit");
           if (week && address.pathname === "/account/wallet" && address.hash === "#weekly-deposit-heading" &&
               !window.matchMedia("(min-width: 1024px)").matches && !address.searchParams.has("transaction")) {
-            const row = sharedDestination("/account/wallet?view=history&panel=deposits&depositRow=" + encodeURIComponent(week) + "#payment-deposits");
+            const row = sharedDestination(mobileWeeklyReceiptPath(week, address.searchParams.get("depositWeek")));
             if (row) target = { ...remote, url: row };
           }
           navigating = "";
@@ -516,7 +518,7 @@ export function SharedDemoView({
       if (
         !target ||
         !state.following ||
-        state.paused || (reviewing && (!sameCheckout || Boolean(document.querySelector("dialog[open]:is([data-demo-private-share],[data-demo-private-identity])")))) ||
+        state.paused || (reviewing && (!sameCheckout || Boolean(document.querySelector(privateDialog)))) ||
         (editingField && editingField === document.activeElement) ||
         (isAccountRefreshHeld() && !sameCheckout)
       ) {

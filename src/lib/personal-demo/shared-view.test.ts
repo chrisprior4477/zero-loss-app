@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detachedProductPath, entrySelectionMark, readEntrySelectionMark, readViewMessage, sharedDestination } from "./shared-view";
+import { detachedInstructionsPath, detachedProductPath, entrySelectionMark, mobileWeeklyReceiptPath, readEntrySelectionMark, readViewMessage, sharedDestination } from "./shared-view";
 import { purchaseDetail, matchingPurchaseChoice, purchaseReviewDetail } from "./purchase-view";
 import { readLedgerView } from "./ledger-view";
 import { retailerView } from "./retailer-view";
@@ -60,6 +60,28 @@ describe("shopping views shared between demo devices", () => {
     const path = "/free-entry?offering=playstation-5-slim&from=" + encodeURIComponent(from) + "#free-entry-intro";
     expect(sharedDestination(path)).toBe(path);
     expect(sharedDestination("/free-entry?from=%2Faccount%2Fprofile")).toBe("/free-entry");
+  });
+  it("retains the instructions' return link and quantity correction on the following phone", () => {
+    for (const source of ["faq", "terms"]) {
+      expect(sharedDestination("/free-entry?origin=" + source)).toBe("/free-entry?origin=" + source);
+    }
+    for (const path of ["/terms#free-entry", "/legal#free-entry-legal-link"]) expect(sharedDestination(path)).toBe(path);
+    expect(sharedDestination("/free-entry?origin=private")).toBe("/free-entry");
+    const productSheet = "/free-entry?offering=playstation-5-slim";
+    const correction = productSheet + "&quantity=invalid&recheck=1";
+    expect(sharedDestination(productSheet + "&quantity=unsubmitted-text&recheck=1&name=private")).toBe(correction);
+    expect(sharedDestination(correction)).toBe(correction);
+  });
+  it("keeps public shopping context and removes the prior wallet and printable draft on exit", () => {
+    const sheet = "/free-entry?offering=playstation-5-slim&quantity=2";
+    expect(detachedInstructionsPath(sheet + "&from=%2Faccount%2Ffavorites%3Fwatch%3D1&ref=private#print-entry-insert"))
+      .toBe(sheet + "#free-entry-intro");
+    expect(detachedInstructionsPath(sheet + "&from=%2Fbrowse%3Fq%3DSony")).toBe(sheet + "&from=%2Fbrowse%3Fq%3DSony#free-entry-intro");
+  });
+  it("opens the individual receipt inside the same week on a phone", () => {
+    const key = "acde0000-0000-4000-8000-000000000001";
+    expect(sharedDestination(mobileWeeklyReceiptPath(key, "2026-11-23"))).toContain("depositWeek=2026-11-23");
+    expect(mobileWeeklyReceiptPath(key)).toBe("/account/wallet?view=history&panel=deposits&depositRow=" + key + "#payment-deposits");
   });
   it("keeps exact reward and weekly receipt returns only on their intended pages", () => {
     const id = "acde0000-0000-4000-8000-000000000001";

@@ -17,7 +17,7 @@ export function ClaimIdentityIntro({ onContinue, onClose, onSkipDemo, busy = fal
     return () => { if (modal?.open) modal.close(); };
   }, []);
 
-  return <dialog ref={dialog} className={`${styles.dialog} ${popupStyles.dialog}`} aria-labelledby="claim-identity-intro-title" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+  return <dialog data-demo-private-review ref={dialog} className={`${styles.dialog} ${popupStyles.dialog}`} aria-labelledby="claim-identity-intro-title" onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
     <div className={styles.handle} aria-hidden="true" />
     <div className={styles.content}>
       <span className={styles.eyebrow}>BEFORE YOU CLAIM</span>

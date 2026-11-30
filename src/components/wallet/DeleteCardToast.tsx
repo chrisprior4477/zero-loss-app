@@ -58,5 +58,5 @@ export function DeleteCardToast({ busy, message, onUndo, onDelete, onReview, mob
     closeLabel={needsReview ? "Close" : "Keep saved card"} onClose={onUndo} tone="delete" busy={busy} revealTrigger>
     <div className={styles.deleteDialogContent}>{content}</div>
   </FundingNoticeDialog>;
-  return <div className={styles.deleteToast} role="status">{content}</div>;
+  return <div className={styles.deleteToast} role="status" data-demo-review>{content}</div>;
 }

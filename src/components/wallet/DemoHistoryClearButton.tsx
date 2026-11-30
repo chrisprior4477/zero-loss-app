@@ -133,7 +133,7 @@ export function DemoHistoryClearButton({ kind, walletId }: { kind: DemoHistoryKi
       {notice && balanceCents === null ? <p role="status" className={styles.notice}>{notice}</p> : null}
     </div>
     {balanceCents !== null && typeof document !== "undefined" ? createPortal(
-      <dialog ref={dialog} className={`${styles.dialog} ${popupStyles.dialog}`} onCancel={event => { event.preventDefault(); if (!pending) close(); }}
+      <dialog data-demo-private-review ref={dialog} className={`${styles.dialog} ${popupStyles.dialog}`} onCancel={event => { event.preventDefault(); if (!pending) close(); }}
         aria-labelledby={`demo-${kind}-clear-title`} aria-describedby={`demo-${kind}-clear-description`}>
         <h2 id={`demo-${kind}-clear-title`}>{label}?</h2>
         <p id={`demo-${kind}-clear-description`}>{checkingReset ? "Check whether your previous reset completed." : kind === "transactions"

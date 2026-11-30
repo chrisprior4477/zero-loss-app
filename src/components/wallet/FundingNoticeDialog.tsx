@@ -37,7 +37,7 @@ export function FundingNoticeDialog({ label, description, closeLabel, onClose, c
   }, [revealTrigger]);
 
   return createPortal(
-    <dialog ref={dialog} className={styles.dialog} aria-label={label} aria-describedby={description}
+    <dialog data-demo-private-review ref={dialog} className={styles.dialog} aria-label={label} aria-describedby={description}
       onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}
       onClick={event => { if (!busy && event.target === event.currentTarget) onClose(); }}>
       <div className={tone ? `${styles.toast} ${styles[tone]}` : styles.toast}>

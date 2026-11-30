@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { mobileWeeklyReceiptPath } from "@/lib/personal-demo/shared-view";
 import { AccountSettingsLandingScroll } from "@/components/account/AccountSettingsLandingScroll";
 import { useAccountLocale } from "@/components/account/TimeZoneProvider";
 import { useMenuViewport } from "@/components/layout/useMenuViewport";
@@ -45,17 +46,17 @@ type ChartProps = { sharedWeek?: string; personalDemo?: boolean; requests: DemoF
 
 export function WeeklyDeposits(props: ChartProps) {
   const viewport = useMenuViewport();
-  return viewport === "desktop" ? <DepositChart {...props} /> : viewport ? <MobileReceiptReturn requestKey={props.restoreReceipt} /> : null;
+  return viewport === "desktop" ? <DepositChart {...props} /> : viewport ? <MobileReceiptReturn requestKey={props.restoreReceipt} week={props.sharedWeek} /> : null;
 }
 
-function MobileReceiptReturn({ requestKey }: { requestKey?: string }) {
+function MobileReceiptReturn({ requestKey, week }: { requestKey?: string; week?: string }) {
   const router = useRouter();
-  const href = requestKey ? depositListReceiptHref(requestKey) : null;
+  const href = requestKey ? mobileWeeklyReceiptPath(requestKey, week) : null;
   useEffect(() => {
     function restore() {
       if (location.pathname !== "/account/wallet") return;
       const stored = window.history.state?.weeklyDepositReceipt;
-      const destination = href ?? (typeof stored === "string" && location.hash === "#weekly-deposit-heading" ? depositListReceiptHref(stored) : null);
+      const destination = href ?? (typeof stored === "string" && location.hash === "#weekly-deposit-heading" ? mobileWeeklyReceiptPath(stored, week) : null);
       if (destination) router.replace(destination, { scroll: false });
       else if (location.hash === "#weekly-deposit-heading") {
         // The mobile receipts are already mounted. Use their normal hash landing.
@@ -74,12 +75,8 @@ function MobileReceiptReturn({ requestKey }: { requestKey?: string }) {
       window.removeEventListener("popstate", restore);
       window.removeEventListener("pageshow", restore);
     };
-  }, [href, router]);
+  }, [href, router, week]);
   return href ? <p id="weekly-deposit-heading"><Link href={href}>Open this receipt in Payment deposits</Link></p> : null;
-}
-
-function depositListReceiptHref(key: string) {
-  return `/account/wallet?view=history&panel=deposits&depositRow=${encodeURIComponent(key)}#payment-deposits`;
 }
 
 function DepositChart({ requests, hiddenIds, hideArchived, asOf, timeZone, restoreReceipt, sharedWeek, personalDemo }: ChartProps) {

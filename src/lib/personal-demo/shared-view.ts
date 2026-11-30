@@ -81,6 +81,12 @@ function sharedShoppingReturn(value: string) {
   return isPublicShoppingOrigin(value) ? sharedDestination(value) : null;
 }
 
+export function mobileWeeklyReceiptPath(key: string, week?: string | null) {
+  const params = new URLSearchParams({ view: "history", panel: "deposits", depositRow: key });
+  if (week && /^\d{4}-\d{2}-\d{2}$/.test(week)) params.set("depositWeek", week);
+  return "/account/wallet?" + params + "#payment-deposits";
+}
+
 /** Detach the public product from the wallet that the visitor just left. */
 export function detachedProductPath(href: string) {
   const url = new URL(href, origin);
@@ -93,6 +99,15 @@ export function detachedProductPath(href: string) {
   return clean.pathname + clean.search + clean.hash;
 }
 
+/** A new wallet can keep reading public instructions, including its own fresh print form. */
+export function detachedInstructionsPath(href: string) {
+  const address = new URL(href, origin);
+  const from = address.searchParams.get("from");
+  if (from && !isPublicShoppingOrigin(from)) address.searchParams.delete("from");
+  address.hash = "#free-entry-intro";
+  return sharedDestination("/free-entry" + address.search + address.hash) ?? "/free-entry#free-entry-intro";
+}
+
 export function sharedDestination(input: string): string | null {
   if (input.length > 4096 || !input.startsWith("/") || /[\\\u0000-\u001f]/.test(input)) return null;
   let url: URL;
@@ -102,6 +117,10 @@ export function sharedDestination(input: string): string | null {
     return null;
   }
   if (url.origin !== origin) return null;
+  if (url.pathname === "/legal" || url.pathname === "/terms") {
+    const anchor = url.pathname === "/legal" ? "#free-entry-legal-link" : "#free-entry";
+    return url.pathname + (url.hash === anchor ? anchor : "");
+  }
   if (url.pathname === "/" && ["#social-activity-title", "#marketplace-activity", "#find-your-crew-heading"].includes(url.hash)) {
     url.searchParams.delete("crew-search");
     const home = productBrowseReturnPath(url.pathname + url.search + url.hash);
@@ -113,9 +132,14 @@ export function sharedDestination(input: string): string | null {
     if (url.hash === "#print-entry-insert") return null;
     const sheet = new URL("/free-entry", origin);
     const offering = url.searchParams.get("offering");
-    if (offering && offering.length <= 150 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(offering)) sheet.searchParams.set("offering", offering);
+    const hasOffering = offering && offering.length <= 150 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(offering);
+    if (hasOffering) sheet.searchParams.set("offering", offering);
+    const source = url.searchParams.get("origin");
+    if (!offering && (source === "faq" || source === "terms")) sheet.searchParams.set("origin", source);
     const quantity = parseEntryQuantity(url.searchParams.get("quantity"));
     if (quantity !== null) sheet.searchParams.set("quantity", String(quantity));
+    else if (hasOffering && url.searchParams.has("quantity")) sheet.searchParams.set("quantity", "invalid");
+    if (hasOffering && url.searchParams.get("recheck") === "1") sheet.searchParams.set("recheck", "1");
     const from = url.searchParams.get("from");
     const browse = from && sharedShoppingReturn(from);
     if (browse) sheet.searchParams.set("from", browse);

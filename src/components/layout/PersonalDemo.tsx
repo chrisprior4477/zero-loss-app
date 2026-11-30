@@ -7,7 +7,7 @@ import { useDialogBack } from "@/components/account/useDialogBack";
 import { SharedDemoView } from "./SharedDemoView";
 import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
 import { OPEN_PRIVATE_DEMO, OPEN_TRY_TOGETHER, usePersonalDemoGuest } from "./PersonalDemoSession";
-import { detachedProductPath, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
+import { detachedInstructionsPath, detachedProductPath, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
 import { clearViewedProduct, rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import styles from "./personal-demo.module.css";
 
@@ -254,14 +254,19 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         location.replace("/support#report-problem");
         return;
       }
-      if ((returning || ended) && location.pathname.startsWith("/items/")) {
-        const destination = detachedProductPath(location.href);
+      const instructions = location.pathname === "/free-entry";
+      if ((returning || ended) && (instructions || location.pathname.startsWith("/items/"))) {
+        const destination = instructions ? detachedInstructionsPath(location.href) : detachedProductPath(location.href);
         clearViewedProduct();
-        rememberResultOrigin(location.pathname.slice(7), null);
-        if (destination !== location.pathname + location.search + location.hash) {
+        if (!instructions) rememberResultOrigin(location.pathname.slice(7), null);
+        // The printable draft belongs to the wallet that just left, even on an identical URL.
+        if (destination !== location.pathname + location.search + location.hash || (instructions && previous && previous.code !== data.code)) {
           document.body.inert = true;
           window.addEventListener("pageshow", () => location.reload(), { once: true });
-          location.replace(destination);
+          if (instructions && destination.split("#")[0] === location.pathname + location.search) {
+            history.replaceState(history.state, "", destination);
+            location.reload();
+          } else location.replace(destination);
           return;
         }
       }

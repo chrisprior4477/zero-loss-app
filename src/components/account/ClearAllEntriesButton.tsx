@@ -110,7 +110,7 @@ export function ClearAllEntriesButton({ ownerId = "test" }: { ownerId?: string }
       {notice && entryCount === null ? <span className={styles.notice} role="status">{notice}</span> : null}
     </div>
     {entryCount !== null && typeof document !== "undefined" ? createPortal(
-      <dialog ref={dialogRef} className={`${styles.dialog} ${popupStyles.dialog}`} onCancel={event => { event.preventDefault(); if (!pending) closeDialog(); }} aria-labelledby="demo-entry-reset-title" aria-describedby="demo-entry-reset-description">
+      <dialog data-demo-private-review ref={dialogRef} className={`${styles.dialog} ${popupStyles.dialog}`} onCancel={event => { event.preventDefault(); if (!pending) closeDialog(); }} aria-labelledby="demo-entry-reset-title" aria-describedby="demo-entry-reset-description">
         <h2 id="demo-entry-reset-title">{uncertain ? "Check your previous entry reset" : "Clear your demo entries?"}</h2>
         <p id="demo-entry-reset-description">{uncertain ? "Check what happened to the original reset before starting another." : <>This clears <strong>{entryCount} {entryCount === 1 ? "entry" : "entries"}</strong> from {personal ? "this demo’s activity" : "this signed-in account’s current demo activity"}, including any sample win or purchase option. Their demo slots become available again across the marketplace, including Ending Soon when an offer qualifies.</>}</p>
         <p className={styles.caution}>{personal ? "Everyone sharing this demo will see these entries removed." : "Only this account is affected."} Your demo balance and transaction records stay intact, but old sample reward and order cards leave the current views. This does not refund an entry or charge a card. This action cannot be undone.</p>

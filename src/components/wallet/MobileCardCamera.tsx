@@ -220,7 +220,7 @@ export function MobileCardCamera({ token, walletId, savedCard, disabled, display
     <button type="button" ref={trigger} className={styles.trigger} disabled={disabled || saving} aria-label={cameraLabel} title={cameraLabel} onClick={() => openCameraReview(true)}>
       <span className={styles.camera} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M8 5 9.5 3h5L16 5h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" /><circle cx="12" cy="13" r="4" /></svg></span><span className={styles.label} aria-hidden="true">Use camera</span>
     </button>
-    <dialog ref={dialog} className={`${styles.dialog} ${popupStyles.dialog}`} aria-label="Sample card camera" onCancel={event => { event.preventDefault(); close(); }}>
+    <dialog data-demo-private-review ref={dialog} className={`${styles.dialog} ${popupStyles.dialog}`} aria-label="Sample card camera" onCancel={event => { event.preventDefault(); close(); }}>
       <button type="button" className={styles.close} disabled={saving} aria-label="Close camera" onClick={close}>×</button>
       <p className={styles.eyebrow}>SAMPLE CARD CAMERA</p>
       <h2 ref={captureHeading} tabIndex={-1}>{artwork ? "Your sample card" : front ? "Now capture the back" : "Capture the front"}</h2>
