@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { BrowseDiscoveryBar, BrowseDiscoveryFooterControls } from "./BrowseDiscoveryBar";
 import type { BrowseFilterProps } from "./BrowseFilters";
 import { SearchResultsAutoScroll } from "./SearchResultsAutoScroll";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 
 const navigation = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => navigation }));
@@ -20,6 +21,27 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const searchForm = () => screen.getByRole("search", { name: "Search marketplace" });
+
+test.each(["categories", "filters"])("the first demo wallet preserves an open %s picker and its draft", async kind => {
+  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
+  const view = (active: boolean) => <PersonalDemoSession active={active}>
+    <main data-first-demo-visit={!active || undefined}>
+      <BrowseDiscoveryBar key={String(active)} {...props} selectedRetailerGroup={null} />
+    </main></PersonalDemoSession>;
+  const { rerender } = render(view(false));
+  fireEvent.click(screen.getByRole("button", { name: kind === "categories" ? "Categories" : /Filter & sort/ }));
+  const picker = within(screen.getByRole("dialog"));
+  if (kind === "categories") {
+    picker.getByRole("searchbox").focus();
+    fireEvent.change(picker.getByRole("searchbox"), { target: { value: "groceries" } });
+  } else fireEvent.click(picker.getByRole("radio", { name: "Pictured products" }));
+  const length = history.length;
+  rerender(view(true));
+  const restored = within(await screen.findByRole("dialog"));
+  if (kind === "categories") expect(restored.getByRole("searchbox")).toHaveProperty("value", "groceries");
+  else expect(restored.getByRole("radio", { name: "Pictured products" })).toHaveProperty("checked", true);
+  expect(history.length).toBe(length);
+});
 
 test("Categories voice search can clear its draft or submit a product search with the current filters", () => {
   let speak: ((text: string) => void) | undefined;

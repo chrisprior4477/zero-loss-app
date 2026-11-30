@@ -15,6 +15,7 @@ import { marketplaceCategories, marketplaceCategoryHref, type MarketplaceCategor
 import { productHrefWithBrowseReturn } from "@/lib/catalog/product-return";
 import { useMenuViewport } from "@/components/layout/useMenuViewport";
 import { useDialogBack } from "@/components/account/useDialogBack";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { containDialogTab, restoreDialogTrigger } from "@/components/account/dialog-keyboard";
 import { VoiceSearchControl } from "@/components/home/VoiceSearchButton";
 import { useVoiceSearch } from "@/components/search/useVoiceSearch";
@@ -39,6 +40,19 @@ export type BrowsePreviewProduct = {
 type PreviewResume = { destination: string; category: string; position: ControlsPosition; expires: number };
 const previewHistoryKey = "zeroLossCategoryPreviewReturn";
 let pendingPreview: PreviewResume | null = null;
+
+type FirstBrowsePanel = {
+  href: string; expires: number; panel: BrowsePanel; position: ControlsPosition; trigger: "categories" | "filter";
+  mode: "categories" | "retailers"; queries: Record<"categories" | "retailers", string>; preview: string | null;
+  refine: { category: MarketplaceCategoryId | null; href: string } | null; draft?: BrowseFilterDraft;
+  historyKey?: string; historyLength: number; markers: Record<string, string>; input?: string; caret?: number | null;
+};
+// Only a public picker from this tab can be resumed when its first wallet starts.
+let firstBrowsePanel: FirstBrowsePanel | undefined;
+const browseHistoryScopes = ["zeroLossDialog-browse-discovery", "zeroLossDialog-browse-category-refine"];
+function currentHistoryKey() {
+  return (window as Window & { navigation?: { currentEntry?: { key: string } } }).navigation?.currentEntry?.key;
+}
 
 function rememberPreview(destination: string, category: string, position: ControlsPosition) {
   pendingPreview = { destination, category, position, expires: Date.now() + 10_000 };
@@ -119,6 +133,57 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
   const [refineTarget, setRefineTarget] = useState<{ category: MarketplaceCategoryId | null; href: string } | null>(null);
   const [refineVisit, setRefineVisit] = useState(0);
   const refining = panel === "filters" ? refineTarget : null;
+  const demo = usePersonalDemoSession();
+  const panelHistory = useRef<Pick<FirstBrowsePanel, "historyKey" | "historyLength" | "markers"> | null>(null);
+  const capturePublicPanel = useEffectEvent((href: string) => {
+    if (!openPanel || !panelHistory.current || href !== location.href) return;
+    const active = document.activeElement;
+    const field = active instanceof HTMLInputElement && dialog.current?.contains(active) ? active : null;
+    firstBrowsePanel = {
+      ...openPanel, ...panelHistory.current, href, expires: Date.now() + 60_000,
+      trigger: opener.current?.hasAttribute("data-browse-filter") ? "filter" : "categories",
+      mode, queries, preview, refine: refineTarget, draft: filterDraft.current,
+      input: field?.type === "search" ? (field === pickerInput.current ? "picker" : "filter-search") : undefined,
+      caret: field?.type === "search" ? field.selectionStart : undefined,
+    };
+  });
+  const restorePublicPanel = useEffectEvent((saved: FirstBrowsePanel) => {
+    const trigger = document.querySelector<HTMLButtonElement>(`[data-browse-${saved.trigger}="${saved.position}"]`);
+    if (!trigger) return;
+    opener.current = trigger;
+    setMode(saved.mode); setQueries(saved.queries); setPreview(saved.preview);
+    setInitialFilterDraft(saved.draft); setRefineTarget(saved.refine);
+    setOpenPanel({ panel: saved.panel, position: saved.position });
+    if (!saved.input) return;
+    const frame = requestAnimationFrame(() => {
+      const input = saved.input === "picker" ? pickerInput.current : dialog.current?.querySelector<HTMLInputElement>('input[name="q"]');
+      input?.focus({ preventScroll: true });
+      if (saved.caret != null) input?.setSelectionRange(saved.caret, saved.caret);
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+  useLayoutEffect(() => {
+    const href = location.href;
+    const saved = firstBrowsePanel;
+    if (demo && saved?.href === href && saved.expires >= Date.now()) {
+      const sameStep = saved.historyKey ? currentHistoryKey() === saved.historyKey : history.length === saved.historyLength;
+      if (sameStep) {
+        // Transfer the open steps to the new picker before the old one cleans up.
+        const state = { ...history.state };
+        for (const scope of Object.keys(saved.markers)) state[scope] = crypto.randomUUID();
+        history.replaceState(state, "");
+      }
+      let cancelFocus: (() => void) | undefined;
+      const frame = requestAnimationFrame(() => {
+        if (firstBrowsePanel !== saved || location.href !== href) return;
+        firstBrowsePanel = undefined;
+        cancelFocus = restorePublicPanel(saved);
+      });
+      return () => { cancelAnimationFrame(frame); cancelFocus?.(); };
+    }
+    firstBrowsePanel = undefined;
+    if (!demo && document.querySelector("[data-first-demo-visit]")) return () => capturePublicPanel(href);
+  }, [demo]);
   const [localSearch, setLocalSearch] = useState(props.searchTerm);
   const session = useBrowseResultsSearch();
   const search = session?.draft ?? localSearch;
@@ -305,6 +370,14 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
   const endRefineHistory = useDialogBack(Boolean(refining), returnToPreview, false, false, true, "browse-category-refine", () => {
     if (panel === "categories" && refineTarget) setOpenPanel(current => current && { ...current, panel: "filters" });
   });
+  useLayoutEffect(() => {
+    if (demo || !openPanel || !document.querySelector("[data-first-demo-visit]")) return;
+    const markers: Record<string, string> = {};
+    for (const scope of browseHistoryScopes) {
+      if (typeof history.state?.[scope] === "string") markers[scope] = history.state[scope];
+    }
+    panelHistory.current = { historyKey: currentHistoryKey(), historyLength: history.length, markers };
+  }, [demo, openPanel, refining]);
   function close() {
     if (refining) {
       endRefineHistory();
