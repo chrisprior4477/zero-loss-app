@@ -62,6 +62,31 @@ test("pairs exact offsetting reservation records without including a confirmed d
   expect(document.getElementById("transaction-different")?.parentElement?.id).toBe("wallet-transaction-list");
 });
 
+test("shares opening and closing the exact results inside a reservation stack", () => {
+  const release = "11111111-1111-4111-8111-000000000001";
+  const hold = "11111111-1111-4111-8111-000000000002";
+  const entryIds = ["ent_" + "1".repeat(32), "ent_" + "2".repeat(32)];
+  const common = { created_at: "2026-11-14T22:45:00Z", entryRequestId: "reservation", entryIds };
+  const activity = entryIds.map(entryId => ({ ...storedActivityFixture().activity[0], entryId }));
+  const { container } = render(<WalletLedger activity={activity} entries={[
+    { ...common, id: release, entry_type: "ENTRY_HOLD_RELEASE", amount: 200 },
+    { ...common, id: hold, entry_type: "ENTRY_HOLD", amount: -200 },
+  ]} />);
+  const stack = container.querySelector<HTMLDetailsElement>("[data-transaction-stack]")!;
+  const results = container.querySelector<HTMLDetailsElement>(`[data-transaction-results="${hold}"]`)!;
+  fireEvent.click(stack.querySelector("summary")!);
+  fireEvent.click(results.querySelector("summary")!);
+  const detail = screen.getByRole("navigation", { name: "Transaction filters" }).getAttribute("data-demo-page-detail");
+  expect(detail).toBe(`ledger:all~${hold}~${release}~${hold}`);
+  const follow = (value: string) => act(() => { window.dispatchEvent(new CustomEvent("zl-demo-follow-page-detail", { detail: value })); });
+  follow(`ledger:all~${release}~${release}`);
+  expect([stack.open, results.open]).toEqual([true, false]);
+  follow(detail!);
+  expect([stack.open, results.open]).toEqual([true, true]);
+  fireEvent.click(stack.querySelector("summary")!);
+  expect(screen.getByRole("navigation", { name: "Transaction filters" }).getAttribute("data-demo-page-detail")).toBe(`ledger:all~${release}~~${hold}`);
+});
+
 test("only an exact matched deposit credit gets a receipt shortcut", () => {
   const requestKey = "deposit_request_123456";
   const created_at = "2026-11-07T17:00:00Z";

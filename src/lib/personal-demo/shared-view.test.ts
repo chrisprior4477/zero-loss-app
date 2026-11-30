@@ -188,6 +188,12 @@ describe("shopping views shared between demo devices", () => {
     expect(readLedgerView(detail)).toMatchObject({ anchor: source, openRows: [source] });
     expect(readViewMessage(JSON.stringify({ ...view, detail }))).not.toBeNull();
     expect(readLedgerView("ledger:all~typed text~")).toBeNull();
+    const record = "acde0000-0000-4000-8000-000000000002";
+    const expanded = "ledger:entries~" + record + "~" + source + "~" + record;
+    expect(readLedgerView(expanded)).toMatchObject({ anchor: record, openRows: [source], relatedRows: [record] });
+    expect(readViewMessage(JSON.stringify({ ...view, detail: expanded }))).not.toBeNull();
+    expect(readLedgerView(detail + "~unrecognized")).toBeNull();
+    expect(readLedgerView(expanded + "~" + record)).toBeNull();
     for (const detail of [retailerView(null), retailerView([]), retailerView(["Target", "Crate & Barrel", "Macy’s"])]) {
       expect(readViewMessage(JSON.stringify({ ...view, url: "/browse", surface: "retailers", detail }))).not.toBeNull();
       expect(readViewMessage(JSON.stringify({ ...view, detail }))).toBeNull();

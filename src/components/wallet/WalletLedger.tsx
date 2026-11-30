@@ -127,26 +127,37 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
   const visible = compact ? groups : groups.slice(batches.origin, batches.end);
   const firstRecord = groups[batches.origin]?.offset ?? 0;
   const lastRecord = groups[batches.end]?.offset ?? matching.length;
-  type SharedPosition = { filters: string; anchor: string; openRows: string[] };
+  type SharedPosition = { filters: string; anchor: string; openRows: string[]; relatedRows: string[] };
   const [position, setPosition] = useState<SharedPosition | null>(null);
   const pendingPosition = useRef<SharedPosition | null>(null);
   const sharedDetail = position && position.filters === filterDetail
-    ? filterDetail + "~" + position.anchor + "~" + position.openRows.join(",") : filterDetail;
+    ? filterDetail + "~" + position.anchor + "~" + position.openRows.join(",") + (position.relatedRows.length ? "~" + position.relatedRows.join(",") : "") : filterDetail;
   function resetLedgerPage() {
     setPosition(null);
     pendingPosition.current = null;
     batches.reset();
   }
-  function sharePosition(index: number, openRows: string[] = []) {
-    const anchor = groups[index]?.rows[0].id;
+  function sharePosition(anchor?: string, openRows: string[] = [], relatedRows: string[] = []) {
     if (!filterDetail || !anchor) return;
     pendingPosition.current = null;
-    setPosition({ filters: filterDetail, anchor, openRows });
+    setPosition({ filters: filterDetail, anchor, openRows, relatedRows });
+  }
+  function shareLedgerToggle(event: MouseEvent<HTMLElement>) {
+    const current = event.currentTarget.closest("details");
+    if (!current || compact) return;
+    const openRows: string[] = [], relatedRows: string[] = [];
+    // Summary clicks run before the browser toggles the selected disclosure.
+    for (const detail of listRef.current?.querySelectorAll<HTMLDetailsElement>("details") ?? []) {
+      if (detail === current ? detail.open : !detail.open) continue;
+      if (detail.dataset.transactionStack) openRows.push(detail.dataset.transactionStack);
+      if (detail.dataset.transactionResults) relatedRows.push(detail.dataset.transactionResults);
+    }
+    sharePosition(current.dataset.transactionStack ?? current.dataset.transactionResults, openRows, relatedRows);
   }
   const twoColumns = !compact && desktop && visible.length > 3;
   const controls = { ...batches, remaining: matching.length - lastRecord, close, listId: "wallet-transaction-list", noun: "transactions",
-    more: () => { sharePosition(batches.end); updateBookmark({ offset: lastRecord }); batches.more(); },
-    previousPage: batches.previousPage ? () => { const index = Math.max(0, batches.start - batches.size); sharePosition(index); updateBookmark({ offset: groups[index]?.offset ?? 0 }); batches.previousPage?.(); } : undefined };
+    more: () => { sharePosition(groups[batches.end]?.rows[0].id); updateBookmark({ offset: lastRecord }); batches.more(); },
+    previousPage: batches.previousPage ? () => { const index = Math.max(0, batches.start - batches.size); sharePosition(groups[index]?.rows[0].id); updateBookmark({ offset: groups[index]?.offset ?? 0 }); batches.previousPage?.(); } : undefined };
   const restoreBatch = batches.restore;
   const readingRow = useRef<string | null>(null);
   const previousDesktop = useRef(desktop);
@@ -334,7 +345,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     if (compact) return;
     const view = readLedgerView(String((event as CustomEvent<string>).detail));
     if (!view) return;
-    const next = view.anchor ? { filters: view.filters, anchor: view.anchor, openRows: view.openRows } : null;
+    const next = view.anchor ? { filters: view.filters, anchor: view.anchor, openRows: view.openRows, relatedRows: view.relatedRows } : null;
     setPosition(next);
     pendingPosition.current = next;
     if (next && filterDetail === view.filters) return;
@@ -354,11 +365,13 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
       return;
     }
     const list = listRef.current;
-    for (const details of list?.querySelectorAll("details[data-transaction-stack]") ?? []) {
-      (details as HTMLDetailsElement).open = followPosition.openRows.includes(details.closest("li")!.id.slice("transaction-stack-".length));
+    for (const detail of list?.querySelectorAll<HTMLDetailsElement>("details") ?? []) {
+      if (detail.dataset.transactionStack) detail.open = followPosition.openRows.includes(detail.dataset.transactionStack);
+      if (detail.dataset.transactionResults) detail.open = followPosition.relatedRows.includes(detail.dataset.transactionResults);
     }
     const row = groups[index].rows[0];
-    const rowId = groups[index].stack ? stackId(row) : "transaction-" + row.id;
+    const groupOpen = followPosition.openRows.includes(row.id);
+    const rowId = groups[index].stack && (!groupOpen || !followPosition.relatedRows.includes(followPosition.anchor)) ? stackId(row) : "transaction-" + followPosition.anchor;
     document.getElementById(rowId)?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
     pendingPosition.current = null;
   }, [position, filterDetail, groups, batches.start, batches.end, listRef, restoreBatch]);
@@ -495,8 +508,8 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
         {selected && notificationReturnHref && <Link href={notificationReturnHref}>← Back to this update</Link>}
         {selected && depositList && !weeklyDeposit && deposit && deposit.amount === entry.amount && <Link href={withDepositWeek(depositList === "receipt" ? depositRecoveryHref(deposit.requestKey, true) : `/account/wallet?view=history&panel=deposits&depositRow=${encodeURIComponent(deposit.requestKey)}#payment-deposits`, depositWeek)}>← Back to this deposit</Link>}
         {links.length === 1 ? <Link href={links[0].href} aria-label={links[0].label === "View entry" ? links[0].label + " for " + (entry.product?.title ?? "this prize") + ", reference ending " + links[0].id.slice(-8).toUpperCase() : undefined}>{links[0].label}<AccountIcon name="arrow" /></Link> : null}
-        {links.length > 1 ? <details className={styles.relatedEntries} onToggle={rememberExpandedRows}>
-          <summary aria-label={`View ${links.length} entries and results`}><span className={styles.relatedFull}>View {links.length} entries and results</span><span className={styles.relatedShort}>Entries &amp; results ({links.length})</span></summary>
+        {links.length > 1 ? <details className={styles.relatedEntries} data-transaction-results={entry.id} onToggle={rememberExpandedRows}>
+          <summary onClick={shareLedgerToggle} aria-label={`View ${links.length} entries and results`}><span className={styles.relatedFull}>View {links.length} entries and results</span><span className={styles.relatedShort}>Entries &amp; results ({links.length})</span></summary>
           <div>{links.map((link, index) => <Link key={link.id} href={link.href}>Entry {index + 1} · {link.label}<AccountIcon name="arrow" /></Link>)}</div>
         </details> : null}
         {productHref ? <Link href={productHref} className={styles.productAction} tabIndex={compact ? undefined : -1} aria-hidden={!compact || undefined}>View product</Link> : null}
@@ -568,13 +581,8 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
         const sameAmount = matchingAmounts && rows.every(row => row.amount === first.amount);
         const label = hold ? "2 records" : `${rows.length} entries`;
         return <li id={stackId(first)} key={stackId(first)} className={styles.transactionStack}>
-          <details data-transaction-stack open={rows.some(row => row.id === selectedId) || undefined} onToggle={rememberExpandedRows}>
-            <summary className={styles.stackSummary} data-layers={Math.min(3, rows.length - 1)} onClick={event => {
-              const open = new Set(expandedLedgerRows().map(id => id.slice("transaction-stack-".length)));
-              if (event.currentTarget.closest("details")?.open) open.delete(first.id);
-              else open.add(first.id);
-              sharePosition(groups.findIndex(group => group.rows[0].id === first.id), [...open]);
-            }}>
+          <details data-transaction-stack={first.id} open={rows.some(row => row.id === selectedId) || undefined} onToggle={rememberExpandedRows}>
+            <summary className={styles.stackSummary} data-layers={Math.min(3, rows.length - 1)} onClick={shareLedgerToggle}>
               <span className={styles.stackLayer} aria-hidden="true" />
               <span className={styles.stackFace}>
                 <time dateTime={first.created_at}>{dateLabel(first.created_at, timeZone, locale)}</time>
