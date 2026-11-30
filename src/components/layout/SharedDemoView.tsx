@@ -161,8 +161,18 @@ function samePublishedView(message: ViewMessage | null, view: DemoView) {
     view.mark === message.mark && view.x === message.x && view.y === message.y;
 }
 
+function submittedShoppingPage(event: Event) {
+  const submitted = (event as CustomEvent<string>).detail;
+  const url = typeof submitted === "string" ? sharedDestination(submitted) : null;
+  if (!url) return null;
+  const { pathname, searchParams } = new URL(url, location.origin);
+  return (pathname === "/browse" && searchParams.has("q")) ||
+    (pathname === "/account/favorites" && searchParams.has("share")) ? url : null;
+}
+
 export function SharedDemoView({
   code,
+  standby = false,
   canLeadInitially,
   followExistingView,
   following,
@@ -175,6 +185,7 @@ export function SharedDemoView({
   readRoomView,
 }: {
   code: string;
+  standby?: boolean;
   canLeadInitially: boolean;
   followExistingView: boolean;
   following: boolean;
@@ -188,11 +199,29 @@ export function SharedDemoView({
 }) {
   const router = useRouter();
   const [catchingUp, setCatchingUp] = useState<"busy" | "settled" | null>(null);
+  const lastRoomView = useRef<DemoView | null | undefined>(undefined);
+  const soloPage = useRef<{
+    start: string | null;
+    view: DemoView | null;
+    submitted?: { from: string | null; url: string };
+  } | null>(null);
   const latest = useRef({ canLeadInitially, followExistingView, following, view, paused, onFundingReview, onEntrySelection, onShortfall });
   useEffect(() => {
     latest.current = { canLeadInitially, followExistingView, following, view, paused, onFundingReview, onEntrySelection, onShortfall };
   }, [canLeadInitially, followExistingView, following, view, paused, onFundingReview, onEntrySelection, onShortfall]);
   useEffect(() => {
+    if (standby) {
+      // Only remember a handoff for a tab that actually participated in this room.
+      // While alone, there is no presenter loop and no outgoing activity.
+      if (lastRoomView.current === undefined) return;
+      const solo = soloPage.current = { start: here(), view: lastRoomView.current };
+      const choose = (event: Event) => {
+        const url = submittedShoppingPage(event);
+        if (url && !localReview()) soloPage.current = { ...solo, submitted: { from: here(), url } };
+      };
+      window.addEventListener(SHARED_SHOPPING_DESTINATION, choose);
+      return () => window.removeEventListener(SHARED_SHOPPING_DESTINATION, choose);
+    }
     const source = (tabId ??= crypto.randomUUID());
     let live = true,
       sending = false,
@@ -284,6 +313,7 @@ export function SharedDemoView({
       if (!live) return;
       if (saved) {
         if (saved.source === source) {
+          if (saved.seq >= (lastRoomView.current?.seq ?? 0)) lastRoomView.current = saved;
           seen = Math.max(seen, saved.seq);
           // Navigation and the arriving page can queue the same bare address.
           // A fresh tap marker still needs its own turn.
@@ -418,14 +448,8 @@ export function SharedDemoView({
       localIntent = false;
     }
     function openShoppingDestination(event: Event) {
-      const submitted = (event as CustomEvent<string>).detail;
-      if (!latest.current.following || typeof submitted !== "string") return;
-      const url = sharedDestination(submitted);
-      if (!url) return;
-      const { pathname, searchParams } = new URL(url, location.origin);
-      if (!(pathname === "/browse" && searchParams.has("q")) &&
-          !(pathname === "/account/favorites" && searchParams.has("share"))) return;
-      announceShoppingDestination(url);
+      const url = submittedShoppingPage(event);
+      if (url && latest.current.following) announceShoppingDestination(url);
     }
     function expectFundingReturn(event: Event) {
       const href = (event as CustomEvent<string | null>).detail;
@@ -529,6 +553,7 @@ export function SharedDemoView({
         state = latest.current;
       if (state.view) confirmPublishedView?.(state.view);
       if (!url) {
+        soloPage.current = null;
         stopWaiting();
         lastUrl = null;
         target = null;
@@ -537,6 +562,7 @@ export function SharedDemoView({
         return;
       }
       const remote = conflict && conflict.seq > (state.view?.seq ?? 0) ? conflict : state.view;
+      if (!remote || remote.seq >= (lastRoomView.current?.seq ?? 0)) lastRoomView.current = remote;
       if (!remote && lastRemote && state.canLeadInitially && !state.paused) {
         // The last presenter left. Seed the room from this remaining owner's screen.
         publish(url, panel, null);
@@ -566,7 +592,20 @@ export function SharedDemoView({
             new URL(navigation.name).pathname === location.pathname && remote) {
           seen = remote.seq;
         }
-        if (arrived || (state.canLeadInitially && (!remote || !state.following))) publish(url, panel, null);
+        const solo = soloPage.current;
+        soloPage.current = null;
+        let chosen = solo && solo.start !== url ? url : null;
+        if (solo?.submitted?.from === url) chosen = solo.submitted.url;
+        // A returning companion can see the remaining tab's new page even if
+        // it was chosen just before the room poll. A newer friend's move wins.
+        const roomUnchanged = !remote || remote.source === source ||
+          (remote.seq === solo?.view?.seq && remote.source === solo.view.source);
+        if (chosen && chosen !== remote?.url && roomUnchanged && state.following && state.canLeadInitially &&
+            !state.paused && !localReview() && !isAccountRefreshHeld()) {
+          seen = Math.max(seen, remote?.seq ?? 0);
+          publish(chosen, chosen === url ? panel : "page", null);
+        } else if ((arrived || (state.canLeadInitially && (!remote || !state.following))) &&
+            (!solo || (!state.paused && !localReview()))) publish(url, panel, null);
       }
       // Re-establish the current page if a visitor joins after the previous
       // view expired during a long idle period.
@@ -867,7 +906,7 @@ export function SharedDemoView({
       window.removeEventListener("popstate", back);
       window.removeEventListener("pagehide", pagehide);
     };
-  }, [code, router, send, readRoomView]);
+  }, [code, router, send, readRoomView, standby]);
   return catchingUp && following && !paused ? createPortal(
     <div role="status" data-state={catchingUp} className={styles.catchUp}><span aria-hidden="true">↻</span>Catching up to your friend’s screen…</div>,
     document.body,

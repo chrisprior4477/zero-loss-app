@@ -610,6 +610,38 @@ test.each([true, false])("a lost tap reply is retried only when its room update 
   } finally { vi.useRealTimers(); }
 });
 
+test.each(["landed", "in flight", "newer remote", "private review"])("the remaining device reconnects after shopping alone (%s)", async scenario => {
+  const previous = "/browse?q=desk";
+  const chosen = "/browse?q=coffee#search-results";
+  const oldView: DemoView = { seq: 8, source: "other-phone", url: previous, surface: "page", mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockResolvedValue(null);
+  const page = (standby: boolean, view: DemoView | null) => <>
+    {scenario === "private review" && <dialog open data-demo-private-review />}
+    <SharedDemoView code="4827" canLeadInitially followExistingView following={!standby} standby={standby}
+      onShortfall={() => {}} paused={false} send={send} view={view} /></>;
+  history.replaceState({}, "", previous);
+  vi.useFakeTimers();
+  try {
+    const tick = () => act(() => vi.advanceTimersByTimeAsync(220));
+    const mounted = render(page(false, oldView));
+    await tick();
+    mounted.rerender(page(true, null));
+    fireEvent(window, new CustomEvent(SHARED_SHOPPING_DESTINATION, { detail: chosen }));
+    if (scenario !== "in flight") history.replaceState({}, "", chosen);
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    const returning = scenario === "newer remote" ? { ...oldView, seq: 9, url: "/browse?q=speaker" } : oldView;
+    mounted.rerender(page(false, returning));
+    await tick();
+    if (scenario === "landed" || scenario === "in flight") {
+      expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: chosen, baseSeq: 8, surface: "page" }));
+    } else {
+      expect(send).not.toHaveBeenCalled();
+      if (scenario === "newer remote") expect(router.push).toHaveBeenCalledWith(returning.url);
+    }
+  } finally { vi.useRealTimers(); }
+});
+
 test("the search submit and landing share one saved view when the server reply is lost", async () => {
   history.replaceState({}, "", "/browse?q=books");
   const url = "/browse?q=tea#search-results";

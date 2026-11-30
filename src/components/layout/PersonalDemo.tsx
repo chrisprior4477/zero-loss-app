@@ -820,10 +820,11 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const visibleError = panel === "approve" && pairingError && pairingError.request === demo?.pending ? pairingError.message : error;
   return (
     <div className={styles.dock} data-personal-demo-tools data-demo-wallet-starting={!registered && !hasDemoAccount && !busy || undefined}>
-      {demo && hasDemoAccount && (demo.guest || demo.paired || demo.sharing || demo.guests > 0) && (
+      {demo && hasDemoAccount && (
         <SharedDemoView
           key={demo.code + (resumedRoom === demo.code ? ":resume" : "")}
           code={demo.code}
+          standby={!watchingSharedDemo && !demo.sharing}
           canLeadInitially={!demo.guest && demo.notice?.kind !== "connected"}
           following={watchingSharedDemo}
           followExistingView={demo.guest || demo.paired || demo.notice?.kind === "connected" || resumedRoom === demo.code}
