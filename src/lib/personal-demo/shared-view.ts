@@ -227,6 +227,8 @@ export function sharedDestination(input: string): string | null {
   }
   result.searchParams.sort();
   if (/^#[a-z][a-z0-9_-]{0,90}$/.test(url.hash)) result.hash = url.hash;
+  // The editor is private. Friends stay at the list the visitor opened it from.
+  if (wallet && /^#wallet-edit-card\/demo_card_[0-9]{4}$/.test(url.hash)) result.hash = "#payment-methods";
   if (url.pathname === "/browse" && /^#category-preview~(top|bottom)~[a-z0-9-]{0,50}~[a-z0-9-]{1,110}$/.test(url.hash))
     result.hash = url.hash;
   if ((result.pathname + result.search + result.hash).length > 600 &&

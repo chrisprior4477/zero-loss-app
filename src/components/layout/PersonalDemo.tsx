@@ -8,6 +8,7 @@ import { SharedDemoView } from "./SharedDemoView";
 import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
 import { OPEN_PRIVATE_DEMO, OPEN_TRY_TOGETHER, usePersonalDemoGuest } from "./PersonalDemoSession";
 import { detachedInstructionsPath, detachedProductPath, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
+import { linkInAddress, rememberIncoming, resumeIncoming } from "@/lib/personal-demo/incoming-invite";
 import { clearViewedProduct, rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import styles from "./personal-demo.module.css";
 
@@ -86,25 +87,6 @@ async function command(
   if (!response.ok && result.inviteEnded) throw new InviteEnded(result.message);
   if (!response.ok) throw new Error(result.message || "Couldn’t load your demo. Try again.");
   return result;
-}
-function linkInAddress() {
-  return new URLSearchParams(location.hash.slice(1)).get("demo-invite") ?? "";
-}
-// A refresh after joining can remount the shell while a second invitation is opening.
-const incomingKey = "zl-incoming-demo-invite";
-function rememberIncoming(token: string) {
-  try {
-    if (token && /^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(token)) {
-      sessionStorage.setItem(incomingKey, JSON.stringify({ token, path: location.pathname, until: Date.now() + 120000 }));
-    } else sessionStorage.removeItem(incomingKey);
-  } catch { /* The current page can still handle the invitation. */ }
-}
-function resumeIncoming() {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(incomingKey) || "null");
-    if (saved?.path === location.pathname && saved.until > Date.now() && /^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(saved.token)) return String(saved.token);
-  } catch { /* Storage is optional. */ }
-  return "";
 }
 async function sendView(value: ViewMessage) {
   return (await command("present", JSON.stringify(value))).view;
@@ -417,9 +399,14 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     setMessage("Guest sharing ended.");
   });
   useEffect(() => {
-    if (registered || authPage || inviteOnly && !linkInAddress() && !incomingToken.current) return;
+    if (registered || authPage || inviteOnly && !linkInAddress() && !incomingToken.current && !resumeIncoming()) return;
     if (linkInAddress()) rememberIncoming(linkInAddress());
     incomingToken.current = linkInAddress() || incomingToken.current || resumeIncoming();
+    if (incomingToken.current && !location.hash) {
+      const restored = new URL(location.href);
+      restored.hash = new URLSearchParams({ "demo-invite": incomingToken.current }).toString();
+      history.replaceState(history.state, "", restored);
+    }
     if (linkInAddress() && !invite.current) setPanel("opening");
     let live = true,
       timer: ReturnType<typeof setTimeout>,
@@ -469,6 +456,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             invite.current = token;
             setError("");
             if (offered.sharedCode === data.code) {
+              if (!data.guest && (data.guests > 0 || data.paired)) setResumedRoom(data.code);
               incomingToken.current = "";
               finishLink();
               setPanel("");
@@ -778,7 +766,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     <div className={styles.dock} data-personal-demo-tools>
       {demo && hasDemoAccount && (demo.guest || demo.paired || demo.sharing || demo.guests > 0) && (
         <SharedDemoView
-          key={demo.code}
+          key={demo.code + (resumedRoom === demo.code ? ":resume" : "")}
           code={demo.code}
           canLeadInitially={!demo.guest && demo.notice?.kind !== "connected"}
           following={watchingSharedDemo}

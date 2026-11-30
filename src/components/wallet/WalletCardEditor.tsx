@@ -3,7 +3,7 @@
 import { startTransition, useActionState, useId, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { cardSaveMatches } from "@/lib/payments/card-save-review";
+import { CARD_SAVE_CONFIRMED, cardSaveMatches } from "@/lib/payments/card-save-review";
 import { readDemoPaymentMethod, saveDemoPaymentMethod } from "@/lib/payments/actions";
 import { DEMO_CARD_FIXTURES, demoCardFixture, type DemoCard, type DemoCardArtwork as Artwork, type DemoCardToken } from "@/lib/payments/demo-card";
 import { DemoCardArtwork } from "./DemoCardArtwork";
@@ -133,6 +133,7 @@ export function WalletCardEditor({ token, walletId, savedCard, displayName = "",
   function completeSave(card: DemoCard, source?: "camera") {
     // A late response may refresh the card list after the editor was left.
     if (editorUrl.current === window.location.href) {
+      window.dispatchEvent(new Event(CARD_SAVE_CONFIRMED));
       clearCardholderDraft();
       setChanged(false);
       onSaved(card, source);

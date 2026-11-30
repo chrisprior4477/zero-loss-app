@@ -1,5 +1,7 @@
 import { parseDemoCardArtwork, type DemoCard } from "./demo-card";
 
+export const CARD_SAVE_CONFIRMED = "zl-wallet-card-save-confirmed";
+
 /** Compare only the choices included in the reviewed save. */
 export function cardSaveMatches(card: DemoCard, request: FormData): boolean {
   if (card.token !== request.get("paymentMethod")) return false;

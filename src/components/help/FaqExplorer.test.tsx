@@ -58,6 +58,25 @@ test("a guest can narrow a shared search, widen it and return to the same answer
   expect(screen.getByRole("status").textContent).toContain("1 answer in the shared search");
   expect(screen.getByRole("searchbox")).toHaveProperty("value", "");
 });
+
+test("only the original demo can recover its locally typed question when the group comes back", () => {
+  const first = render(<FaqExplorer demoWallet="first" />);
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "delete a saved card" } });
+  const detail = first.container.querySelector<HTMLElement>("[data-demo-page-detail]")!.dataset.demoPageDetail;
+  const follow = () => act(() => { window.dispatchEvent(new CustomEvent("zl-demo-follow-page-detail", { detail })); });
+  first.unmount();
+  history.replaceState({}, "", "/faq");
+  const returned = render(<FaqExplorer demoWallet="first" />);
+  follow();
+  expect(screen.getByRole("searchbox")).toHaveProperty("value", "delete a saved card");
+  expect(screen.getByRole("status").textContent).toContain("matching your search");
+  returned.unmount();
+  history.replaceState({}, "", "/faq");
+  render(<FaqExplorer demoWallet="another" />);
+  follow();
+  expect(screen.getByRole("searchbox")).toHaveProperty("value", "");
+  expect(screen.getByRole("status").textContent).toContain("in the shared search");
+});
 test("topics filter in place, zero results recover, and support always has a destination", () => {
   render(<FaqExplorer />);
   fireEvent.click(screen.getByRole("button", { name: "Wallet & funding" }));

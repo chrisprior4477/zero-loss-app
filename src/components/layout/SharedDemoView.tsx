@@ -24,6 +24,7 @@ import {
 import { rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import { PRODUCT_SHARE_EVENT } from "@/lib/sharing/product-share";
 import { clearPageChoice } from "@/lib/personal-demo/page-choice";
+import { CARD_SAVE_CONFIRMED } from "@/lib/payments/card-save-review";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import styles from "./personal-demo.module.css";
 
@@ -218,6 +219,9 @@ export function SharedDemoView({
     let lastPulse: Pick<DemoView, "mark" | "x" | "y"> | null = null,
       pulseTime = 0;
     let editingField: Element | null = null;
+    let cardReceiptUntil = 0;
+    const cardSaved = () => { cardReceiptUntil = Date.now() + 6000; };
+    let revealedMethodsSeq = -1;
     let leavingFor: string | null = null;
     let privateReturn: ViewMessage | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -271,6 +275,7 @@ export function SharedDemoView({
         return;
       const el = event.target.closest<HTMLElement>(targets);
       if (!el) return;
+      cardReceiptUntil = 0;
       privateReturn = null;
       if (el.closest('[data-demo-page-detail],#transactions,#payment-deposits,#dollar-wall-title')) clearPageChoice();
       const href = el instanceof HTMLAnchorElement && el.origin === location.origin && (!el.target || el.target === "_self")
@@ -552,6 +557,7 @@ export function SharedDemoView({
         !state.following ||
         state.paused || (reviewing && (!sameCheckout || Boolean(document.querySelector(privateDialog)))) ||
         (editingField && editingField === document.activeElement) ||
+        (Date.now() < cardReceiptUntil && location.pathname === "/account/wallet") ||
         (isAccountRefreshHeld() && !sameCheckout)
       ) {
         stopWaiting();
@@ -629,6 +635,14 @@ export function SharedDemoView({
         }
       }
       navigating = "";
+      // A same-page router update can set the fragment without notifying the wallet.
+      if (destination.pathname === "/account/wallet" && target.surface === "page" &&
+          destination.hash === "#payment-methods" && location.hash === destination.hash &&
+          document.querySelector("#payment-methods[hidden]") && target.seq !== revealedMethodsSeq) {
+        revealedMethodsSeq = target.seq;
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+        return;
+      }
       if (purchaseSnapshot && target.detail) {
         const delivered = !window.dispatchEvent(new CustomEvent(FOLLOW_PURCHASE_CHOICE, { detail: target.detail.replace(/:info$/, ""), cancelable: true }));
         const offerInfo = visible("button[data-demo-offer-details]");
@@ -730,6 +744,7 @@ export function SharedDemoView({
     window.addEventListener(SHARED_SHOPPING_DESTINATION, openShoppingDestination);
     window.addEventListener(PRODUCT_SHARE_EVENT, openedPrivateShare);
     window.addEventListener("zl-demo-funding-review", fundingReview);
+    window.addEventListener(CARD_SAVE_CONFIRMED, cardSaved);
     window.addEventListener(SHARED_ENTRY_SELECTION, entrySelection);
     window.addEventListener(PURCHASE_CHOICE_EDITED, editedChoice);
     window.addEventListener(SHARED_FUNDING_SHORTFALL, shortfall);
@@ -751,6 +766,7 @@ export function SharedDemoView({
       window.removeEventListener(SHARED_SHOPPING_DESTINATION, openShoppingDestination);
       window.removeEventListener(PRODUCT_SHARE_EVENT, openedPrivateShare);
       window.removeEventListener("zl-demo-funding-review", fundingReview);
+      window.removeEventListener(CARD_SAVE_CONFIRMED, cardSaved);
       window.removeEventListener(SHARED_ENTRY_SELECTION, entrySelection);
       window.removeEventListener(PURCHASE_CHOICE_EDITED, editedChoice);
       window.removeEventListener(SHARED_FUNDING_SHORTFALL, shortfall);

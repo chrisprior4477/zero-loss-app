@@ -4,6 +4,7 @@ import Link from "next/link";
 import { PersonalDemo } from "./PersonalDemo";
 import { SharedDemoView } from "./SharedDemoView";
 import type { DemoView } from "@/lib/personal-demo/shared-view";
+import { resumeIncoming, watchIncomingInvitations } from "@/lib/personal-demo/incoming-invite";
 
 const { router } = vi.hoisted(() => ({ router: { refresh: vi.fn(), replace: vi.fn(), push: vi.fn() } }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => router }));
@@ -13,6 +14,26 @@ afterEach(() => {
   vi.clearAllMocks();
   history.replaceState({}, "", "/");
   vi.unstubAllGlobals();
+});
+
+test("a personal text arriving during initial wallet setup survives the router restoring the bare homepage", async () => {
+  const token = "9".repeat(64) + "." + "a".repeat(64);
+  const stop = watchIncomingInvitations();
+  history.pushState({}, "", "/#demo-invite=" + token);
+  fireEvent(window, new Event("hashchange"));
+  history.replaceState({}, "", "/");
+  expect(resumeIncoming()).toBe(token);
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn(async (_: string, init: RequestInit) => Response.json(
+    JSON.parse(String(init.body)).action === "inspect" ? { sharedCode: "4567" } : { code: "1234", guest: false, guests: 0, balance: 0 },
+  )));
+  render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("heading", { name: "Join demo 4567?" });
+  expect(location.hash).toBe("#demo-invite=" + token);
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+  expect(resumeIncoming()).toBe("");
+  expect(location.hash).toBe("");
+  stop();
 });
 
 test("a recovered connection clears its error and a paired owner's completed sharing decision closes the review", async () => {
@@ -155,6 +176,24 @@ test("a guest leaves the previous grocery card when the presenter reopens the sa
   render(<PersonalDemo hasDemoAccount />);
   await waitFor(() => expect(location.pathname + location.search + location.hash).toBe(url));
   expect(history.state.saved).toBe(true);
+});
+
+test("the owner reopening their own personal link follows the guest's current shopping page", async () => {
+  const link = "7".repeat(64) + "." + "8".repeat(64);
+  history.replaceState({}, "", "/#demo-invite=" + link);
+  const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: location.href }] as PerformanceEntry[]);
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn(async (_: string, init: RequestInit) => Response.json(
+    JSON.parse(String(init.body)).action === "inspect" ? { sharedCode: "4827" } : {
+      code: "4827", guest: false, guests: 1, paired: false, sharing: true, balance: 0,
+      view: { seq: 6, source: "342f4ee4-f69b-4e27-910d-d65fae418805", surface: "page", url: "/browse?q=Sony", mark: "", x: 500, y: 500 },
+    },
+  )));
+  try {
+    render(<PersonalDemo hasDemoAccount />);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/browse?q=Sony"));
+    expect(screen.queryByRole("button", { name: "Join your friend’s demo" })).toBeNull();
+  } finally { navigation.mockRestore(); }
 });
 
 test("pasting the four-digit tab label or a spaced code preserves its leading zero and waits for Continue", async () => {

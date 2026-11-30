@@ -13,7 +13,11 @@ const explicitFaqReturns = {
   "#faq-free-entry": { pathname: "/free-entry", key: "zero-loss-faq-free-entry-return" },
 };
 
-export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
+// Keep only this tab's last typed search for a short return from an answer.
+// The room receives catalog result IDs, never the visitor's question.
+let lastDemoSearch: { wallet: string; query: string; until: number } | null = null;
+
+export function FaqExplorer({ signedIn = false, demoWallet }: { signedIn?: boolean; demoWallet?: string }) {
   const [query, setQuery] = useState("");
   const [answerMissing, setAnswerMissing] = useState(false);
   const [category, setCategory] = useState<FaqCategory>("all");
@@ -63,10 +67,16 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
     const newlyOpen = open.filter(id => !previouslyOpen.includes(id) && (match[0] === "all" || faqItems.some(item => item.id === id && item.category === match[0])));
     revealOnFollow.current = newlyOpen.length === 1 ? newlyOpen[0] : !results && open.length === 1 ? open[0] : null;
     const closed = results?.filter(id => !open.includes(id)) ?? [];
-    setRemoteResults(results);
+    const ownQuery = query || (demoWallet && lastDemoSearch?.wallet === demoWallet && lastDemoSearch.until > Date.now() ? lastDemoSearch.query : "");
+    const ownMatches = ownQuery && results?.length ? filterFaqs(ownQuery, "all") : [];
+    const keepQuery = Boolean(results?.length && ownMatches.length === results.length && ownMatches.every((item, index) => item.id === results[index]));
+    const localQuery = keepQuery ? ownQuery : "";
+    const sharedResults = keepQuery ? null : results;
+    if (demoWallet && lastDemoSearch?.wallet === demoWallet && results && !keepQuery) lastDemoSearch = null;
+    setRemoteResults(sharedResults);
     setCategory(match[0]);
-    setQuery(""); setCollapsed(closed); setExpanded(open);
-    updateBookmark({ category: match[0], query: "", sharedResults: results ?? undefined, collapsed: closed, expanded: open });
+    setQuery(localQuery); setCollapsed(closed); setExpanded(open);
+    updateBookmark({ category: match[0], query: localQuery, sharedResults: sharedResults ?? undefined, collapsed: closed, expanded: open });
   });
   useEffect(() => {
     const follow = (event: Event) => followAnswers(event);
@@ -98,7 +108,10 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
       cancel(); window.removeEventListener("pointerdown", cancel); window.removeEventListener("wheel", cancel);
     };
   }, [expanded, collapsed, remoteResults]);
-  function changeQuery(value: string) { window.dispatchEvent(new Event("zl-demo-page-detail-edited")); setRemoteResults(null); updateBookmark({ query: value, sharedResults: undefined, collapsed: [] }); setCollapsed([]); setQuery(value); }
+  function changeQuery(value: string) {
+    if (demoWallet) lastDemoSearch = value.trim() && value.length <= 200 ? { wallet: demoWallet, query: value, until: Date.now() + 120000 } : null;
+    window.dispatchEvent(new Event("zl-demo-page-detail-edited")); setRemoteResults(null); updateBookmark({ query: value, sharedResults: undefined, collapsed: [] }); setCollapsed([]); setQuery(value);
+  }
   function clearQuery() {
     changeQuery("");
     document.getElementById("faq-search")?.focus();

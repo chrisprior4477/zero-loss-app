@@ -5,6 +5,11 @@ import { readLedgerView } from "./ledger-view";
 import { retailerView } from "./retailer-view";
 
 describe("shopping views shared between demo devices", () => {
+  it("keeps followers in Payment methods while the presenter edits their own card", () => {
+    const href = "/account/wallet?landing=balance&view=history";
+    expect(sharedDestination(href + "#wallet-edit-card/demo_card_4242")).toBe(href + "#payment-methods");
+    expect(sharedDestination("/browse#wallet-edit-card/demo_card_4242")).toBe("/browse");
+  });
   it("keeps the selected purchased card on a shared return to My Activity", () => {
     const id = "2ff42a9e-e7b3-4ef3-abb3-b815c78b4580";
     const href = "/account/entries?viewedReward=" + id + "#my-activity-filters";
