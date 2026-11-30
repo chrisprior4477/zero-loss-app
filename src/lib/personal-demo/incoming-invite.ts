@@ -21,12 +21,25 @@ export function resumeIncoming() {
   return "";
 }
 
+export function restoreIncomingAddress(token: string) {
+  if (!token || location.hash || resumeIncoming() !== token) return;
+  const address = new URL(location.href);
+  address.hash = new URLSearchParams({ "demo-invite": token }).toString();
+  history.replaceState(history.state, "", address);
+}
+
 // A phone can open a text while the first wallet is still loading. The router
 // may restore the public address before the account-specific controls mount.
 export function watchIncomingInvitations() {
   const capture = (event?: Event) => {
     const token = linkInAddress();
-    if (token) rememberIncoming(token);
+    if (token) {
+      rememberIncoming(token);
+      // A new text can land during the initial public-to-wallet page refresh.
+      // Load the text as a normal entry so that older response cannot replace it.
+      if (event instanceof HashChangeEvent && event.isTrusted && validInvite.test(token) &&
+          location.pathname === "/" && document.querySelector("[data-demo-wallet-starting]")) location.reload();
+    }
     else if (event?.isTrusted && (event.type === "popstate" || event instanceof HashChangeEvent && event.oldURL.includes("#demo-invite="))) {
       rememberIncoming("");
     }

@@ -8,7 +8,7 @@ import { SharedDemoView } from "./SharedDemoView";
 import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
 import { OPEN_PRIVATE_DEMO, OPEN_TRY_TOGETHER, usePersonalDemoGuest } from "./PersonalDemoSession";
 import { detachedInstructionsPath, detachedProductPath, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
-import { linkInAddress, rememberIncoming, resumeIncoming } from "@/lib/personal-demo/incoming-invite";
+import { linkInAddress, rememberIncoming, restoreIncomingAddress, resumeIncoming } from "@/lib/personal-demo/incoming-invite";
 import { clearViewedProduct, rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import styles from "./personal-demo.module.css";
 
@@ -402,11 +402,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     if (registered || authPage || inviteOnly && !linkInAddress() && !incomingToken.current && !resumeIncoming()) return;
     if (linkInAddress()) rememberIncoming(linkInAddress());
     incomingToken.current = linkInAddress() || incomingToken.current || resumeIncoming();
-    if (incomingToken.current && !location.hash) {
-      const restored = new URL(location.href);
-      restored.hash = new URLSearchParams({ "demo-invite": incomingToken.current }).toString();
-      history.replaceState(history.state, "", restored);
-    }
+    restoreIncomingAddress(incomingToken.current);
     if (linkInAddress() && !invite.current) setPanel("opening");
     let live = true,
       timer: ReturnType<typeof setTimeout>,
@@ -432,6 +428,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           showFunds("Signed out. You’re using demo " + data.code + " with " + money(data.balance) + ".");
         }
         const token = incomingToken.current;
+        restoreIncomingAddress(token);
         if (first && !hasDemoAccount && !token) router.refresh();
         if (token && invite.current === token) {
           setPanel(old => old === "opening" || !old ? invitationPanel.current : old);
@@ -763,7 +760,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   }[panel || "menu"];
   const visibleError = panel === "approve" && pairingError && pairingError.request === demo?.pending ? pairingError.message : error;
   return (
-    <div className={styles.dock} data-personal-demo-tools>
+    <div className={styles.dock} data-personal-demo-tools data-demo-wallet-starting={!registered && !hasDemoAccount && !busy || undefined}>
       {demo && hasDemoAccount && (demo.guest || demo.paired || demo.sharing || demo.guests > 0) && (
         <SharedDemoView
           key={demo.code + (resumedRoom === demo.code ? ":resume" : "")}

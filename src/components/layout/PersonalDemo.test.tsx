@@ -30,6 +30,9 @@ test("a personal text arriving during initial wallet setup survives the router r
   render(<PersonalDemo hasDemoAccount />);
   await screen.findByRole("heading", { name: "Join demo 4567?" });
   expect(location.hash).toBe("#demo-invite=" + token);
+  history.replaceState(history.state, "", "/");
+  fireEvent(window, new Event("focus"));
+  await waitFor(() => expect(location.hash).toBe("#demo-invite=" + token));
   fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
   expect(resumeIncoming()).toBe("");
   expect(location.hash).toBe("");
