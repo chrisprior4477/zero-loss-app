@@ -53,7 +53,7 @@ test("a failed entry check offers a retry without requesting a reset", async () 
   fireEvent.click(screen.getByRole("button", { name: "Clear All Entries" }));
   expect((await screen.findByRole("status")).textContent).toContain("No reset was requested");
   expect(actions.clear).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Clear All Entries" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Clear All Entries" }));
   expect(await screen.findByRole("dialog")).toBeTruthy();
 });
 
