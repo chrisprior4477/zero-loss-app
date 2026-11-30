@@ -284,8 +284,9 @@ export function validSharedFilter(value: string) {
 
 function validPageDetail(url: string, detail: string) {
   const path = url.split(/[?#]/)[0];
+  if ((path === "/" || path === "/how-it-works") && /^guide:[1-5]$/.test(detail)) return true;
   if (path.startsWith("/account/purchase-options/")) return validPurchaseDetail(detail.replace(/:info$/, ""));
-  if (path === "/") return bundleViewPattern.test(detail) || /^marketplace:[a-z0-9-]{1,120}$/.test(detail) ||
+  if (path === "/") return /^hero:[1-3]$/.test(detail) || bundleViewPattern.test(detail) || /^marketplace:[a-z0-9-]{1,120}$/.test(detail) ||
     /^rail:(categories|ending-soon|popular-rewards|dollar-choice|everyday-upgrade):[a-z0-9-]{1,120}$/.test(detail) ||
     /^social:(x|instagram|tiktok|facebook)$/.test(detail) || /^crew:(?:discovery:)?(closed|Maya|Daniel|Ari|Leo|Claire|Marcus|Mateo|Nora|Samir|Jules|Tessa|Andre|Sofia|Owen)$/.test(detail);
   if (path.startsWith("/items/")) {

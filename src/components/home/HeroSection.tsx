@@ -3,6 +3,8 @@
 import { type PointerEvent as ReactPointerEvent, type TransitionEvent as ReactTransitionEvent, useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { HowItWorksExplainer } from "@/components/home/HowItWorksExplainer";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
+import { showPageChoice } from "@/lib/personal-demo/page-choice";
 
 const HERO_SLIDES = [
   {
@@ -29,6 +31,7 @@ const HERO_SLIDES = [
 ] as const;
 
 function DesktopHeroCarousel() {
+  const personalDemo = usePersonalDemoSession();
   const [activeSlide, setActiveSlide] = useState(0);
   const [trackSlide, setTrackSlide] = useState(1);
   const [animateTrack, setAnimateTrack] = useState(true);
@@ -36,9 +39,31 @@ function DesktopHeroCarousel() {
   const howItWorksPanelRef = useRef<HTMLElement>(null);
   const swipeRef = useRef({ startX: 0, startY: 0, currentX: 0, currentY: 0, active: false });
 
+  const toggleGuide = useCallback((open: boolean) => {
+    setShowHowItWorks(open);
+    if (personalDemo) showPageChoice("homepage-highlights", open ? "guide:1" : "hero:" + (activeSlide + 1), true);
+  }, [activeSlide, personalDemo]);
+  useEffect(() => {
+    if (!personalDemo) return;
+    function follow(event: Event) {
+      const detail = (event as CustomEvent<string>).detail;
+      if (/^guide:[1-5]$/.test(detail)) {
+        setShowHowItWorks(true);
+      } else {
+        setShowHowItWorks(false);
+        if (!/^hero:[1-3]$/.test(detail)) return;
+        const slide = Number(detail.slice(5));
+        setActiveSlide(slide - 1);
+        setTrackSlide(slide);
+        showPageChoice("homepage-highlights", detail, false);
+      }
+    }
+    window.addEventListener("zl-demo-follow-page-detail", follow);
+    return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
+  }, [personalDemo]);
   const closeHowItWorks = useCallback(() => {
     const trigger = document.querySelector<HTMLButtonElement>('article[aria-hidden="false"] [data-how-it-works-trigger]');
-    setShowHowItWorks(false);
+    toggleGuide(false);
     requestAnimationFrame(() => {
       trigger?.focus({ preventScroll: true });
       trigger?.scrollIntoView({
@@ -46,7 +71,7 @@ function DesktopHeroCarousel() {
         block: "center",
       });
     });
-  }, []);
+  }, [toggleGuide]);
 
   useEffect(() => {
     if (!showHowItWorks) return;
@@ -58,7 +83,7 @@ function DesktopHeroCarousel() {
         !(target instanceof Element && target.closest("[data-how-it-works-trigger]")) &&
         !howItWorksPanelRef.current?.contains(target)
       ) {
-        setShowHowItWorks(false);
+        toggleGuide(false);
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -71,7 +96,7 @@ function DesktopHeroCarousel() {
       document.removeEventListener("pointerdown", closeOnOutsideClick);
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, [showHowItWorks, closeHowItWorks]);
+  }, [showHowItWorks, closeHowItWorks, toggleGuide]);
 
   useEffect(() => {
     if (!showHowItWorks || window.matchMedia("(min-width: 1024px)").matches) return;
@@ -89,6 +114,10 @@ function DesktopHeroCarousel() {
   }, [showHowItWorks]);
 
   const showSlide = (index: number) => {
+    if (personalDemo && !showHowItWorks) {
+      const slide = (index + HERO_SLIDES.length) % HERO_SLIDES.length;
+      showPageChoice("homepage-highlights", "hero:" + (slide + 1), true);
+    }
     if (index < 0) {
       setActiveSlide(HERO_SLIDES.length - 1);
       setTrackSlide(0);
@@ -139,6 +168,7 @@ function DesktopHeroCarousel() {
   return (
     <>
     <section
+      id="homepage-highlights"
       aria-roledescription="carousel"
       aria-label="ZeroLoss highlights"
       onPointerDown={startSwipe}
@@ -262,7 +292,7 @@ function DesktopHeroCarousel() {
                 type="button"
                 aria-expanded={showHowItWorks}
                 aria-controls="desktop-how-it-works-panel"
-                onClick={() => setShowHowItWorks((current) => !current)}
+                onClick={() => toggleGuide(!showHowItWorks)}
                 className={`${slide.id === "real-shots" ? "mt-6" : "mt-5"} inline-flex h-9 items-center gap-2 rounded-lg bg-[#087feb] px-4 text-[13px] font-bold text-white shadow-[0_0_0_1px_rgba(91,190,255,0.4)] transition-colors hover:bg-[#1692ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--live)] md:mt-3`}
               >
                 How It Works

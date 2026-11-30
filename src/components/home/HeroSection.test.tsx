@@ -1,12 +1,26 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { HeroSection } from "./HeroSection";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 
 vi.mock("next/image", () => ({ default: () => <span /> }));
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+test("a friend's selection opens the walkthrough, then returns to their chosen highlight", () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const { container } = render(<PersonalDemoSession active><HeroSection /></PersonalDemoSession>);
+  const select = (detail: string) => fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail }));
+  select("guide:3");
+  expect(screen.getByRole("region", { name: "How ZeroLoss works" })).toBeTruthy();
+  select("guide:3");
+  expect(container.querySelector("[data-demo-chosen-detail]")?.getAttribute("data-demo-chosen-detail")).toBe("guide:3");
+  select("hero:2");
+  expect(screen.queryByRole("region", { name: "How ZeroLoss works" })).toBeNull();
+  expect(container.querySelector("article[aria-hidden=false]")?.getAttribute("aria-label")).toBe("2 of 3");
 });
 
 test.each([false, true])("How It Works keeps a compact close control outside the moving slides (desktop: %s)", (desktop) => {
