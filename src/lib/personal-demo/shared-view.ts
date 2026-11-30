@@ -71,6 +71,9 @@ const keys = new Set([
 const origin = "https://demo.invalid";
 
 function sharedShoppingReturn(value: string) {
+  // Keep the receipt's canonical parameter order. The product page validates
+  // the transaction and its matching anchor together when rebuilding Back.
+  if (value.startsWith("/account/wallet?")) return productBrowseReturnPath(value);
   if (value.split("?")[0] === "/account/favorites") {
     const favorite = productBrowseReturnPath(value);
     if (!favorite) return null;

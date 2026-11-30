@@ -25,6 +25,20 @@ describe("shopping views shared between demo devices", () => {
     const browse = "/items/ps5?" + new URLSearchParams({ from: "/browse?q=Sony", quantity: "2" });
     expect(detachedProductPath(browse + "&transaction=old")).toBe(browse);
   });
+  it("keeps the same wallet transaction through a product detour only while using that wallet", () => {
+    const id = "aabbccdd-1234-4321-9123-001122334455";
+    const receipt = "/account/wallet?view=history&transaction=" + id + "&walletView=1#transaction-" + id;
+    const paths = [["/free-entry?offering=ps5", "from"], ["/items/ps5?quantity=2", "from"], ["/account/wallet?review=entry", "browse"]];
+    for (const [path, key] of paths) {
+      const shared = (from: string) => new URL(sharedDestination(path + "&" + new URLSearchParams({ [key]: from }))!, "https://demo.invalid").searchParams.get(key);
+      expect(shared(receipt)).toBe(receipt);
+      expect(shared(receipt.replace("#transaction-", "&name=private#transaction-"))).toBeNull();
+      expect(shared(receipt.replace("#transaction-", "#wrong-"))).toBeNull();
+    }
+    const query = new URLSearchParams({ from: receipt });
+    expect(detachedProductPath("/items/ps5?" + query)).toBe("/items/ps5");
+    expect(detachedInstructionsPath("/free-entry?offering=ps5&" + query)).toBe("/free-entry?offering=ps5#free-entry-intro");
+  });
   it("carries the expired prize and the selected expired entry only on their corresponding screens", () => {
     const id = "ent_" + "1".repeat(32);
     const declined = "/account/declined-offers?from=expired-rewards&rewardPrize=netflix-25";
