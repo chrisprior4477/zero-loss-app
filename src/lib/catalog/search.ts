@@ -462,7 +462,7 @@ export function searchCatalogMatches(
   if ((!tokens.length && !values.size && !budget && entryPrice === null && !excludedValues.size) || tokens.length > maxCatalogSearchTerms) return [];
   const giftCards = /\bgift card\b/.test(normalizedQuery);
   const headphones = /\bheadphones?\b/.test(normalizedQuery);
-  const television = tokens.includes("tv") || tokens.includes("television");
+  const television = (tokens.includes("tv") || tokens.includes("television")) && !catalogMerchant(text, products);
   const accessoryQuery = television ? /\b(?:tv|television)s?\s+(?:(?:wall|table)\s+)?(stand|mount|remote|antenna)s?\b|\b(stand|mount|remote|antenna)s?\s+for\s+(?:(?:a|the)\s+)?(?:tv|television)s?\b/.exec(normalizedQuery) : null;
   const televisionAccessory = accessoryQuery?.[1] ?? accessoryQuery?.[2];
   const televisionSize = television ? /\b\d+ inch\b/.exec(normalizedQuery)?.[0] : undefined;

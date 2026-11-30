@@ -559,9 +559,17 @@ export function SharedDemoView({
         lastSurface = panel;
         return;
       }
+      const destination = new URL(target.url, location.origin);
+      // A presenter can already be on this ticket when a guest undoes a hold.
+      // Reopening its ordinary overview would erase the guest's just-confirmed refund.
+      if (target.surface === "page" && target.url !== url && destination.pathname === location.pathname &&
+          !destination.searchParams.has("review") && destination.hash === "#entry-details-intro" &&
+          document.querySelector("[data-demo-local-undo]")) {
+        stopWaiting();
+        return;
+      }
       waitingSince ||= Date.now();
       if (Date.now() - waitingSince >= 850 && !localReview() && !announced) showWaiting();
-      const destination = new URL(target.url, location.origin);
       const browse = destination.searchParams.get("rewardBrowse");
       const reward = destination.searchParams.get("reward");
       if (destination.pathname === "/account/wallet" && browse && reward) rememberResultOrigin(reward, browse);

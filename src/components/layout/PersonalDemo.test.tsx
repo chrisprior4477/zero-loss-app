@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import Link from "next/link";
 import { PersonalDemo } from "./PersonalDemo";
@@ -59,6 +59,88 @@ test.each([true, false])("a healthy room read retries a stranded account screen 
   mounted.rerender(page(true));
   await foreground();
   expect(router.refresh).toHaveBeenCalledTimes(guest ? 2 : 0);
+});
+
+test("a shared reward keeps its initial document until a second online room read", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const data = { code: "4827", guest: true, guests: 1, paired: false, sharing: true, balance: 500, view: null };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(data)));
+  const online = vi.spyOn(navigator, "onLine", "get");
+  try {
+    render(<PersonalDemo hasDemoAccount />);
+    await screen.findByText("4827");
+    expect(router.refresh).not.toHaveBeenCalled();
+    online.mockReturnValue(false);
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(router.refresh).not.toHaveBeenCalled();
+    online.mockReturnValue(true);
+    fireEvent(window, new Event("online"));
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+  } finally { online.mockRestore(); }
+});
+
+test("a delayed personal link cannot put its manual copy field in another panel", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const data = { code: "4827", guest: false, guests: 0, paired: false, sharing: false, balance: 0 };
+  let finish!: (response: Response) => void;
+  const delayed = new Promise<Response>(resolve => { finish = resolve; });
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) =>
+    JSON.parse(String(init.body)).action === "share" ? delayed : Response.json(data)));
+  render(<PersonalDemo hasDemoAccount />);
+  fireEvent.click(await screen.findByRole("button", { name: "Try together" }));
+  fireEvent.click(screen.getByRole("button", { name: "Copy demo link to text" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+  fireEvent.click(screen.getByRole("button", { name: /Demo · 4827/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Use on my desktop" }));
+  await act(async () => { finish(Response.json({ ...data, sharing: true, token: "example" })); });
+  expect(screen.getByRole("heading", { name: "Continue on your desktop" })).toBeTruthy();
+  expect(screen.queryByRole("textbox", { name: "Link to copy" })).toBeNull();
+  expect(screen.queryByText(/paste it into/i)).toBeNull();
+});
+
+test("an old approval error clears when the next device is waiting", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let pending = "aaaaaaa1-1111-4111-8111-111111111111";
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) =>
+    JSON.parse(String(init.body)).action === "allow" ? Response.json({ message: "This request expired." }, { status: 409 }) :
+      Response.json({ code: "4827", guest: false, guests: 0, pending, balance: 0 })));
+  render(<PersonalDemo hasDemoAccount />);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect device" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("This request expired.");
+  pending = "bbbbbbb2-2222-4222-8222-222222222222";
+  fireEvent(window, new Event("focus"));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(screen.getByRole("button", { name: "Connect device" })).toHaveProperty("disabled", false);
+});
+
+test("joining one friend's demo preserves a second text opened during the first join", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const first = "a".repeat(64) + "." + "b".repeat(64);
+  const second = "c".repeat(64) + "." + "d".repeat(64);
+  const data = { code: "1111", guest: false, guests: 0, balance: 0 };
+  let finish!: (response: Response) => void;
+  const joining = new Promise<Response>(resolve => { finish = resolve; });
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const { action, value } = JSON.parse(String(init.body));
+    if (action === "join") return joining;
+    if (action === "inspect") return Response.json({ sharedCode: value === first ? "2222" : "3333" });
+    return Response.json(data);
+  }));
+  history.replaceState({}, "", "/#demo-invite=" + first);
+  render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("heading", { name: "Join demo 2222?" });
+  fireEvent.click(screen.getByRole("button", { name: "Join your friend’s demo" }));
+  history.pushState({}, "", "/#demo-invite=" + second);
+  fireEvent(window, new Event("hashchange"));
+  data.code = "2222";
+  data.guest = true;
+  await act(async () => { finish(Response.json(data)); });
+  expect(location.hash).toBe("#demo-invite=" + second);
+  fireEvent(window, new Event("focus"));
+  await screen.findByRole("heading", { name: "Join demo 3333?" });
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
 });
 
 test("a guest leaves the previous grocery card when the presenter reopens the same category", async () => {

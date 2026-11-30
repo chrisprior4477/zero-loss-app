@@ -185,6 +185,7 @@ test("Undo releases the existing hold and requires a fresh review and approval",
   render(<EntryPageActions {...props} initialReceipt={request} />);
   fireEvent.click(screen.getByRole("button", { name: "Undo entry" }));
   await screen.findByText(/This submission was not entered/);
+  expect(screen.getByLabelText("Additional entry checkout").hasAttribute("data-demo-local-undo")).toBe(true);
   expect(resolvePendingEntryRequest).toHaveBeenCalledWith(request.requestId, true);
   expect(screen.queryByRole("checkbox", { name: /approve this demo entry transaction/i })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Review entries again" }));

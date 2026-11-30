@@ -78,6 +78,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
   const [actionError, setActionError] = useState("");
   const [result, setResult] = useState<PreviewEntryActionState>({ status: "idle" });
   const [receipt, setReceipt] = useState<EntryRequest | null>(initialReceipt);
+  const [localUndoId, setLocalUndoId] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [submissionKey, setSubmissionKey] = useState(requestKey);
   const [latestRequestId, setLatestRequestId] = useState(initialReceipt?.requestId ?? requestHead.requestId);
@@ -392,6 +393,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
 
   async function resolveEntry(undo: boolean) {
     if (!receipt || receipt.status !== "pending" || working) return;
+    if (undo) setLocalUndoId(receipt.requestId);
     setWorking(true);
     setActionError("");
     try {
@@ -470,7 +472,9 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
             {typedLimit === quantity && typedLimit === maxQuantity ? <span role="status">Only {typedLimit} more {typedLimit === 1 ? "entry is" : "entries are"} available. Your quantity was adjusted.</span> : null}
           </div> : null}
           {!checkoutOpen && reviewing ? <button ref={reviewControl} type="button" className={styles.primaryLink} onClick={openReview} disabled={invalidQuantity !== null}>Add {quantity === 1 ? "more entries" : `${quantity} more entries`} to {shortPrizeName(slug, itemTitle)}</button> : null}
-          {checkoutOpen ? <div data-demo-review={(reviewing && localReview) || busy || uncertain || undefined} id="additional-entry-checkout" ref={checkout} tabIndex={-1} className={styles.inlineCheckout} data-phase={receipt?.status ?? result.status} data-landing-align={reviewing ? "center" : "start"} aria-label="Additional entry checkout">
+          {checkoutOpen ? <div data-demo-review={(reviewing && localReview) || busy || uncertain || undefined}
+            data-demo-local-undo={receipt?.status === "cancelled" && receipt.requestId === localUndoId || undefined}
+            id="additional-entry-checkout" ref={checkout} tabIndex={-1} className={styles.inlineCheckout} data-phase={receipt?.status ?? result.status} data-landing-align={reviewing ? "center" : "start"} aria-label="Additional entry checkout">
             {reviewing ? <>
             <div className={styles.reviewPrize}>
               <Image src={itemImage} alt={itemTitle} width={64} height={64} />

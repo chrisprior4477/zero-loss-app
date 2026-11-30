@@ -353,6 +353,7 @@ describe("Browse search results", () => {
     expect(screen.getByRole("searchbox", { name: "Search Gift Cards" })).toHaveProperty("value", "Best Buy");
     fireEvent.click(topOptions().getByRole("button", { name: /Filter & sort/ }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("radio", { name: "Highest prize value" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Apply filters" }));
     expect(navigation.replace).toHaveBeenLastCalledWith("/browse?maxValue=75&category=gift-cards&q=Best+Buy&sort=value-high#search-results", { scroll: false });
   });
 

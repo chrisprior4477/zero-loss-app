@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ACCOUNT_REFRESH_RELEASED_EVENT, isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import { useDialogBack } from "@/components/account/useDialogBack";
@@ -178,6 +178,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const [error, setError] = useState(""),
     [message, setMessage] = useState(""),
     [copied, setCopied] = useState<CopyResult | null>(null);
+  const [pairingError, setPairingError] = useState<{ request: string; message: string } | null>(null);
+  const copyContext = useRef(0);
+  useLayoutEffect(() => () => { copyContext.current++; }, [panel, demo?.code]);
   const copyFeedback = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!copied) return;
@@ -203,6 +206,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const invitationPanel = useRef<"join" | "invite-ended">("join");
   const invite = useRef(""),
     pendingRefresh = useRef(false);
+  const refreshAfterNextRead = useRef(false);
   const retriedAccountPage = useRef<string | null>(null);
   const authPage = /^\/(login|signup|auth|reset-password|forgot-password)(\/|$)/.test(pathname);
   const showTip = useCallback((manual = false) => {
@@ -246,6 +250,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       const previous = current.current;
       const ended = data.notice?.kind === "ended" && previous?.notice?.kind !== "ended";
       const walletChanged = previous != null && previous.code !== data.code;
+      if (previous?.pending && previous.pending !== data.pending) setPairingError(null);
       const leftInAnotherTab = action === "state" && previous?.guest && !data.guest && previous.code !== data.code && !ended;
       const returning = action === "home" || (action === "leave" && previous?.guest) || leftInAnotherTab;
       const detachOldWallet = returning || ended || walletChanged;
@@ -344,14 +349,20 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           previous.balance !== data.balance)
       )
         pendingRefresh.current = true;
-      else if (!previous && (data.guest || data.paired || data.guests > 0)) pendingRefresh.current = true;
+      // The first snapshot arrives while the server-rendered page is still opening.
+      // Reconcile the baseline on the next healthy read, keeping the rendered page if Wi-Fi drops.
+      if (!previous && (data.guest || data.paired || data.guests > 0)) refreshAfterNextRead.current = true;
       // A shared room can recover while one phone still shows a failed
       // account read. Retry that read once, without replaying any action.
       const failedPage = (data.guest || data.paired || data.guests > 0) && document.querySelector("[data-account-session-retry]")
         ? data.code + location.pathname + location.search : null;
       if (failedPage && failedPage !== retriedAccountPage.current && !walletChanged) pendingRefresh.current = true;
       retriedAccountPage.current = failedPage;
-      if (pendingRefresh.current && !isAccountRefreshHeld()) {
+      if (refreshAfterNextRead.current && (walletChanged || failedPage || (previous && action === "state" && navigator.onLine))) {
+        refreshAfterNextRead.current = false;
+        if (!walletChanged) pendingRefresh.current = true;
+      }
+      if (pendingRefresh.current && navigator.onLine && !isAccountRefreshHeld()) {
         pendingRefresh.current = false;
         router.refresh();
       }
@@ -360,7 +371,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   );
   useEffect(() => {
     const release = () => {
-      if (pendingRefresh.current && !isAccountRefreshHeld()) {
+      if (pendingRefresh.current && navigator.onLine && !isAccountRefreshHeld()) {
         pendingRefresh.current = false;
         router.refresh();
       }
@@ -576,16 +587,20 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   }, [panel, demo?.code]);
   const act = async (action: string, value = "", next: Panel = "menu") => {
     if (inFlight.current) return;
+    const startedWithInvite = incomingToken.current;
     inFlight.current = true;
     version.current++;
     setBusy(true);
     setError("");
+    setPairingError(null);
     setMessage("");
     setCopied(null);
     try {
       const data = await command(action, value);
       if (!data.code) throw Error("Reopen your demo and try again.");
-      if (action === "join" || action === "leave" || (action === "home" && panel === "join")) {
+      const latestInvite = linkInAddress() || incomingToken.current;
+      const newerInvite = latestInvite && latestInvite !== startedWithInvite;
+      if (!newerInvite && (action === "join" || action === "leave" || (action === "home" && panel === "join"))) {
         incomingToken.current = "";
         finishLink();
         invite.current = "";
@@ -600,18 +615,26 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       if (action === "home") setMessage("You’re back in your original demo wallet · " + data.code + ".");
       if (action === "allow") setMessage("Your other device is connected.");
       if (action === "ack") chip.current?.focus({ preventScroll: true });
+      if (newerInvite) {
+        incomingToken.current = latestInvite;
+        rememberIncoming(latestInvite);
+        setPanel("opening");
+      }
     } catch (e) {
+      if (action === "join" && incomingToken.current !== startedWithInvite) return;
       if (e instanceof InviteEnded) {
         invitationPanel.current = "invite-ended";
         setPanel("invite-ended");
       }
-      else setError(e instanceof Error ? e.message : "Try again.");
+      else if (action === "allow" || action === "deny") {
+        setPairingError({ request: value, message: e instanceof Error ? e.message : "Try again." });
+      } else setError(e instanceof Error ? e.message : "Try again.");
     } finally {
       inFlight.current = false;
       setBusy(false);
     }
   };
-  const transientPanel = ["menu", "share", "device", "entry", "wait", "approve", "end"].includes(panel);
+  const transientPanel = ["menu", "share", "device", "entry", "wait", "approve", "end", "tip"].includes(panel);
   const resolvePairing = (next: Panel) => {
     if (panel === "approve") void act("deny", demo?.pending ?? "", next);
     else if (panel === "wait") void act("cancel", "", next);
@@ -636,6 +659,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   }, [panel, close]);
   async function copy(personal: boolean) {
     if (inFlight.current) return;
+    const context = copyContext.current;
+    const stillHere = () => copyContext.current === context;
     inFlight.current = true;
     version.current++;
     setBusy(true);
@@ -664,6 +689,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         } catch {}
       }
       const url = await payload;
+      if (!stillHere()) return;
       if (!didCopy)
         try {
           await navigator.clipboard.writeText(url);
@@ -682,9 +708,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           field.remove();
         }
       }
-      setCopied({ personal, manual: didCopy ? null : url });
+      if (stillHere()) setCopied({ personal, manual: didCopy ? null : url });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn’t copy your link.");
+      if (stillHere()) setError(e instanceof Error ? e.message : "Couldn’t copy your link.");
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -741,6 +767,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     ended: "Your friend ended sharing",
     tip: "Your demo code is " + demo?.code,
   }[panel || "menu"];
+  const visibleError = panel === "approve" && pairingError && pairingError.request === demo?.pending ? pairingError.message : error;
   return (
     <div className={styles.dock} data-personal-demo-tools>
       {demo && hasDemoAccount && (demo.guest || demo.paired || demo.sharing || demo.guests > 0) && (
@@ -992,7 +1019,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                   <button disabled={busy} onClick={() => void act("revoke")}>
                     End sharing
                   </button>
-                  <button onClick={() => open("menu")}>Keep sharing</button>
+                  <button disabled={busy} onClick={() => open("menu")}>Keep sharing</button>
                 </div>
               </>
             )}
@@ -1076,9 +1103,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                 {message}
               </p>
             )}
-            {error && (
+            {visibleError && (
               <p className={styles.error} role="alert">
-                {error}{" "}
+                {visibleError}{" "}
                 {(!demo || panel === "opening") && (
                   <button
                     onClick={() => {
