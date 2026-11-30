@@ -941,7 +941,9 @@ export function DemoFundingRequests({ walletId, requests, sharedWeek, focusReque
   const visibleRequests = includeArchived ? requests : requests?.filter(request => !hidden.has(request.id));
   const needsCheck = (request: DemoFundingRequest) => request.reconciliation !== "reconciled" && !hidden.has(request.id);
   const depositsToCheck = visibleRequests?.filter(needsCheck) ?? [];
-  const week = !desktop && sharedWeek && !focusRequest && visibleRequests ? getDepositWeeks(visibleRequests, new Date().toISOString(), timeZone)?.weeks.find(row => new Date(row.start).toISOString().slice(0, 10) === sharedWeek) : undefined;
+  const week = !desktop && sharedWeek && visibleRequests ? getDepositWeeks(visibleRequests, new Date().toISOString(), timeZone)?.weeks.find(row =>
+    new Date(row.start).toISOString().slice(0, 10) === sharedWeek &&
+    (!focusRequest || row.receipts.some(request => request.idempotencyKey === focusRequest))) : undefined;
   const displayRequests = week ? week.receipts : visibleRequests?.filter(request => !needsCheck(request));
   if (desktop) displayRequests?.sort((a, b) =>
     Date.parse(b.postedAt ?? b.created_at) - Date.parse(a.postedAt ?? a.created_at) || b.id.localeCompare(a.id));

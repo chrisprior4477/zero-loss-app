@@ -12,6 +12,21 @@ function openMobileCards() {
   fireEvent.click(screen.getByRole("button", { name: "Manage saved cards", expanded: false }));
 }
 
+test("opening a phone receipt preserves its week, but an exact receipt outside that week stays reachable", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-29T18:00:00Z"));
+  try {
+    const rows = ["2026-11-26", "2026-11-18"].map((day, i) => ({
+      id: "receipt-" + i, amount: 200, currency: "USD" as const, status: "succeeded" as const,
+      reconciliation: "reconciled" as const, created_at: day + "T16:00:00Z", postedAt: day + "T16:00:00Z", idempotencyKey: "request-" + i,
+    }));
+    const { rerender } = render(<DemoFundingRequests requests={rows} sharedWeek="2026-11-23" focusRequest="request-0" />);
+    expect(screen.getByRole("heading", { name: /Payment deposits ·/ })).toBeTruthy();
+    rerender(<DemoFundingRequests requests={rows} sharedWeek="2026-11-23" focusRequest="request-1" />);
+    expect(screen.getByRole("heading", { name: "Payment deposits" })).toBeTruthy();
+  } finally { vi.useRealTimers(); }
+});
+
 const refreshCards: DemoCard[] = [
   { token: "demo_card_4242", lastFour: "4242", isDefault: true, isDepositDefault: true },
   { token: "demo_card_5556", lastFour: "5556", isDefault: false, isDepositDefault: false },
