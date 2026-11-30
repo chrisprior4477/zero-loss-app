@@ -642,6 +642,43 @@ test.each(["landed", "in flight", "newer remote", "private review"])("the remain
   } finally { vi.useRealTimers(); }
 });
 
+test.each(["reload", "different page", "other wallet", "new visit", "private draft"])("shopping while alone survives only the same tab's ordinary reload (%s)", async scenario => {
+  const desk = "/browse?q=desk", coffee = "/browse?q=coffee";
+  const view: DemoView = { seq: 8, source: "phone", url: desk, surface: "page", mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockResolvedValue(null);
+  const page = (standby: boolean, code = "4827") => <SharedDemoView code={code} canLeadInitially
+    followExistingView following={!standby} standby={standby} onShortfall={() => {}} paused={false} send={send} view={standby ? null : view} />;
+  const firstPage = (standby: boolean) => <>{scenario === "private draft" && standby && <dialog open data-demo-private-review />}{page(standby)}</>;
+  vi.useFakeTimers();
+  const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: scenario === "new visit" ? "navigate" : "reload", name: location.href }] as PerformanceNavigationTiming[]);
+  try {
+    const tick = () => act(() => vi.advanceTimersByTimeAsync(200));
+    history.replaceState({}, "", desk);
+    const first = render(firstPage(false));
+    await tick();
+    first.rerender(firstPage(true));
+    history.replaceState({}, "", coffee);
+    fireEvent(window, new Event("pagehide"));
+    const recorded = JSON.parse(sessionStorage.getItem("zl-paired-page-reload-4827") ?? "null");
+    if (scenario === "private draft") expect(recorded).toBeNull();
+    else expect(recorded).toMatchObject({ url: coffee, moved: true, view: { seq: 8, source: "phone" } });
+    first.unmount();
+    if (scenario === "different page") history.replaceState({}, "", "/browse?q=other");
+    const code = scenario === "other wallet" ? "9301" : "4827";
+    const restored = render(page(true, code));
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    restored.rerender(page(false, code));
+    await tick();
+    if (scenario === "reload") expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: coffee, baseSeq: 8 }));
+    else expect(send).not.toHaveBeenCalled();
+  } finally {
+    sessionStorage.removeItem("zl-paired-page-reload-4827");
+    navigation.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 test("the search submit and landing share one saved view when the server reply is lost", async () => {
   history.replaceState({}, "", "/browse?q=books");
   const url = "/browse?q=tea#search-results";

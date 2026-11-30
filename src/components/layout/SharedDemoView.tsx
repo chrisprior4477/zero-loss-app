@@ -170,6 +170,26 @@ function submittedShoppingPage(event: Event) {
     (pathname === "/account/favorites" && searchParams.has("share")) ? url : null;
 }
 
+type SoloPage = {
+  start: string | null;
+  view: Pick<DemoView, "seq" | "source"> | null;
+  submitted?: { from: string | null; url: string };
+};
+
+function readSoloReload(key: string): SoloPage | null {
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    sessionStorage.removeItem(key);
+    const record = JSON.parse(raw);
+    const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (navigation?.type !== "reload" || !record.url || record.url !== here() ||
+        !Number.isFinite(record.at) || Date.now() - record.at > 20 * 60_000 ||
+        (record.view && (!Number.isSafeInteger(record.view.seq) || typeof record.view.source !== "string"))) return null;
+    return { start: record.moved ? null : record.url, view: record.view ?? null };
+  } catch { return null; }
+}
+
 export function SharedDemoView({
   code,
   standby = false,
@@ -199,28 +219,38 @@ export function SharedDemoView({
 }) {
   const router = useRouter();
   const [catchingUp, setCatchingUp] = useState<"busy" | "settled" | null>(null);
-  const lastRoomView = useRef<DemoView | null | undefined>(undefined);
-  const soloPage = useRef<{
-    start: string | null;
-    view: DemoView | null;
-    submitted?: { from: string | null; url: string };
-  } | null>(null);
+  const lastRoomView = useRef<SoloPage["view"] | undefined>(undefined);
+  const soloPage = useRef<SoloPage | null>(null);
   const latest = useRef({ canLeadInitially, followExistingView, following, view, paused, onFundingReview, onEntrySelection, onShortfall });
   useEffect(() => {
     latest.current = { canLeadInitially, followExistingView, following, view, paused, onFundingReview, onEntrySelection, onShortfall };
   }, [canLeadInitially, followExistingView, following, view, paused, onFundingReview, onEntrySelection, onShortfall]);
   useEffect(() => {
+    const reloadKey = "zl-paired-page-reload-" + code;
+    if (lastRoomView.current === undefined && !soloPage.current) soloPage.current = readSoloReload(reloadKey);
     if (standby) {
       // Only remember a handoff for a tab that actually participated in this room.
       // While alone, there is no presenter loop and no outgoing activity.
-      if (lastRoomView.current === undefined) return;
-      const solo = soloPage.current = { start: here(), view: lastRoomView.current };
+      if (lastRoomView.current === undefined && !soloPage.current) return;
+      const solo = soloPage.current ??= { start: here(), view: lastRoomView.current ?? null };
       const choose = (event: Event) => {
         const url = submittedShoppingPage(event);
         if (url && !localReview()) soloPage.current = { ...solo, submitted: { from: here(), url } };
       };
+      function rememberReload() {
+        const url = here();
+        if (!url || localReview()) return;
+        // Save only the committed address and the last room version in this tab.
+        // Private drafts and taps never enter the reload record.
+        const view = solo.view && { seq: solo.view.seq, source: solo.view.source };
+        try { sessionStorage.setItem(reloadKey, JSON.stringify({ url, moved: url !== solo.start, view, at: Date.now() })); } catch {}
+      }
       window.addEventListener(SHARED_SHOPPING_DESTINATION, choose);
-      return () => window.removeEventListener(SHARED_SHOPPING_DESTINATION, choose);
+      window.addEventListener("pagehide", rememberReload);
+      return () => {
+        window.removeEventListener(SHARED_SHOPPING_DESTINATION, choose);
+        window.removeEventListener("pagehide", rememberReload);
+      };
     }
     const source = (tabId ??= crypto.randomUUID());
     let live = true,
