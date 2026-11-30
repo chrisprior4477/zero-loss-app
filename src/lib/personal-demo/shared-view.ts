@@ -89,7 +89,7 @@ export function detachedProductPath(href: string) {
   if (from && isPublicShoppingOrigin(from) && productBrowseReturnPath(from)) clean.searchParams.set("from", from);
   const quantity = parseEntryQuantity(url.searchParams.get("quantity"));
   if (quantity !== null) clean.searchParams.set("quantity", String(quantity));
-  if (/^#(?:product-[a-z-]+|entry-checkout)$/.test(url.hash)) clean.hash = url.hash;
+  if (/^#(?:product-[a-z-]+|enter-entry|entry-(?:checkout|action|quantity))$/.test(url.hash)) clean.hash = url.hash;
   return clean.pathname + clean.search + clean.hash;
 }
 

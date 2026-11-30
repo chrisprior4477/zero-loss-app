@@ -381,6 +381,9 @@ export function SharedDemoView({
       if (!localReview() && event.isTrusted && (event.key === "Escape" || event.key === "Enter")) back();
     }
     function edit(event: Event) {
+      // The native amount picker commits on change. Keyboard focus can stay
+      // on it while a friend takes the next turn choosing a preset.
+      if (event.target instanceof HTMLSelectElement && event.target.id === "demo-funding-amount") return;
       // Choosing a checkout quantity commits immediately. The radio can keep
       // keyboard focus while a friend takes over and changes the selection.
       if (event.isTrusted && event.target instanceof HTMLInputElement && event.target.closest("dialog[open] form[data-demo-filter-draft]")) {
@@ -487,7 +490,7 @@ export function SharedDemoView({
           // Mobile has the same deposit in Payment deposits, without the weekly chart.
           const address = new URL(remote.url, location.origin);
           if (address.pathname === "/account/wallet" && (address.searchParams.has("depositWeek") || address.hash === "#weekly-deposit-heading") &&
-              !address.searchParams.has("weeklyDeposit") && !address.searchParams.has("transaction")) {
+              !["weeklyDeposit", "transaction", "depositRow", "deposit"].some(key => address.searchParams.has(key))) {
             const desktop = window.matchMedia("(min-width: 1024px)").matches;
             if (!desktop) address.searchParams.set("panel", "deposits");
             address.hash = desktop ? "weekly-deposit-heading" : "payment-deposits";
