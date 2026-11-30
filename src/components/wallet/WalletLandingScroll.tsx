@@ -35,8 +35,10 @@ export function WalletHistoryLandingScroll({ walletId, selectedId, selectedReque
 }) {
   useEffect(() => {
     function normalizeHistoryHash() {
-      if (window.location.pathname !== "/account/wallet" || !/^#transactions(?:#transactions)+$/.test(window.location.hash)) return;
-      window.history.replaceState(window.history.state, "", "#transactions");
+      if (window.location.pathname !== "/account/wallet") return;
+      const parts = window.location.hash.slice(1).split("#");
+      if (parts.length < 2 || !["transactions", "balance"].includes(parts[0]) || !parts.every(part => part === parts[0])) return;
+      window.history.replaceState(window.history.state, "", "#" + parts[0]);
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     }
     normalizeHistoryHash();

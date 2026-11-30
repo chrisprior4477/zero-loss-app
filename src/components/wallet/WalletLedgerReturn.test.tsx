@@ -65,11 +65,11 @@ test("browser Back restores a transaction search draft without applying it", () 
   expect(screen.getByText("Showing 1–5 of 12 transactions")).toBeTruthy();
 });
 
-test("a duplicated Wallet history fragment is corrected without adding a history step", () => {
-  window.history.replaceState({ frameworkState: "keep" }, "", href + "#transactions");
+test.each(["transactions", "balance"])("a duplicated Wallet %s fragment is corrected without adding a history step", fragment => {
+  window.history.replaceState({ frameworkState: "keep" }, "", "/account/wallet?view=history#" + fragment + "#" + fragment);
   const historyLength = window.history.length;
   render(<WalletHistoryLandingScroll enabled target="transactions" />);
-  expect(window.location.hash).toBe("#transactions");
+  expect(window.location.hash).toBe("#" + fragment);
   expect(window.history.state.frameworkState).toBe("keep");
   expect(window.history.length).toBe(historyLength);
 });
