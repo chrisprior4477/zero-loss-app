@@ -388,6 +388,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       document.removeEventListener("visibilitychange", retry);
     };
   }, [inviteOnly, registered, authPage, router]);
+  const reconcileSharingReview = useEffectEvent((data: Demo) => {
+    if (panel !== "end" || current.current?.code !== data.code || data.sharing) return;
+    setPanel("menu");
+    setError("");
+    setMessage("Guest sharing ended.");
+  });
   useEffect(() => {
     if (registered || authPage || inviteOnly && !linkInAddress() && !incomingToken.current) return;
     if (linkInAddress()) rememberIncoming(linkInAddress());
@@ -407,6 +413,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         if (!live || epoch !== version.current || data.registered || !data.code) return;
         if (linkInAddress() && !current.current) setPanel("opening");
         const first = !current.current;
+        if (first && !incomingToken.current) setError("");
+        reconcileSharingReview(data);
         update(data);
         const address = new URL(location.href);
         if (hasDemoAccount && address.pathname === "/" && address.searchParams.get("signedOut") === "1") {

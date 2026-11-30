@@ -7,8 +7,30 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => rou
 
 afterEach(() => {
   cleanup();
+  vi.clearAllMocks();
   history.replaceState({}, "", "/");
   vi.unstubAllGlobals();
+});
+
+test("a recovered connection clears its error and a paired owner's completed sharing decision closes the review", async () => {
+  let sharing = true;
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const fetchDemo = vi.fn().mockRejectedValueOnce(new Error("Connection interrupted")).mockImplementation(async () =>
+    Response.json({ code: "4827", guest: false, guests: sharing ? 1 : 0, paired: true, sharing, balance: 1200,
+      pending: null, waiting: false, notice: null, revision: null, activityRevision: null, view: null }));
+  vi.stubGlobal("fetch", fetchDemo);
+  render(<PersonalDemo hasDemoAccount />);
+  expect((await screen.findByRole("alert")).textContent).toContain("Connection interrupted");
+  fireEvent(window, new Event("online"));
+  await screen.findByRole("button", { name: "End guest sharing" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "End guest sharing" }));
+  expect(screen.getByRole("button", { name: "Keep sharing" })).toBeTruthy();
+  sharing = false;
+  fireEvent(window, new Event("focus"));
+  await screen.findByText("Guest sharing ended.");
+  expect(screen.queryByRole("button", { name: "End sharing" })).toBeNull();
+  expect(screen.getByRole("button", { name: /Share my demo with a friend/ })).toBeTruthy();
 });
 
 test("a signed-in recipient can copy an explicit invitation without switching accounts", async () => {
