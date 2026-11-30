@@ -5,7 +5,7 @@ import { PersonalDemo } from "./PersonalDemo";
 import { SharedDemoView } from "./SharedDemoView";
 import type { DemoView } from "@/lib/personal-demo/shared-view";
 
-const { router } = vi.hoisted(() => ({ router: { refresh: vi.fn(), replace: vi.fn() } }));
+const { router } = vi.hoisted(() => ({ router: { refresh: vi.fn(), replace: vi.fn(), push: vi.fn() } }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => router }));
 
 afterEach(() => {
@@ -72,6 +72,27 @@ test("a guest leaves the previous grocery card when the presenter reopens the sa
   render(<PersonalDemo hasDemoAccount />);
   await waitFor(() => expect(location.pathname + location.search + location.hash).toBe(url));
   expect(history.state.saved).toBe(true);
+});
+
+test("returning to an original demo after a full navigation rejoins its guest's current product", async () => {
+  history.replaceState({}, "", "/browse");
+  const product = "/items/exploding-kittens-original";
+  const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: location.href }] as PerformanceEntry[]);
+  const key = "zl-demo-wallet-return";
+  try {
+    sessionStorage.setItem(key, JSON.stringify({ code: "4827", action: "leave", at: Date.now() }));
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => Response.json({
+      code: "4827", guest: false, guests: 1, paired: false, sharing: true, balance: 1000, notice: null,
+      view: { seq: 12, source: "342f4ee4-f69b-4e27-910d-d65fae418805", surface: "page", url: product, mark: "", x: 500, y: 500 },
+    })));
+    render(<PersonalDemo hasDemoAccount />);
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(product));
+    expect(sessionStorage.getItem(key)).toBeNull();
+  } finally {
+    navigation.mockRestore();
+    sessionStorage.removeItem(key);
+  }
 });
 
 test("the buyer keeps the recovery address while the friend only receives a verified receipt", async () => {

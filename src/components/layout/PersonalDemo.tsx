@@ -144,6 +144,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     [panel, setPanel] = useState<Panel>("");
   const { setGuest } = usePersonalDemoGuest();
   const watchingSharedDemo = Boolean(demo && (demo.guest || demo.guests > 0 || demo.paired));
+  const [resumedRoom, setResumedRoom] = useState<string | null>(null);
   const lastDeposit = useRef<{ code: string; id?: string } | null>(null);
   const [fundsNotice, setFundsNotice] = useState("");
   const dismissFunds = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -253,6 +254,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       if (returning) {
         try { sessionStorage.setItem(returnNoticeKey, JSON.stringify({ code: data.code, action, at: Date.now() })); } catch {}
       }
+      if (returning && data.guests > 0) setResumedRoom(data.code);
+      else if (walletChanged || !data.guests) setResumedRoom(null);
       if (detachOldWallet && location.pathname === "/support" && location.search) {
         document.body.inert = true;
         window.addEventListener("pageshow", () => location.reload(), { once: true });
@@ -322,6 +325,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           const returned = JSON.parse(sessionStorage.getItem(returnNoticeKey) ?? "null");
           sessionStorage.removeItem(returnNoticeKey);
           if (returned?.code === data.code && Date.now() - returned.at < 120000) {
+            if (data.guests > 0) setResumedRoom(data.code);
             showFunds("You’re back in your own demo · " + data.code + ".");
           }
         } catch {}
@@ -745,7 +749,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           code={demo.code}
           canLeadInitially={!demo.guest && demo.notice?.kind !== "connected"}
           following={watchingSharedDemo}
-          followExistingView={demo.guest || demo.paired || demo.notice?.kind === "connected"}
+          followExistingView={demo.guest || demo.paired || demo.notice?.kind === "connected" || resumedRoom === demo.code}
           onShortfall={(kind, cents) => showFunds("Your friend needs " + money(cents) + " more to " + (kind === "entry" ? "enter this prize." : "complete this purchase."))}
           view={demo.view}
           paused={connectionPaused || ["opening", "invite-ended", "join", "entry", "end", "ended", "approve", "wait"].includes(panel)}
