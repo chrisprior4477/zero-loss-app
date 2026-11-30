@@ -627,6 +627,28 @@ test("Back to wallet from an edited funding card takes companions to the request
   } finally { capture.mockRestore(); }
 });
 
+test("a wallet link handled locally before the shared click listener still takes the next turn", async () => {
+  const destination = "/account/wallet?landing=balance&view=history#balance";
+  history.replaceState({}, "", destination);
+  const friend: DemoView = { seq: 12, source: "friend", surface: "page", url: "/browse?q=Sony", mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockResolvedValueOnce({ ...friend, seq: 13 }).mockImplementation(async value => ({ ...value, seq: 14 }));
+  const capture = vi.spyOn(document, "addEventListener");
+  try {
+    render(<SharedDemoView code="4827" canLeadInitially={false} followExistingView following onShortfall={() => {}} paused={false} send={send} view={friend} />);
+    // WalletPaymentMethods has already opened #balance and unmounted the editor.
+    const link = document.createElement("a");
+    link.href = destination;
+    link.setAttribute("data-demo-card-return", "");
+    const click = capture.mock.calls.find(([type, , options]) => type === "click" && options === true)?.[1];
+    if (typeof click !== "function") throw new Error("Missing shared navigation listener");
+    click.call(document, { target: link, isTrusted: true, button: 0, defaultPrevented: true } as unknown as MouseEvent);
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send.mock.calls.map(([view]) => [view.url, view.mark, view.baseSeq])).toEqual([
+      [destination, "", 12], [destination, "", 13],
+    ]);
+  } finally { capture.mockRestore(); }
+});
+
 test.each([false, true])("a private return retries a missed presenter change once unless the visitor leaves again (%s)", async cancel => {
   history.replaceState({}, "", "/support#report-problem");
   const previous: DemoView = { seq: 5, source: "other-browser", surface: "page", url: "/account/orders", mark: "", x: 500, y: 500 };
