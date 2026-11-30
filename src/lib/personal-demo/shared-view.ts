@@ -202,6 +202,8 @@ export function sharedDestination(input: string): string | null {
       result.searchParams.set(key, value);
     if (url.pathname === "/account/entries" && key === "viewed" && /^ent_[a-f0-9]{32}$/.test(value))
       result.searchParams.set(key, value);
+    if (url.pathname === "/account/entries" && key === "viewedReward" && shareUuid.test(value))
+      result.searchParams.set(key, value);
     if (url.pathname === "/account/favorites" && ((key === "item" && /^[a-z0-9-]{1,120}$/.test(value)) || (key === "watch" && value === "1")))
       result.searchParams.set(key, value);
     if ((key === "fromUpdates" && value === "1") || (key === "updateCategory" && /^(wins|options|entries|support|shared|saved)$/.test(value)))
@@ -297,6 +299,11 @@ function validPageDetail(url: string, detail: string) {
     (detail === "groups:" || detail.slice(7).split(",").every(validGroupNotice))) ||
     (/^group:[01]:/.test(detail) && validGroupNotice(detail.slice(8)));
   if (path === "/account/orders") return /^order(?:-page)?:[a-zA-Z0-9_-]{1,125}$/.test(detail);
+  if (path === "/account/entries" && detail.startsWith("activity:")) {
+    const key = detail.slice(9);
+    return shareUuid.test(key) || /^ent_[a-f0-9]{32}$/.test(key) ||
+      /^(active|completion|prize|completed):[a-z0-9-]{1,120}$/.test(key);
+  }
   if (path === "/faq") return /^faq:(all|entries|wallet|rewards|account|support):(?:[01]{1,125}|s:[A-Za-z0-9+/]{0,128}={0,2})$/.test(detail);
   return false;
 }

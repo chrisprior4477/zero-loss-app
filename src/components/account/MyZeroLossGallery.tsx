@@ -15,6 +15,8 @@ import { PurchaseOptionSummary } from "./PurchaseOptionSummary";
 import { RepeatPurchaseStamp } from "./RepeatPurchaseStamp";
 import type { PurchaseStamp } from "@/lib/account/repeat-purchase";
 import { activityViewReturnKey, readActivityViewReturn, type ActivityViewReturn } from "@/lib/account/activity-view-return";
+import { revealBelowHeader } from "@/lib/account/landing-position";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 
 const labels = { active: "Still open", prize: "You won", completion: "Purchase option", completed: "Completed" };
 type GalleryGroup = { key: string; entries: ActivityItem[] };
@@ -55,6 +57,8 @@ function action(item: ActivityItem) {
 export function MyZeroLossGallery({ ownerId, items, purchaseStamps, filter, metricsBySlug, canClearDemoEntries = false, viewedEntryId, viewedRewardId, checkout }: { ownerId?: string; items: ActivityItem[]; purchaseStamps?: Record<string, PurchaseStamp>; filter: ActivityFilter; metricsBySlug: Record<string, ActivityOfferMetrics>; canClearDemoEntries?: boolean; viewedEntryId?: string; viewedRewardId?: string; checkout?: { receipt: string; rewardIds: string[] } }) {
   const groups = groupGalleryEntries(items);
   const track = useRef<HTMLDivElement>(null);
+  const personalDemo = usePersonalDemoSession();
+  const choosingCard = useRef(false);
   const drag = useRef({ active: false, moved: false, pointerId: -1, startScrollLeft: 0, startX: 0 });
   const [dragging, setDragging] = useState(false);
   const [view, setView] = useState({ start: 0, end: groups.length - 1, previous: false, next: false });
@@ -67,6 +71,7 @@ export function MyZeroLossGallery({ ownerId, items, purchaseStamps, filter, metr
     const element = track.current;
     const card = element?.firstElementChild as HTMLElement | null;
     if (element && card) {
+      choosingCard.current = true;
       const gap = parseFloat(getComputedStyle(element).columnGap) || 0;
       element.scrollBy({ left: direction * (card.getBoundingClientRect().width + gap), behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     }
@@ -80,6 +85,54 @@ export function MyZeroLossGallery({ ownerId, items, purchaseStamps, filter, metr
     const visible = cards.map((card, index) => ({ bounds: card.getBoundingClientRect(), index })).filter(({ bounds: card }) => Math.min(card.right, bounds.right) - Math.max(card.left, bounds.left) >= card.width * .5);
     setView({ start: visible[0]?.index ?? 0, end: visible.at(-1)?.index ?? groups.length - 1, previous: element.scrollLeft > 2, next: element.scrollWidth - element.clientWidth - element.scrollLeft > 2 });
   }, [groups.length, setView]);
+
+  useEffect(() => {
+    const rail = track.current;
+    if (!rail || !personalDemo) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const cards = () => Array.from(rail.querySelectorAll<HTMLElement>("[data-activity-return-key]"));
+    const present = () => {
+      if (!choosingCard.current) return;
+      choosingCard.current = false;
+      const left = rail.getBoundingClientRect().left;
+      // A phone and desktop may put different numbers of tickets in a column.
+      const closest = cards().reduce<HTMLElement | null>((best, card) =>
+        !best || Math.abs(card.getBoundingClientRect().left - left) < Math.abs(best.getBoundingClientRect().left - left) ? card : best, null);
+      const key = closest?.dataset.activityReturnKey;
+      if (!key || rail.dataset.demoPageDetail === "activity:" + key) return;
+      rail.dataset.demoPageDetail = "activity:" + key;
+      window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
+    };
+    const scrolled = () => {
+      clearTimeout(timer);
+      if (choosingCard.current) timer = setTimeout(present, 150);
+    };
+    const follow = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      if (!detail.startsWith("activity:")) return;
+      const card = cards().find(el => el.dataset.activityReturnKey === detail.slice(9));
+      if (!card) return;
+      choosingCard.current = false;
+      clearTimeout(timer);
+      rail.dataset.demoPageDetail = detail;
+      rail.scrollLeft += card.getBoundingClientRect().left - rail.getBoundingClientRect().left;
+      revealBelowHeader(card);
+    };
+    const begin = () => { choosingCard.current = true; };
+    rail.addEventListener("pointerdown", begin);
+    rail.addEventListener("wheel", begin, { passive: true });
+    rail.addEventListener("keydown", begin);
+    rail.addEventListener("scroll", scrolled, { passive: true });
+    window.addEventListener("zl-demo-follow-page-detail", follow);
+    return () => {
+      clearTimeout(timer);
+      rail.removeEventListener("pointerdown", begin);
+      rail.removeEventListener("wheel", begin);
+      rail.removeEventListener("keydown", begin);
+      rail.removeEventListener("scroll", scrolled);
+      window.removeEventListener("zl-demo-follow-page-detail", follow);
+    };
+  }, [personalDemo]);
 
   useLayoutEffect(() => {
     if (!ownerId) return;
@@ -99,6 +152,8 @@ export function MyZeroLossGallery({ ownerId, items, purchaseStamps, filter, metr
           if (interrupted || !rail || window.location.href !== saved.href) return;
           const card = Array.from(rail.querySelectorAll<HTMLElement>("[data-activity-return-key]")).find(card => card.dataset.activityReturnKey === saved.key);
           if (!card) return;
+          choosingCard.current = false;
+          rail.dataset.demoPageDetail = "activity:" + saved.key;
           rail.scrollLeft = saved.left;
           const bounds = rail.getBoundingClientRect(), box = card.getBoundingClientRect();
           // Keep the same ticket visible if the viewport changed while away.
@@ -129,6 +184,10 @@ export function MyZeroLossGallery({ ownerId, items, purchaseStamps, filter, metr
           || (viewedRewardId && element.dataset.activityRewardId === viewedRewardId));
       const completedPurchase = filter === "completed" && card?.dataset.purchaseCompleted === "true";
       const returningToTicket = completedPurchase || card?.dataset.status === "active" || card?.dataset.status === "prize" || card?.dataset.status === "completion";
+      if (card?.dataset.activityReturnKey && track.current) {
+        choosingCard.current = false;
+        track.current.dataset.demoPageDetail = "activity:" + card.dataset.activityReturnKey;
+      }
       card?.scrollIntoView?.({ block: returningToTicket ? "center" : "nearest", inline: "center", behavior: returningToTicket ? "instant" : "smooth" });
       if (returningToTicket) card?.focus({ preventScroll: true });
       setViewedEntry(viewedEntryId ?? null);
@@ -233,6 +292,7 @@ export function MyZeroLossGallery({ ownerId, items, purchaseStamps, filter, metr
         if (!ownerId || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
         if (!(anchor instanceof HTMLAnchorElement) || anchor.target && anchor.target !== "_self") return;
+        choosingCard.current = false;
         const key = anchor.dataset.activityReturnKey;
         if (!key) return;
         const saved: ActivityViewReturn = { ownerId, href: window.location.href, filter, key, left: track.current?.scrollLeft ?? 0,

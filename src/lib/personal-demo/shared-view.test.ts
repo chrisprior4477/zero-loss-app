@@ -5,6 +5,13 @@ import { readLedgerView } from "./ledger-view";
 import { retailerView } from "./retailer-view";
 
 describe("shopping views shared between demo devices", () => {
+  it("keeps the selected purchased card on a shared return to My Activity", () => {
+    const id = "2ff42a9e-e7b3-4ef3-abb3-b815c78b4580";
+    const href = "/account/entries?viewedReward=" + id + "#my-activity-filters";
+    expect(sharedDestination(href)).toBe(href);
+    expect(sharedDestination("/account/entries?viewedReward=invalid")).toBe("/account/entries");
+    expect(sharedDestination("/browse?viewedReward=" + id)).toBe("/browse");
+  });
   it("returns both participants to a saved entry after opening its Crew preview", () => {
     const from = "/account/entries/ent_" + "a".repeat(32) + "#entry-crew-share";
     const product = "/items/ps5?" + new URLSearchParams({ from });
