@@ -93,6 +93,29 @@ test("Crew push-downs stay open for their own controls and close after tapping e
   expect(screen.queryByRole("region", { name: "Maya's shared activity" })).toBeNull();
 });
 
+test("opening Crew discovery and closing a sample profile share the visible public step", () => {
+  render(<CrewAndWinnerPreview />);
+  const heading = document.getElementById("find-your-crew-heading")!;
+  fireEvent.click(screen.getAllByRole("button", { name: "Add to Your Crew" })[0]);
+  expect(heading.dataset.demoChosenDetail).toBe("crew:discovery:closed");
+  const discovery = screen.getByRole("region", { name: "Add to Your Crew discovery" });
+  fireEvent.click(within(discovery).getByRole("button", { name: "See Maya's sample prizes" }));
+  fireEvent.click(within(discovery).getByRole("button", { name: "Close Maya's shared activity" }));
+  expect(heading.dataset.demoChosenDetail).toBe("crew:discovery:closed");
+  const email = within(discovery).getByLabelText("Search by email address");
+  fireEvent.change(email, { target: { value: "visitor@example.invalid" } });
+  fireEvent.blur(email);
+  expect(discovery.dataset.demoReview).toBe("crew-contact");
+  expect(heading.dataset.demoChosenDetail).toBe("crew:discovery:closed");
+  fireEvent.change(email, { target: { value: "" } });
+  expect(discovery.hasAttribute("data-demo-review")).toBe(false);
+  fireEvent.click(within(discovery).getByRole("button", { name: "Close Crew search" }));
+  expect(heading.dataset.demoChosenDetail).toBe("crew:closed");
+  fireEvent.click(screen.getByRole("button", { name: "See Maya's prizes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Close Maya's shared activity" }));
+  expect(heading.dataset.demoChosenDetail).toBe("crew:closed");
+});
+
 test("Crew activity expands beneath the portraits without opening a page or dialog", () => {
   render(<CrewAndWinnerPreview />);
   fireEvent.click(screen.getByRole("button", { name: "See Maya's prizes" }));

@@ -405,7 +405,7 @@ export function SharedDemoView({
       // before this listener runs. The clicked link still identifies that choice.
       const cardReturn = el.hasAttribute("data-demo-card-return");
       if (cardReturn || !here() || localReview()) {
-        const reviewExit = cardReturn || el.matches("[data-funding-action]") || el.closest("[data-demo-postcard-draft]");
+        const reviewExit = cardReturn || el.matches("[data-funding-action], a[data-crew-home-prize]") || el.closest("[data-demo-postcard-draft]");
         if (!href || !latest.current.following || (localReview() && !reviewExit)) return;
         leavingFor = href;
         seen = Math.max(seen, latest.current.view?.seq ?? 0, conflict?.seq ?? 0);
@@ -550,6 +550,17 @@ export function SharedDemoView({
       stopWaiting();
     }
     function pageDetailEdited(event: Event) {
+      if (document.querySelector('[data-demo-review="crew-contact"]') &&
+          document.getElementById("find-your-crew-heading")?.dataset.demoChosenDetail === "crew:closed") {
+        const remote = latest.current.view;
+        // Dismissing contact details releases the page a companion chose while
+        // they were being entered. Publishing the close would send them back home.
+        if (target || (remote && remote.source !== source && remote.seq > seen)) {
+          localIntent = false;
+          pendingTap = lastPulse = null;
+          return;
+        }
+      }
       back(event);
       if (location.pathname !== "/account/wallet" || !latest.current.following || latest.current.paused || localReview()) return;
       const detail = surfaceDetail("page");

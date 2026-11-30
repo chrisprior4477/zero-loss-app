@@ -222,12 +222,12 @@ export function CrewAndWinnerPreview() {
 
   function openCrewSearch() {
     setSelectedCrew(null);
-    setCrewSearchOpen((current) => !current);
+    setCrewSearchOpen(!crewSearchOpen);
+    showPageChoice("find-your-crew-heading", crewSearchOpen ? "crew:closed" : "crew:discovery:closed", true);
   }
 
   function closeCrewSearch() {
-    if (document.getElementById("find-your-crew-heading")?.dataset.demoChosenDetail?.startsWith("crew:discovery:"))
-      showPageChoice("find-your-crew-heading", "crew:closed", true);
+    showPageChoice("find-your-crew-heading", "crew:closed", true);
     setCrewSearchOpen(false);
   }
 
@@ -306,7 +306,7 @@ export function CrewAndWinnerPreview() {
             <span>Add to Your<br />Crew</span>
           </button>
         </div>
-        {selectedCrew ? <SharedPicksConcept key={selectedCrew} person={selectedCrew} onClose={() => setSelectedCrew(null)} connectedOutline panelRef={activityPanelRef} /> : null}
+        {selectedCrew ? <SharedPicksConcept key={selectedCrew} person={selectedCrew} onClose={() => toggleCrewPrizes(selectedCrew)} connectedOutline panelRef={activityPanelRef} /> : null}
         {crewSearchOpen ? <CrewDiscoveryPanel onClose={closeCrewSearch} outerPanelRef={activityPanelRef} /> : null}
         {selectedCrew || crewSearchOpen ? <svg ref={outlineSvgRef} className={`${styles.crewOutline} ${crewSearchOpen ? styles.crewOutlineOrange : ""}`} aria-hidden="true" preserveAspectRatio="none"><path ref={outlinePathRef} fill="none" stroke={crewSearchOpen ? "#ff7417" : "#67f768"} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" /></svg> : null}
         </div>

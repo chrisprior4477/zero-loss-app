@@ -649,6 +649,27 @@ test("a wallet link handled locally before the shared click listener still takes
   } finally { capture.mockRestore(); }
 });
 
+test("finishing a private Crew contact draft resumes the other shopper's search", async () => {
+  history.replaceState({}, "", "/");
+  const next = "/browse?q=Nintendo";
+  const view: DemoView = { seq: 10, source: "friend", surface: "page", url: next, mark: "", x: 500, y: 500 };
+  const send = vi.fn();
+  const mounted = (editing: boolean) => <><h2 id="find-your-crew-heading" data-demo-chosen-detail="crew:closed" />
+    {editing && <section data-demo-review="crew-contact" />}
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following onShortfall={() => {}} paused={false} send={send} view={view} /></>;
+  vi.useFakeTimers();
+  try {
+    const page = render(mounted(true));
+    await act(() => vi.advanceTimersByTimeAsync(450));
+    expect(router.push).not.toHaveBeenCalledWith(next);
+    fireEvent(window, new Event("zl-demo-page-detail-edited"));
+    page.rerender(mounted(false));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(router.push).toHaveBeenCalledWith(next);
+    expect(send).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
 test.each([false, true])("a private return retries a missed presenter change once unless the visitor leaves again (%s)", async cancel => {
   history.replaceState({}, "", "/support#report-problem");
   const previous: DemoView = { seq: 5, source: "other-browser", surface: "page", url: "/account/orders", mark: "", x: 500, y: 500 };

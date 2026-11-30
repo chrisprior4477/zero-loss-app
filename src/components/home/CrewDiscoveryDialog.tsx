@@ -30,6 +30,7 @@ export function CrewDiscoveryPanel({ onClose, outerPanelRef }: { onClose: () => 
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [choosingContact, setChoosingContact] = useState(false);
   const searchVersion = useRef(0);
   const [selected, setSelected] = useState<SampleCrewName | null>(null);
   function chooseSample(name: SampleCrewName) {
@@ -218,6 +219,7 @@ export function CrewDiscoveryPanel({ onClose, outerPanelRef }: { onClose: () => 
   async function chooseContact() {
     const picker = (navigator as Navigator & { contacts?: ContactPicker }).contacts;
     if (!picker?.select) { setMessage("This browser doesn’t support choosing a phone contact. You can enter their details above instead."); return; }
+    setChoosingContact(true);
     try {
       const [contact] = await picker.select(["name", "email", "tel"], { multiple: false });
       if (!contact) return;
@@ -225,6 +227,7 @@ export function CrewDiscoveryPanel({ onClose, outerPanelRef }: { onClose: () => 
       setValues((current) => ({ name: contact.name?.[0] ?? current.name, phone: contact.tel?.[0] ?? current.phone, email: contact.email?.[0] ?? current.email }));
       setMessage("Contact selected. Review their details, then choose whether to add them to your Crew. Your address book was not uploaded.");
     } catch { setMessage("No contact was selected. You can enter their details manually."); }
+    finally { setChoosingContact(false); }
   }
 
   async function requestRealPerson(person: CrewSearchPerson) {
@@ -237,7 +240,8 @@ export function CrewDiscoveryPanel({ onClose, outerPanelRef }: { onClose: () => 
     finally { setPending(false); }
   }
 
-  return <section ref={outerPanelRef} aria-label="Add to Your Crew discovery" className={`${base.searchModal} ${styles.inlinePanel}`}>
+  const privateContact = choosingContact || pending || searching || Object.values(values).some(Boolean);
+  return <section ref={outerPanelRef} aria-label="Add to Your Crew discovery" data-demo-review={privateContact ? "crew-contact" : undefined} className={`${base.searchModal} ${styles.inlinePanel}`}>
       <button type="button" className={base.closeButton} aria-label="Close Crew search" onClick={onClose}>×</button>
       <div className={base.searchHeading}>
         <span className={base.searchHeadingIcon} aria-hidden="true"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><circle cx="27" cy="22" r="7" /><path d="M14 45c0-7 6-12 13-12s13 5 13 12M48 21v14m-7-7h14" /></svg></span>
@@ -268,7 +272,7 @@ export function CrewDiscoveryPanel({ onClose, outerPanelRef }: { onClose: () => 
             <button type="button" className={styles.prizes} aria-expanded={selected === person.name} onClick={() => chooseSample(person.name)}>{selected === person.name ? "Hide prizes ↑" : "See prizes ↓"}</button>
           </div>)}
         </div>
-        {selected ? <SharedPicksConcept key={selected} person={selected} discovery search={nameFilter} onClose={() => setSelected(null)} accent="orange" connectedOutline panelRef={panelRef} /> : null}
+        {selected ? <SharedPicksConcept key={selected} person={selected} discovery search={nameFilter} onClose={() => chooseSample(selected)} accent="orange" connectedOutline panelRef={panelRef} /> : null}
         {selected ? <svg ref={svgRef} className={styles.outline} aria-hidden="true" preserveAspectRatio="none"><path ref={pathRef} fill="none" stroke="#ff7417" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" /></svg> : null}
       </div> : <p className={styles.noSamples}>No sample profiles match that name. You can still invite a real person by phone or email.</p>}
       <div className={base.searchFooter}><p>Sample profiles stay in your browser preview, not the real member database. Real members are added only when you choose Add and their settings allow it. They can leave at any time; their own picks stay private until they share back.</p><button type="button" onClick={onClose}>Done <span aria-hidden="true">✓</span></button></div>
