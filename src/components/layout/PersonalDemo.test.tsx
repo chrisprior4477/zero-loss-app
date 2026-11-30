@@ -611,6 +611,22 @@ test("an additional-ticket count survives a competing update from the other read
   expect(send.mock.calls.map(([message]) => [message.detail, message.baseSeq])).toEqual([[detail, 4], [detail, 5]]);
 });
 
+test("Back to wallet from an edited funding card takes companions to the requested balance", () => {
+  history.replaceState({}, "", "/account/wallet?view=history#funding-card-editor");
+  const friend: DemoView = { seq: 5, source: "friend", surface: "page", url: "/browse?q=Sony", mark: "", x: 500, y: 500 };
+  const destination = "/account/wallet?landing=balance&view=history#balance";
+  const send = vi.fn().mockResolvedValue(null);
+  const capture = vi.spyOn(document, "addEventListener");
+  try {
+    render(<><form data-demo-card-draft="true"><Link data-demo-card-return href={destination}>Back to wallet</Link></form>
+      <SharedDemoView code="4827" canLeadInitially={false} followExistingView following onShortfall={() => {}} paused={false} send={send} view={friend} /></>);
+    const click = capture.mock.calls.find(([type, , options]) => type === "click" && options === true)?.[1];
+    if (typeof click !== "function") throw new Error("Missing shared navigation listener");
+    click.call(document, { target: screen.getByRole("link"), isTrusted: true, button: 0 } as unknown as MouseEvent);
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ url: destination, baseSeq: friend.seq, surface: "page" }));
+  } finally { capture.mockRestore(); }
+});
+
 test.each([false, true])("a private return retries a missed presenter change once unless the visitor leaves again (%s)", async cancel => {
   history.replaceState({}, "", "/support#report-problem");
   const previous: DemoView = { seq: 5, source: "other-browser", surface: "page", url: "/account/orders", mark: "", x: 500, y: 500 };

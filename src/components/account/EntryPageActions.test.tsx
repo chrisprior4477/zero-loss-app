@@ -396,7 +396,7 @@ test("additional entries are reviewed and confirmed on the same page", async () 
 
 test("Crew tiles save a selected real member for email without claiming delivery", async () => {
   sharePrizeWithCrew.mockResolvedValue({ ok: true, queued: 1, alreadyShared: 0, message: "Saved for email delivery to 1 connected Crew member." });
-  render(<EntryPageActions {...props} />);
+  render(<EntryPageActions {...props} returnHref="/account/entries?filter=active" entryContext={{ alerts: "activity", notice: "open:1" }} />);
   fireEvent.click(screen.getByRole("button", { name: "Notify Jordan" }));
   expect(screen.getByRole("button", { name: "Remove Jordan" }).getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(screen.getByRole("button", { name: "Send to My Crew" }));
@@ -404,7 +404,7 @@ test("Crew tiles save a selected real member for email without claiming delivery
   expect(screen.getByRole("button", { name: "Share request saved" }).hasAttribute("disabled")).toBe(true);
   expect(screen.getByText("Saved for email delivery to 1 connected Crew member.")).toBeTruthy();
   expect(screen.getByRole("link", { name: /View the PlayStation 5 Slim Model prize page/ }).getAttribute("href"))
-    .toBe(`/items/playstation-5-slim?from=${encodeURIComponent(`/account/entries/${props.entryId}#entry-crew-share`)}`);
+    .toBe(`/items/playstation-5-slim?from=${encodeURIComponent(`/account/entries/${props.entryId}?filter=active&alerts=activity&notice=open%3A1#entry-crew-share`)}`);
 });
 
 test("Crew rail can be dragged by mouse without disrupting member buttons", () => {

@@ -3,23 +3,13 @@ import { maxNestedBrowseReturnLength, productBrowseReturnPath } from "@/lib/cata
 import { depositRequestKeyPattern } from "@/lib/payments/provider";
 import { purchaseChoicePattern } from "./purchase-selection-handoff";
 import { shareUuid } from "@/lib/sharing/saved-shares";
-import { fulfillmentFilter } from "@/lib/account/fulfillment";
+import { entryReviewContext, type EntryReviewContext } from "@/lib/entries/review-context";
 import { notificationFilter, validNotice } from "@/lib/account/notification-return";
+export { entryReviewContext };
 
 const productSlugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const entryPattern = /^ent_[a-f0-9]{32}$/;
 const transactionPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-type EntryReviewContext = { transaction?: unknown; walletView?: unknown; fromOrders?: unknown; orderFilter?: unknown; alerts?: unknown; notice?: unknown };
-
-export function entryReviewContext(query: EntryReviewContext = {}) {
-  const transaction = typeof query.transaction === "string" && transactionPattern.test(query.transaction) ? query.transaction : undefined;
-  const notice = validNotice(query.notice) ? query.notice : undefined;
-  return {
-    ...(transaction ? { transaction, ...(query.walletView === "1" ? { walletView: "1" } : {}),
-      ...(query.fromOrders === "1" ? { fromOrders: "1", orderFilter: fulfillmentFilter(query.orderFilter) } : {}) } : {}),
-    ...(notice ? { alerts: notificationFilter(query.alerts), notice } : {}),
-  };
-}
 export const purchaseDepositKeyPattern = /^purchase_fund_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
 export type FundingContinuation = { title: string; rewardSource?: "winner" | "purchase" | null; entryDepositReturn?: string; href: string; label?: "Back to purchase option" | "Back to entry review" | "Open gift card"; entryQuantity?: number; shortfallCents?: number; depositCents?: number; invalidQuantity?: boolean; selectionUnavailable?: boolean };

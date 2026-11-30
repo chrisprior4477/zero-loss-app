@@ -3,6 +3,7 @@ import { getPopularRewardBrand, popularRewardAmounts, popularRewardProductSlug }
 import { savedShareHref, shareUuid } from "../sharing/saved-shares";
 import { crewPickReturnPath } from "../crew/view-return";
 import { isEntryQuantity } from "../entries/quantity";
+import { entryReviewContext } from "../entries/review-context";
 import { groceryThemes } from "./grocery-themes";
 import { parseEndingSoonTicketRange } from "./ending-soon-ticket-ranges";
 import { notificationFilter, validNotice } from "../account/notification-return";
@@ -24,7 +25,12 @@ export function productBrowseReturnPath(value: unknown): string | null {
   if (/^\/\?social-post=social-(?:x|facebook|instagram|tiktok)-[1-9]\d*#social-activity-title$/.test(value)) return value;
   if (/^\/\?activity-prize=[a-z0-9-]+#marketplace-activity$/.test(value)
     || /^\/\?crew-person=(?:Maya|Daniel|Ari|Leo|Claire|Marcus|Mateo|Nora|Samir|Jules|Tessa|Andre|Sofia|Owen)&crew-prize=[a-z0-9-]+(?:&crew-panel=discovery)?(?:&crew-search=[^&#]{1,250})?#find-your-crew-heading$/.test(value)) return value;
-  if (/^\/account\/entries\/ent_[a-f0-9]{32}#entry-crew-share$/i.test(value)) return value;
+  if (/^\/account\/entries\/ent_[a-f0-9]{32}(?:\?[^#]+)?#entry-crew-share$/i.test(value)) {
+    const params = new URL(value, "https://zeroloss.local").searchParams;
+    const expected = new URLSearchParams(entryReviewContext(Object.fromEntries(params)));
+    if (params.get("filter") === "active") expected.set("filter", "active");
+    return params.size === expected.size && [...expected].every(([key, item]) => params.get(key) === item) ? value : null;
+  }
   const transaction = /^\/account\/wallet\?view=history&transaction=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:&walletView=1)?(?:&panel=transactions&fromOrders=1&orderFilter=(?:all|processing|fulfilled|exceptions|payment))?#transaction-\1$/i;
   if (transaction.test(value)) return value;
   if (value.startsWith("/account/wallet?")) {

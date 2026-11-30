@@ -402,7 +402,8 @@ export function SharedDemoView({
       // A confirmed exit from a private notice takes precedence over a view
       // held while the visitor was deciding. Dismissal still resumes that view.
       if (!here() || localReview()) {
-        if (!href || !latest.current.following || (localReview() && !el.matches("[data-funding-action]") && !el.closest("[data-demo-postcard-draft]"))) return;
+        const reviewExit = el.matches("[data-funding-action],[data-demo-card-return]") || el.closest("[data-demo-postcard-draft]");
+        if (!href || !latest.current.following || (localReview() && !reviewExit)) return;
         leavingFor = href;
         seen = Math.max(seen, latest.current.view?.seq ?? 0, conflict?.seq ?? 0);
         target = pendingTap = lastPulse = null;
@@ -413,7 +414,7 @@ export function SharedDemoView({
         const destination = new URL(href, location.origin);
         const reward = destination.pathname === "/account/orders" && destination.searchParams.get("details") === "1"
           ? destination.searchParams.get("rewardId") ?? el.dataset.demoReturnOrderReward : null;
-        publish(href, "page", null, reward ? "order:" + reward : undefined, !here());
+        publish(href, "page", null, reward ? "order:" + reward : undefined, !here() || el.hasAttribute("data-demo-card-return"));
         return;
       }
       const receipt = el.closest<HTMLDetailsElement>("details[data-demo-weekly-receipt],details[data-demo-deposit-row]");

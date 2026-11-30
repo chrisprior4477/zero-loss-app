@@ -2,6 +2,19 @@ import { expect, test } from "vitest";
 import { freeEntryHref, productBrowseReturnHref, productBrowseReturnLabel, productHrefWithBrowseReturn } from "./product-return";
 import { popularRewardBrands } from "./popular-rewards";
 
+test("the Crew prize preview returns to the same ticket with its activity, receipt and notification context", () => {
+  const ticket = "/account/entries/ent_" + "a".repeat(32);
+  const transaction = "11111111-1111-4111-8111-111111111111";
+  for (const query of ["", "?filter=active", "?alerts=activity&notice=open:1", `?transaction=${transaction}&walletView=1&fromOrders=1&orderFilter=payment`]) {
+    const href = ticket + query + "#entry-crew-share";
+    expect(productBrowseReturnHref(href)).toBe(href);
+    expect(productBrowseReturnLabel(href)).toBe("this saved entry");
+  }
+  for (const query of ["?filter=active&filter=active", "?walletView=1", "?alerts=activity", "?fromOrders=1", "?filter=other", "?unexpected=1"]) {
+    expect(productBrowseReturnHref(ticket + query + "#entry-crew-share")).toBe("/browse");
+  }
+});
+
 test("shared prize details preserve the notification return", () => {
   const route = "/account/favorites?tab=shared&share=11111111-1111-4111-8111-111111111111&fromUpdates=1&updateCategory=shared";
   expect(productBrowseReturnHref(route)).toBe(route);

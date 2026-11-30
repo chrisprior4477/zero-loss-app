@@ -150,7 +150,8 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
   const activityFilter = new URLSearchParams(returnHref.split("?")[1]).get("filter");
   const addFundsHref = entryReviewFundingHref(slug, crewReturnEntry, quantity, activityFilter, entryContext);
   const ticketQuery = new URLSearchParams({ ...(activityFilter === "active" ? { filter: "active" } : {}), ...entryContext });
-  const ticketHref = crewReturnEntry ? `/account/entries/${crewReturnEntry}${ticketQuery.size ? `?${ticketQuery}` : ""}#entry-details-intro` : null;
+  const ticketPath = crewReturnEntry ? `/account/entries/${crewReturnEntry}${ticketQuery.size ? `?${ticketQuery}` : ""}` : null;
+  const ticketHref = ticketPath ? `${ticketPath}#entry-details-intro` : null;
 
   useLayoutEffect(() => {
     if (!submissionStorageKey || restoredAttempt.current === submissionStorageKey) return;
@@ -575,7 +576,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
           <button type="button" className={styles.railArrow} aria-label="Scroll Crew right" disabled={crewEdges.end} hidden={crewEdges.start && crewEdges.end} onClick={() => crewRail.current?.scrollBy({ left: 220, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" })}>›</button>
         </div>
         <button type="button" className={styles.crewSend} disabled={!selectedCrew.length || demoAlertPrepared || crewSharePending} onClick={() => void sendCrewShare()}>{crewSharePending ? "Saving…" : demoAlertPrepared ? selectedCrew.every(id => id.startsWith("sample:")) ? "Crew preview prepared" : "Share request saved" : "Send to My Crew"}</button>
-        {crewShareMessage ? <div role={crewShareError ? "alert" : "status"} className={styles.demoNotice}><p>Preview from {senderName} for {selectedCrew.length} selected {selectedCrew.length === 1 ? "person" : "people"}: <Link href={crewReturnEntry && /^ent_[a-f0-9]{32}$/i.test(crewReturnEntry) ? productHrefWithBrowseReturn(slug, `/account/entries/${crewReturnEntry}#entry-crew-share`) : `/items/${slug}`}>View the {itemTitle} prize page</Link>.</p><p>{crewShareMessage}</p></div> : null}
+        {crewShareMessage ? <div role={crewShareError ? "alert" : "status"} className={styles.demoNotice}><p>Preview from {senderName} for {selectedCrew.length} selected {selectedCrew.length === 1 ? "person" : "people"}: <Link href={ticketPath && crewReturnEntry && /^ent_[a-f0-9]{32}$/i.test(crewReturnEntry) ? productHrefWithBrowseReturn(slug, `${ticketPath}#entry-crew-share`) : `/items/${slug}`}>View the {itemTitle} prize page</Link>.</p><p>{crewShareMessage}</p></div> : null}
       </section>
     </div>
     <nav aria-label="Entry detail exits" className={styles.bottomActions}>

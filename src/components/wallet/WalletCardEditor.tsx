@@ -286,7 +286,7 @@ export function WalletCardEditor({ token, walletId, savedCard, displayName = "",
         <button type="submit" disabled={disabled || pending || state.status === "pending"} className={styles.confirm}>{pending ? "Saving…" : savedCard ? "Update card" : "Save card"}</button>
         <button type="button" disabled={pending} className={styles.secondary} onClick={cancelEdit}>{updated ? "Back to payment methods" : "Cancel"}</button>
         <button type="button" className={styles.secondary} aria-expanded={showCard} aria-controls={previewId} onClick={() => setShowCard(value => !value)}>{showCard ? "Hide card" : "See card"}</button>
-        {pending ? <button type="button" disabled className={styles.secondary}>Back to wallet</button> : <Link className={styles.secondary} href={walletBalanceHref} scroll={false}>Back to wallet</Link>}
+        {pending ? <button type="button" disabled className={styles.secondary}>Back to wallet</button> : <Link data-demo-card-return className={styles.secondary} href={walletBalanceHref} scroll={false}>Back to wallet</Link>}
       </div>
       <div id={previewId} hidden={!showCard} className={styles.artwork}><DemoCardArtwork token={enteredFixture?.token ?? token} artwork={artwork} cardholder={cardholder || "Preview customer"} back={back} /><button type="button" className={styles.secondary} onClick={() => setBack(value => !value)}>See {back ? "front" : "back"}</button></div>
       <p className={styles.sample}>Simulation only. Only the safe sample-card reference and your preference are saved. No payment is made.</p>
