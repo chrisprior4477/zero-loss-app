@@ -7,11 +7,37 @@ vi.mock("@/lib/payments/actions", () => ({ saveDemoPaymentMethod: vi.fn(), delet
 import { saveDemoPaymentMethod, completeDemoFunding } from "@/lib/payments/actions";
 import { WalletPaymentMethods } from "./WalletPaymentMethods";
 import { WalletCardEditor } from "./WalletCardEditor";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { DemoFundingForm } from "./DemoFundingForm";
 const initialCards: DemoCard[] = [{ token: "demo_card_4242", lastFour: "4242", isDefault: true, revision: "2026-10-01T10:00:00Z" }];
 const allCards: DemoCard[] = DEMO_CARD_FIXTURES.map((fixture, index) => ({ token: fixture.token, lastFour: fixture.lastFour, isDefault: index === 0, isDepositDefault: index === 1 }));
 beforeEach(() => { window.history.replaceState(null, "", "/account/wallet?view=history#balance"); vi.spyOn(window, "scrollTo").mockImplementation(() => {}); });
 afterEach(() => { cleanup(); sessionStorage.clear(); vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+test("refreshing a demo funding card keeps both unsaved preferences only in the original wallet and history step", () => {
+  window.history.replaceState({ fundingCardDraft: { amountCents: 700 } }, "", "/account/wallet?view=history#funding-card-editor");
+  const editor = (walletId: string, active = true) => <PersonalDemoSession active={active}><WalletCardEditor walletId={walletId} token="demo_card_5556" depositLabel="$7" displayName="Demo visitor" onSaved={vi.fn()} onCancel={vi.fn()} /></PersonalDemoSession>;
+  const deposits = () => screen.getByRole("checkbox", { name: "Use this card for deposits" });
+  const payments = () => screen.getByRole("checkbox", { name: "Use this card for future transactions" });
+  const first = render(editor("wallet-one"));
+  fireEvent.click(deposits());
+  fireEvent.click(payments());
+  fireEvent.change(screen.getByLabelText("Cardholder name"), { target: { value: "Draft only" } });
+  expect(JSON.stringify(history.state)).not.toContain("Draft only");
+  first.unmount();
+  const next = render(editor("wallet-one"));
+  expect(deposits()).toHaveProperty("checked", false);
+  expect(payments()).toHaveProperty("checked", false);
+  next.rerender(editor("wallet-two"));
+  expect(deposits()).toHaveProperty("checked", true);
+  next.rerender(editor("wallet-one", false));
+  expect(payments()).toHaveProperty("checked", true);
+  next.rerender(editor("wallet-one"));
+  expect(payments()).toHaveProperty("checked", false);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(history.state).toMatchObject({ fundingCardDraft: { amountCents: 700 }, fundingCardPreferences: null });
+  expect(saveDemoPaymentMethod).not.toHaveBeenCalled();
+});
 
 test.each(["Choose saved card", "Manage saved cards"])("full funding card list opens from %s without losing the deposit", async entry => {
   vi.mocked(saveDemoPaymentMethod).mockResolvedValue({ status: "succeeded", message: "Saved" });

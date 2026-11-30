@@ -9,12 +9,21 @@ import { DEMO_CARD_FIXTURES, demoCardFixture, type DemoCard, type DemoCardArtwor
 import { DemoCardArtwork } from "./DemoCardArtwork";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { MobileCardCamera } from "./MobileCardCamera";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import styles from "./wallet-payments.module.css";
 
 export const savedCardEditPrefix = "#wallet-edit-card/";
 export const fundingCardEditorId = "funding-card-editor";
 export const walletBalanceHref = "/account/wallet?view=history&landing=balance#balance";
 export const fundingLandingHistoryKeys = ["fundingAmountReturnFocus", "fundingControlReturn"] as const;
+
+type CardChoice = { checked: boolean; original: boolean };
+type CardChoices = { payments: CardChoice | null; deposits: CardChoice | null };
+const noChoices: CardChoices = { payments: null, deposits: null };
+function validChoice(value: unknown): value is CardChoice | null {
+  return value === null || (typeof value === "object" && "checked" in value && typeof value.checked === "boolean" &&
+    "original" in value && typeof value.original === "boolean");
+}
 
 export function openWalletPanel(hash: string, state: object | null = null, replace = false) {
   if (replace) window.history.replaceState(state, "", hash);
@@ -105,14 +114,31 @@ export function WalletCardEditor({ token, walletId, savedCard, displayName = "",
   }
   function cancelEdit() {
     clearCardholderDraft();
+    rememberChoices(noChoices);
     onCancel();
   }
   const [number, setNumber] = useState(fixture.number as string);
   const [expiry, setExpiry] = useState(fixture.expiry as string);
   const [code, setCode] = useState(fixture.code as string);
   const [artwork] = useState(initialArtwork ?? savedCard?.artwork);
-  const [defaultChoice, setDefaultChoice] = useState<{ checked: boolean; original: boolean } | null>(null);
-  const [depositChoice, setDepositChoice] = useState<{ checked: boolean; original: boolean } | null>(null);
+  const [choices, setChoices] = useState<CardChoices>(noChoices);
+  const { payments: defaultChoice, deposits: depositChoice } = choices;
+  const personalDemo = usePersonalDemoSession();
+  const preferenceScope = personalDemo && depositLabel && walletId ? `${walletId}:${token}` : null;
+  useLayoutEffect(() => {
+    const draft = window.history.state?.fundingCardPreferences;
+    const matches = preferenceScope && draft?.scope === preferenceScope && draft.href === window.location.href &&
+      draft.expires > Date.now() && validChoice(draft.payments) && validChoice(draft.deposits);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Restore the visitor's unchecked choices before first paint.
+    setChoices(matches ? { payments: draft.payments, deposits: draft.deposits } : noChoices);
+  }, [preferenceScope]);
+  function rememberChoices(next: CardChoices) {
+    setChoices(next);
+    if (!preferenceScope || editorUrl.current !== window.location.href) return;
+    // Save only the two preferences for this history entry. Card inputs stay in memory.
+    const draft = next.payments || next.deposits ? { ...next, scope: preferenceScope, href: window.location.href, expires: Date.now() + 1_800_000 } : null;
+    try { window.history.replaceState({ ...window.history.state, fundingCardPreferences: draft }, ""); } catch { /* Choices still work for this visit. */ }
+  }
   const savedDefault = savedCard?.isDefault ?? true;
   const savedDepositDefault = savedCard ? savedCard.isDepositDefault ?? savedCard.isDefault : true;
   const makeDefault = defaultChoice?.checked ?? savedDefault;
@@ -135,6 +161,7 @@ export function WalletCardEditor({ token, walletId, savedCard, displayName = "",
     if (editorUrl.current === window.location.href) {
       window.dispatchEvent(new Event(CARD_SAVE_CONFIRMED));
       clearCardholderDraft();
+      rememberChoices(noChoices);
       setChanged(false);
       onSaved(card, source);
     }
@@ -160,8 +187,6 @@ export function WalletCardEditor({ token, walletId, savedCard, displayName = "",
       const result = await saveDemoPaymentMethod(previous, data);
       if (result.status === "succeeded") {
         const savedFixture = demoCardFixture(data.get("paymentMethod"))!;
-        setDefaultChoice(null);
-        setDepositChoice(null);
         completeSave(result.card ?? { token: savedFixture.token, lastFour: savedFixture.lastFour, isDefault: data.get("makeDefault") === "true", isDepositDefault: data.get("makeDepositDefault") === "true", ...(artwork ? { artwork } : {}) });
       }
       return result;
@@ -224,8 +249,7 @@ export function WalletCardEditor({ token, walletId, savedCard, displayName = "",
       // Prevent the automatic form reset from discarding edits on a save error.
       if (preferenceConflict) {
         setError("These card preferences changed in another tab. Review the current settings before saving.");
-        setDefaultChoice(null);
-        setDepositChoice(null);
+        rememberChoices(noChoices);
         return;
       }
       if (state.status === "pending") return;
@@ -250,8 +274,8 @@ export function WalletCardEditor({ token, walletId, savedCard, displayName = "",
         <label>Expiry<input ref={expiryInput} {...fieldError("expiry")} autoComplete="off" value={expiry} onChange={event => setExpiry(event.target.value)} disabled={disabled || pending || state.status === "pending"} /></label>
         <label>Security code<input ref={codeInput} {...fieldError("code")} inputMode="numeric" autoComplete="off" value={code} onChange={event => setCode(event.target.value)} disabled={disabled || pending || state.status === "pending"} /></label>
       </div>
-      <label className={styles.choice}><input type="checkbox" checked={makeDefault} onChange={event => setDefaultChoice({ checked: event.target.checked, original: savedDefault })} disabled={disabled || pending} />Use this card for future transactions</label>
-      <label className={styles.choice}><input type="checkbox" checked={makeDepositDefault} onChange={event => setDepositChoice({ checked: event.target.checked, original: savedDepositDefault })} disabled={disabled || pending} />Use this card for deposits</label>
+      <label className={styles.choice}><input type="checkbox" checked={makeDefault} onChange={event => rememberChoices({ ...choices, payments: { checked: event.target.checked, original: savedDefault } })} disabled={disabled || pending} />Use this card for future transactions</label>
+      <label className={styles.choice}><input type="checkbox" checked={makeDepositDefault} onChange={event => rememberChoices({ ...choices, deposits: { checked: event.target.checked, original: savedDepositDefault } })} disabled={disabled || pending} />Use this card for deposits</label>
       {error || (showSaveResult && !pending && (state.status === "error" || state.status === "pending")) ? <p ref={saveError} tabIndex={-1} id={validationId} role="alert" className={styles.error}>{error || (state.status === "error" || state.status === "pending" ? state.message : "")}</p> : null}
       {updated ? <p role="status" className={styles.notice}>Card updated.</p> : null}
       <div className={`${styles.actions} ${styles.editorActions}`}>
