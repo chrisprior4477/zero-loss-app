@@ -92,6 +92,10 @@ async function command(
 async function sendView(value: ViewMessage) {
   return (await command("present", JSON.stringify(value))).view;
 }
+async function readRoomView(code: string) {
+  const room = await command("state");
+  return room.code === code ? room.view : null;
+}
 function finishLink() {
   rememberIncoming("");
   if (linkInAddress()) history.replaceState(history.state, "", location.pathname + location.search);
@@ -807,6 +811,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           onFundingReview={amount => showFunds("Your friend selected " + money(amount) + " in demo funds.")}
           onEntrySelection={(quantity, totalCents) => showFunds("Your friend selected " + quantity + (quantity === 1 ? " entry" : " entries") + " · " + money(totalCents) + " total")}
           send={sendView}
+          readRoomView={readRoomView}
         />
       )}
       <div className={styles.anchor}>

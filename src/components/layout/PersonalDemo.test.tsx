@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import Link from "next/link";
 import { PersonalDemo } from "./PersonalDemo";
 import { SharedDemoView } from "./SharedDemoView";
-import { DEMO_FUNDING_CONTINUATION, type DemoView } from "@/lib/personal-demo/shared-view";
+import { DEMO_FUNDING_CONTINUATION, SHARED_SHOPPING_DESTINATION, type DemoView } from "@/lib/personal-demo/shared-view";
 import { resumeIncoming, watchIncomingInvitations } from "@/lib/personal-demo/incoming-invite";
 
 const { router } = vi.hoisted(() => ({ router: { refresh: vi.fn(), replace: vi.fn(), push: vi.fn() } }));
@@ -550,6 +550,25 @@ test.each([true, false])("a lost tap reply is retried only when its room update 
     if (confirmed) mounted.rerender(page({ ...send.mock.calls[0][0], seq: 3 }));
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(send).toHaveBeenCalledTimes(confirmed ? 1 : 2);
+  } finally { vi.useRealTimers(); }
+});
+
+test("the search submit and landing share one saved view when the server reply is lost", async () => {
+  history.replaceState({}, "", "/browse?q=books");
+  const url = "/browse?q=tea#search-results";
+  const send = vi.fn().mockRejectedValueOnce(new Error("Reply lost")).mockResolvedValue(null);
+  const read = vi.fn(async () => ({ ...send.mock.calls[0][0], seq: 12 }));
+  vi.useFakeTimers();
+  try {
+    render(<SharedDemoView code="4827" canLeadInitially={false} followExistingView following view={null}
+      onShortfall={() => {}} paused={false} send={send} readRoomView={read} />);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    fireEvent(window, new CustomEvent(SHARED_SHOPPING_DESTINATION, { detail: url }));
+    history.replaceState({}, "", url);
+    fireEvent(window, new CustomEvent(SHARED_SHOPPING_DESTINATION, { detail: url }));
+    await act(() => vi.advanceTimersByTimeAsync(2400));
+    expect(read).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenCalledOnce();
   } finally { vi.useRealTimers(); }
 });
 

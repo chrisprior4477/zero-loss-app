@@ -143,6 +143,12 @@ function paint(view: DemoView) {
   window.setTimeout(() => ring.remove(), 1050);
 }
 
+function samePublishedView(message: ViewMessage | null, view: DemoView) {
+  return message !== null && view.source === message.source && view.url === message.url &&
+    view.surface === message.surface && (view.detail ?? "") === (message.detail ?? "") &&
+    view.mark === message.mark && view.x === message.x && view.y === message.y;
+}
+
 export function SharedDemoView({
   code,
   canLeadInitially,
@@ -154,6 +160,7 @@ export function SharedDemoView({
   view,
   paused,
   send,
+  readRoomView,
 }: {
   code: string;
   canLeadInitially: boolean;
@@ -165,6 +172,7 @@ export function SharedDemoView({
   view: DemoView | null;
   paused: boolean;
   send: (value: ViewMessage) => Promise<DemoView | null>;
+  readRoomView?: (code: string) => Promise<DemoView | null>;
 }) {
   const router = useRouter();
   const [catchingUp, setCatchingUp] = useState<"busy" | "settled" | null>(null);
@@ -238,13 +246,12 @@ export function SharedDemoView({
       const payload = queued;
       queued = null;
       const before = Math.max(seen, latest.current.view?.seq ?? 0);
-      const observed = new Promise<DemoView>(resolve => {
-        confirmPublishedView = view => {
-          if (view.seq > before && view.source === payload.source && view.url === payload.url &&
-              view.surface === payload.surface && (view.detail ?? "") === (payload.detail ?? "") &&
-              view.mark === payload.mark && view.x === payload.x && view.y === payload.y) resolve(view);
-        };
-      });
+      let accept!: (view: DemoView) => void;
+      const observed = new Promise<DemoView>(resolve => { accept = resolve; });
+      const confirm = (view: DemoView) => {
+        if (view.seq > before && samePublishedView(payload, view)) accept(view);
+      };
+      confirmPublishedView = confirm;
       let saved: DemoView | null;
       try {
         // A room read can confirm this exact tap before its HTTP reply arrives.
@@ -252,15 +259,27 @@ export function SharedDemoView({
       } catch {
         if (!live) return;
         // The server may have saved the tap even though its reply was lost.
-        saved = await Promise.race([observed, new Promise<null>(resolve => {
+        const delay = new Promise<null>(resolve => {
           timer = setTimeout(() => resolve(null), 1400);
-        })]);
+        });
+        const check = navigator.onLine && readRoomView ? readRoomView(code).then(view => {
+          if (view) confirm(view);
+        }).catch(() => {}) : undefined;
+        saved = await Promise.race([observed, Promise.all([delay, check]).then(() => null)]);
         clearTimeout(timer);
         if (!saved && !queued) queued = payload;
       } finally { confirmPublishedView = null; }
       if (!live) return;
       if (saved) {
-        if (saved.source === source) seen = Math.max(seen, saved.seq);
+        if (saved.source === source) {
+          seen = Math.max(seen, saved.seq);
+          // Navigation and the arriving page can queue the same bare address.
+          // A fresh tap marker still needs its own turn.
+          if (!saved.mark && samePublishedView(queued, saved)) {
+            if (explicitDestination === queued) explicitDestination = null;
+            queued = null;
+          }
+        }
         else if (explicitDestination === payload && latest.current.following && !latest.current.paused) {
           // A route render can already have queued the same destination when the
           // friend's earlier tap is acknowledged. Retry the newest copy just once.
@@ -836,7 +855,7 @@ export function SharedDemoView({
       window.removeEventListener("popstate", back);
       window.removeEventListener("pagehide", pagehide);
     };
-  }, [code, router, send]);
+  }, [code, router, send, readRoomView]);
   return catchingUp && following && !paused ? createPortal(
     <div role="status" data-state={catchingUp} className={styles.catchUp}><span aria-hidden="true">↻</span>Catching up to your friend’s screen…</div>,
     document.body,
