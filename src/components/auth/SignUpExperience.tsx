@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { rememberAuthForm } from "./form-history-handoff";
+import { rememberAuthForm, signupContactFields } from "./form-history-handoff";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -106,12 +106,9 @@ export function SignUpExperience({ initialAccountPath = "pleasure", returnTo = n
         <p className="mt-2 text-sm leading-6 text-white/60">
           {isPleasure ? <>Already registered? <Link href={authNavigationHref("/login", returnTo)} onNavigate={() => {
             const form = setupRef.current?.querySelector("form");
-            const read = (name: string) => {
-              const field = form?.elements.namedItem(name);
-              return field instanceof HTMLInputElement ? field.value : "";
-            };
-            const email = read("email").trim();
-            rememberAuthForm("signup", { email, firstName: read("legal_first_name"), lastName: read("legal_last_name") });
+            const contact = form ? signupContactFields(form) : { email: "" };
+            const email = contact.email.trim();
+            rememberAuthForm("signup", { ...contact, email });
             try {
               sessionStorage.removeItem("zero-loss-login-email");
               if (email) sessionStorage.setItem("zero-loss-login-email", JSON.stringify({ email, destination: returnTo, expires: Date.now() + 300_000 }));

@@ -1,7 +1,7 @@
 "use client";
 
 import { Component } from "react";
-import { rememberAuthForm } from "./form-history-handoff";
+import { rememberAuthForm, signupContactFields } from "./form-history-handoff";
 
 type Props = { walletId: string };
 type Draft = {
@@ -19,12 +19,8 @@ export class DemoAuthFormHandoff extends Component<Props, unknown, Draft | null>
     const selector = kind === "login" ? '#login-form input[name="email"]' : 'main input[name="legal_first_name"]';
     const form = document.querySelector<HTMLInputElement>(selector)?.form;
     if (!form || form.querySelector('button[type="submit"]:disabled')) return null;
-    const read = (name: string) => {
-      const field = form.elements.namedItem(name);
-      return field instanceof HTMLInputElement ? field.value : "";
-    };
-    const values = kind === "login" ? { email: read("email") } :
-      { email: read("email"), firstName: read("legal_first_name"), lastName: read("legal_last_name") };
+    const email = form.elements.namedItem("email");
+    const values = kind === "signup" ? signupContactFields(form) : { email: email instanceof HTMLInputElement ? email.value : "" };
     return Object.values(values).some(Boolean) ? { kind, href: location.href, values } : null;
   }
 

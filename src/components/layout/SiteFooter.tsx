@@ -2,6 +2,7 @@ import Link from "next/link";
 import { footerLinkGroups } from "@/lib/navigation";
 import { SendDemoShare } from "@/components/notifications/SendDemoShare";
 import { FooterHelpLink } from "./FooterHelpLink";
+import { FooterPolicyLinks } from "./FooterPolicyLinks";
 
 const footerLinkClass = "inline-flex min-h-6 items-center text-[10px] leading-tight text-white/58 transition-colors hover:text-cyan-300 sm:min-h-0 sm:text-[11px]";
 
@@ -40,11 +41,11 @@ export function SiteFooter({ demoSharing = false }: { demoSharing?: boolean }) {
                 {group.title}
               </p>
               <ul className="mt-2 space-y-1.5">
-                {group.links.map((link) => (
+                {group.title === "Legal" ? <FooterPolicyLinks links={group.links} className={footerLinkClass} /> : group.links.map((link) => (
                   <li key={`${link.label}-${link.href}`}>
                     {link.label === "Help Center" && link.href === "/support" ? <FooterHelpLink className={footerLinkClass} /> : <Link
                       href={link.href === "/contact" ? "/contact#contact-intro" : link.href}
-                      data-footer-return={group.title === "Legal" || link.href === "/contact" ? true : undefined}
+                      data-footer-return={link.href === "/contact" || undefined}
                       className={footerLinkClass}
                     >
                       {link.label}
