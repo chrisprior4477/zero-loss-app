@@ -1,11 +1,13 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import styles from "./product-entry-layout.module.css";
 import popupStyles from "@/components/layout/responsive-popup.module.css";
 import { useDialogBack } from "@/components/account/useDialogBack";
 import { containDialogTab } from "@/components/account/dialog-keyboard";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
+import { rememberFirstProductChoice, takeFirstProductChoice } from "@/lib/personal-demo/first-product-view";
 
 /** Keep complete product information one tap away without expanding the entry card. */
 export function ProductInfoDialog({ title, label, children, className = "", triggerLabel, variant = "default" }: {
@@ -16,15 +18,20 @@ export function ProductInfoDialog({ title, label, children, className = "", trig
   const trigger = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const id = useId();
+  const personalDemo = usePersonalDemoSession();
   const sharedInfo = title === "Product info" ? "product" : title === "How entries and completion work" ? "entry-details" : title === "What you receive" ? "fulfillment" : undefined;
-  function openInfo() {
+  const openInfo = useCallback(() => {
     const element = dialog.current;
     if (!element || element.open) return;
+    rememberFirstProductChoice(`info:${title}`, 1);
     element.showModal();
     setOpen(true);
     close.current?.focus({ preventScroll: true });
-  }
+  }, [title]);
   useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (personalDemo && takeFirstProductChoice(`info:${title}`) === 1) openInfo();
+    });
     const restore = () => {
       const saved = history.state?.zeroLossProductInfoReturn;
       if (!saved || saved.page !== location.pathname + location.search || saved.title !== title) return;
@@ -40,8 +47,8 @@ export function ProductInfoDialog({ title, label, children, className = "", trig
     restore();
     window.addEventListener("pageshow", restore);
     window.addEventListener("popstate", restore);
-    return () => { window.removeEventListener("pageshow", restore); window.removeEventListener("popstate", restore); };
-  }, [title]);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener("pageshow", restore); window.removeEventListener("popstate", restore); };
+  }, [personalDemo, title, openInfo]);
   const endDialogHistory = useDialogBack(open, () => {
     dialog.current?.close();
     // Native close can be delivered after Forward has already reopened the dialog.
@@ -62,6 +69,7 @@ export function ProductInfoDialog({ title, label, children, className = "", trig
     <button ref={trigger} type="button" data-demo-product-info={sharedInfo} className={className} aria-label={triggerLabel} aria-haspopup="dialog" aria-expanded={open} onClick={openInfo}>{label}</button>
     <dialog ref={dialog} aria-labelledby={id} className={`${popupStyles.dialog} ${styles.infoDialog} ${variant === "ticket" ? styles.ticketInfoDialog : ""}`} onKeyDown={containDialogTab} onClose={event => {
       if (event.currentTarget.open) return;
+      rememberFirstProductChoice(`info:${title}`, null);
       const state = { ...history.state };
       const restored = state.zeroLossProductInfoReturn?.title === title;
       if (restored) {

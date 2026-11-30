@@ -1,7 +1,7 @@
 "use client";
 
 import popupStyles from "@/components/layout/responsive-popup.module.css";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { recordReceivedProduct } from "@/lib/sharing/saved-share-actions";
@@ -11,6 +11,8 @@ import { notifyAccountChanged } from "@/lib/account/account-state-events";
 import { readSharedProductReceiving, updateSharedProductReceiving } from "@/lib/sharing/receiving-actions";
 import type { SharedProductContext } from "@/lib/sharing/receiving";
 import { useDialogBack } from "@/components/account/useDialogBack";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
+import { rememberFirstProductChoice, takeFirstProductChoice } from "@/lib/personal-demo/first-product-view";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { containDialogTab, restoreDialogTrigger } from "@/components/account/dialog-keyboard";
 import styles from "./shared-product-controls.module.css";
@@ -40,6 +42,7 @@ export function SharedProductControls({ slug, initial, signedIn, browseReturnHre
   const dialog = useRef<HTMLDialogElement>(null);
   const [savingItem, setSavingItem] = useState(false);
   const [legacyCrew, setLegacyCrew] = useState(false);
+  const personalDemo = usePersonalDemoSession();
   const [saveFailed, setSaveFailed] = useState(false);
   const statusId = useId();
   const saveTrigger = useRef<HTMLButtonElement>(null);
@@ -51,9 +54,13 @@ export function SharedProductControls({ slug, initial, signedIn, browseReturnHre
     window.history.replaceState(window.history.state, "", url);
   }, [signedIn, reviewOnReturn]);
   const previousReview = useRef<typeof dialogKind>(null);
+  function closeChoices() {
+    rememberFirstProductChoice("crew-options", null);
+    setDialogKind(null);
+  }
   useDialogBack(Boolean(dialogKind), () => {
     previousReview.current = dialogKind;
-    setDialogKind(null);
+    closeChoices();
   }, busy, true, false, "shared-prize-review", () => {
     if ((context && !signedIn) || context?.own) return;
     const review = previousReview.current;
@@ -88,6 +95,7 @@ export function SharedProductControls({ slug, initial, signedIn, browseReturnHre
     return () => { active = false; };
   }, [slug, initial?.token, initial?.own, signedIn, saveOnReturn, fromSavedShare, router]);
   async function saveItem() {
+    rememberFirstProductChoice("crew-note", null);
     if (!signedIn) { router.push(authNavigationHref("/signup", `${returnPath()}&saveShared=1`)); return; }
     if (savingItem) return;
     setSavingItem(true); setMessage(""); setLegacyCrew(false); setSaveFailed(false);
@@ -119,6 +127,10 @@ export function SharedProductControls({ slug, initial, signedIn, browseReturnHre
     if (dialogKind && choiceFailed && !busy && (document.activeElement === document.body || document.activeElement === dialog.current)) choiceSubmit.current?.focus();
   }, [dialogKind, choiceFailed, busy]);
   function openChoices() {
+    if (!context) {
+      rememberFirstProductChoice("crew-note", null);
+      rememberFirstProductChoice("crew-options", 1);
+    }
     setReviewSnapshot({ source: initial, receiving: context?.receiving ?? true, shareBack: context?.shareBack ?? false });
     setReceiveDraft(null); setShareBackDraft(null);
     setLegacyCrew(false); setSaveFailed(false); setChoiceFailed(false);
@@ -127,6 +139,7 @@ export function SharedProductControls({ slug, initial, signedIn, browseReturnHre
   }
   function reviewMembership() {
     if (!context) {
+      rememberFirstProductChoice("crew-note", 1);
       setSaveFailed(false);
       setLegacyCrew(true);
       setMessage("This older link doesn’t identify a Crew.");
@@ -137,6 +150,15 @@ export function SharedProductControls({ slug, initial, signedIn, browseReturnHre
       setDialogKind(context.receiving ? "leave" : "rejoin");
     }
   }
+  const restorePublicHelp = useEffectEvent(() => {
+    if (takeFirstProductChoice("crew-options")) openChoices();
+    else if (takeFirstProductChoice("crew-note")) reviewMembership();
+  });
+  useEffect(() => {
+    if (!personalDemo || initial || signedIn) return;
+    const frame = requestAnimationFrame(() => restorePublicHelp());
+    return () => cancelAnimationFrame(frame);
+  }, [personalDemo, initial, signedIn]);
   async function save(receiving: boolean | null, sharing: boolean | null, checkOnly = false) {
     if (!context || busy || (unconfirmedChoice && !checkOnly)) return;
     if (receiving === null && sharing === null) { setDialogKind(null); return; }
@@ -183,8 +205,8 @@ export function SharedProductControls({ slug, initial, signedIn, browseReturnHre
       <button type="button" onClick={() => { if (context && !signedIn) signIn("options"); else openChoices(); }}>Sharing options</button>
     </div>
     {message && !dialogKind ? <p id={statusId} role="status" className={styles.status}>{message}{legacyCrew ? <> <Link href="/account/crew" className="underline">Open Your Crew</Link></> : null}</p> : null}
-    <dialog data-demo-private-review ref={dialog} className={`${styles.dialog} ${popupStyles.dialog}`} onCancel={event => { event.preventDefault(); if (!busy) setDialogKind(null); }} onKeyDown={containDialogTab} aria-labelledby="shared-choice-heading">
-      <div className={styles.heading}><h2 id="shared-choice-heading">{membershipChoice ? `${leaving ? "Leave" : "Rejoin"} ${scope}?` : "Sharing options"}</h2><button type="button" aria-label="Close sharing options" disabled={busy} onClick={() => setDialogKind(null)}>×</button></div>
+    <dialog data-demo-private-review ref={dialog} className={`${styles.dialog} ${popupStyles.dialog}`} onCancel={event => { event.preventDefault(); if (!busy) closeChoices(); }} onKeyDown={containDialogTab} aria-labelledby="shared-choice-heading">
+      <div className={styles.heading}><h2 id="shared-choice-heading">{membershipChoice ? `${leaving ? "Leave" : "Rejoin"} ${scope}?` : "Sharing options"}</h2><button type="button" aria-label="Close sharing options" disabled={busy} onClick={closeChoices}>×</button></div>
       {context?.demo ? <p>This demo saves your choices for this sample share only. It does not contact anyone or share your picks.</p> : null}
       {membershipChoice ? <><p>{leaving ? "Stop receiving shares from this Crew or group. Items already sent to you stay in Shared with You, and you can rejoin from this link." : "Receive the picks they share with you again. This does not share your own picks."}</p><button ref={choiceSubmit} className={styles.save} type="button" disabled={busy || !context || Boolean(unconfirmedChoice)} onClick={() => void save(!leaving, null)}>{busy ? "Saving…" : leaving ? "Leave" : "Rejoin"}</button></> : context ? <>
         <label><input type="checkbox" checked={receive} disabled={busy} onChange={e => setReceiveDraft(e.target.checked === reviewChoice.receiving ? null : e.target.checked)} /><span>Receive shared picks from {scope}</span></label>

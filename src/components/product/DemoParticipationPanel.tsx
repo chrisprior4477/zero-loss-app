@@ -22,6 +22,8 @@ import { rememberResultOrigin, rewardResultWithShoppingOrigin } from "@/lib/cata
 import { clearEntryIntent, productEntryHref, readEntryIntent, saveEntryIntent } from "@/lib/entries/return-intent";
 import { restoreDialogTrigger } from "@/components/account/dialog-keyboard";
 import quantityTicketStyles from "./entry-quantity-ticket.module.css";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
+import { rememberFirstProductChoice, takeFirstProductChoice } from "@/lib/personal-demo/first-product-view";
 import { entrySelectionMark, FOLLOW_ENTRY_SELECTION, readEntrySelectionMark, SHARED_ENTRY_SELECTION, SHARED_FUNDING_SHORTFALL } from "@/lib/personal-demo/shared-view";
 import entryActionStyles from "./entry-action.module.css";
 import compactStyles from "./product-entry-layout.module.css";
@@ -114,6 +116,7 @@ export function DemoParticipationPanel({
   const [typedLimit, setTypedLimit] = useState<number | null>(null);
   const [adjustedQuantity, setAdjustedQuantity] = useState<{ requested: number; available: number } | null>(null);
   const [additionalEntryNoticeOpen, setAdditionalEntryNoticeOpen] = useState(false);
+  const personalDemo = usePersonalDemoSession();
   const explanationVisit = useRef(0);
   const requestedQuantity = useRef<number | null>(null);
   const quantityTyped = useRef(false);
@@ -205,6 +208,14 @@ export function DemoParticipationPanel({
     setAdditionalEntryNoticeOpen(true);
   });
   useEffect(() => {
+    if (!personalDemo || !canAdjustQuantity) return;
+    const frame = requestAnimationFrame(() => {
+      const count = takeFirstProductChoice("extra-entries");
+      if (count !== undefined && count >= 2 && remaining >= 2) reopenExtraEntry(Math.min(count, remaining));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [personalDemo, canAdjustQuantity, remaining]);
+  useEffect(() => {
     if (isSignedIn || !canAdjustQuantity || remaining < 2) return;
     let frame = 0;
     function restore(event?: Event) {
@@ -257,6 +268,7 @@ export function DemoParticipationPanel({
     if (entryBusy || uncertain || quantity >= maxQuantity) return;
     if (!additionalEntryTermsSeen && !skipFutureExplainer) {
       requestedQuantity.current = quantity + 1;
+      rememberFirstProductChoice("extra-entries", quantity + 1);
       if (!isSignedIn) {
         setQuantity(quantity + 1);
         rememberEntry(quantity + 1);
@@ -268,6 +280,7 @@ export function DemoParticipationPanel({
   };
 
   function closeExplanation() {
+    rememberFirstProductChoice("extra-entries", null);
     if (history.state?.zeroLossExtraEntrySignIn?.href === location.href) {
       const state = { ...history.state };
       delete state.zeroLossExtraEntrySignIn;

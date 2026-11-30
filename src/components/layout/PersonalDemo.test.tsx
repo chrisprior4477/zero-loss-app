@@ -181,6 +181,33 @@ test("a guest leaves the previous grocery card when the presenter reopens the sa
   expect(history.state.saved).toBe(true);
 });
 
+test.each([
+  ["reload", "", true],
+  ["navigate", "previous", true],
+  ["navigate", "url", false],
+  ["navigate", "", false],
+] as const)("owner arriving by %s with a %s handoff follows the room only when resuming (%s)", async (type, handoff, follow) => {
+  const current = "/browse?q=Sony";
+  const destination = "/browse?q=Nintendo";
+  const key = "zl-shared-navigation-4827";
+  history.replaceState({}, "", current);
+  const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: location.href, type }] as PerformanceNavigationTiming[]);
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const room = { code: "4827", guest: false, guests: 1, paired: false, sharing: true, balance: 0,
+    view: { seq: 8, source: "342f4ee4-f69b-4e27-910d-d65fae418805", surface: "page", url: destination, mark: "", x: 500, y: 500 } };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(room)));
+  try {
+    if (handoff) sessionStorage.setItem(key, JSON.stringify({ [handoff]: current, at: Date.now() }));
+    render(<PersonalDemo hasDemoAccount />);
+    await screen.findByRole("button", { name: /Demo · 4827/ });
+    if (follow) await waitFor(() => expect(router.push).toHaveBeenCalledWith(destination));
+    else expect(router.push).not.toHaveBeenCalledWith(destination);
+  } finally {
+    navigation.mockRestore();
+    sessionStorage.removeItem(key);
+  }
+});
+
 test("the owner reopening their own personal link follows the guest's current shopping page", async () => {
   const link = "7".repeat(64) + "." + "8".repeat(64);
   history.replaceState({}, "", "/#demo-invite=" + link);

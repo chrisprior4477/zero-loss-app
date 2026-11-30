@@ -6,10 +6,21 @@ import type { DemoProduct } from "@/lib/catalog/demo-products";
 import { FavoriteButton } from "@/components/ui/FavoriteButton";
 import { DemoOutcomeLetter } from "@/components/catalog/DemoOutcomeLetter";
 import { ProductInfoDialog } from "./ProductInfoDialog";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
+import { rememberFirstProductChoice, takeFirstProductChoice } from "@/lib/personal-demo/first-product-view";
 import styles from "./product-entry-layout.module.css";
 
 export function ProductGallery({ gallery, title, slug, signedOutCompact = false, compact = false, productInfo }: Pick<DemoProduct, "gallery" | "title" | "slug"> & { signedOutCompact?: boolean; compact?: boolean; productInfo?: ReactNode }) {
   const [selected, setSelected] = useState(0);
+  const personalDemo = usePersonalDemoSession();
+  useEffect(() => {
+    if (!personalDemo) return;
+    const frame = requestAnimationFrame(() => {
+      const index = takeFirstProductChoice("photo");
+      if (index !== undefined && index >= 0 && index < gallery.length) setSelected(index);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [personalDemo, gallery.length]);
   useEffect(() => {
     const follow = (event: Event) => {
       const match = /^photo:(\d{1,3})$/.exec((event as CustomEvent<string>).detail);
@@ -47,7 +58,7 @@ export function ProductGallery({ gallery, title, slug, signedOutCompact = false,
           <button
             key={`${galleryImage.src}-${index}`}
             type="button"
-            onClick={() => setSelected(index)}
+            onClick={() => { rememberFirstProductChoice("photo", index); setSelected(index); }}
             data-demo-photo-choice={index}
             aria-label={`Show image ${index + 1} of ${gallery.length}`}
             aria-pressed={selected === index}

@@ -448,13 +448,17 @@ export function SharedDemoView({
     function blur(event: FocusEvent) {
       if (event.target === editingField) editingField = null;
     }
-    // A plain same-site link can replace the entire document before React
-    // observes its new URL. Carry only that deliberate navigation to the new page.
+    // The document can restart during a shared account refresh. Distinguish
+    // resuming the current room from deliberately opening another destination.
     function pagehide() {
-      if (leavingFor && leavingFor !== here())
-        try {
-          sessionStorage.setItem(handoffKey, JSON.stringify({ url: leavingFor, at: Date.now() }));
-        } catch {}
+      const currentUrl = here();
+      try {
+        sessionStorage.setItem(handoffKey, JSON.stringify({
+          url: leavingFor !== currentUrl ? leavingFor : null,
+          previous: latest.current.following && !latest.current.paused ? currentUrl : null,
+          at: Date.now(),
+        }));
+      } catch {}
     }
     function tick() {
       if (document.hidden) { stopWaiting(); return; }
@@ -479,14 +483,18 @@ export function SharedDemoView({
       if (!initialized) {
         initialized = true;
         let arrived = false;
+        let resumed = false;
         try {
           const handoff = JSON.parse(sessionStorage.getItem(handoffKey) ?? "null");
           sessionStorage.removeItem(handoffKey);
-          arrived = handoff?.url === url && Date.now() - handoff.at < 30000;
+          if (handoff && Date.now() - handoff.at < 30000) {
+            arrived = handoff.url === url;
+            resumed = handoff.previous === url;
+          }
         } catch {}
         // A guest joining or a newly paired device can start from the presenter’s current page.
-        const navigation = performance.getEntriesByType("navigation")[0];
-        if ((arrived || !state.followExistingView) && navigation &&
+        const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+        if ((arrived || (!state.followExistingView && !resumed && navigation?.type !== "reload")) && navigation &&
             new URL(navigation.name).pathname === location.pathname && remote) {
           seen = remote.seq;
         }
