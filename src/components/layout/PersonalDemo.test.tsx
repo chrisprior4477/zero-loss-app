@@ -138,6 +138,7 @@ test("joining one friend's demo preserves a second text opened during the first 
   data.guest = true;
   await act(async () => { finish(Response.json(data)); });
   expect(location.hash).toBe("#demo-invite=" + second);
+  expect(router.refresh).not.toHaveBeenCalled();
   fireEvent(window, new Event("focus"));
   await screen.findByRole("heading", { name: "Join demo 3333?" });
   fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));

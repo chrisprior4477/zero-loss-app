@@ -599,8 +599,19 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       const data = await command(action, value);
       if (!data.code) throw Error("Reopen your demo and try again.");
       const latestInvite = linkInAddress() || incomingToken.current;
-      const newerInvite = latestInvite && latestInvite !== startedWithInvite;
-      if (!newerInvite && (action === "join" || action === "leave" || (action === "home" && panel === "join"))) {
+      if (latestInvite && latestInvite !== startedWithInvite && ["join", "leave", "home"].includes(action)) {
+        // The wallet has switched. A router refresh of the original text can
+        // put its old fragment back in the address before the new one is inspected.
+        incomingToken.current = latestInvite;
+        rememberIncoming(latestInvite);
+        setPanel("opening");
+        const address = new URL(location.href);
+        address.hash = new URLSearchParams({ "demo-invite": latestInvite }).toString();
+        history.replaceState(history.state, "", address.href);
+        location.reload();
+        return;
+      }
+      if (action === "join" || action === "leave" || (action === "home" && panel === "join")) {
         incomingToken.current = "";
         finishLink();
         invite.current = "";
@@ -615,11 +626,6 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       if (action === "home") setMessage("You’re back in your original demo wallet · " + data.code + ".");
       if (action === "allow") setMessage("Your other device is connected.");
       if (action === "ack") chip.current?.focus({ preventScroll: true });
-      if (newerInvite) {
-        incomingToken.current = latestInvite;
-        rememberIncoming(latestInvite);
-        setPanel("opening");
-      }
     } catch (e) {
       if (action === "join" && incomingToken.current !== startedWithInvite) return;
       if (e instanceof InviteEnded) {
