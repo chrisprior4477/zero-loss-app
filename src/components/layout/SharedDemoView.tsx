@@ -9,6 +9,7 @@ import { isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/account/notification-events";
 import {
   entrySelectionMark,
+  DEMO_FUNDING_CONTINUATION,
   mobileWeeklyReceiptPath,
   SHARED_FUNDING_SHORTFALL,
   SHARED_PURCHASE_RESULT,
@@ -224,6 +225,7 @@ export function SharedDemoView({
     const cardSaved = () => { cardReceiptUntil = Date.now() + 6000; };
     let revealedMethodsSeq = -1;
     let leavingFor: string | null = null;
+    let fundingReturn: { from: string; to: string } | null = null;
     let explicitDestination: ViewMessage | null = null;
     let explicitOrigin: string | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -379,6 +381,22 @@ export function SharedDemoView({
       const { pathname, searchParams } = new URL(url, location.origin);
       if (!(pathname === "/browse" && searchParams.has("q")) &&
           !(pathname === "/account/favorites" && searchParams.has("share"))) return;
+      announceShoppingDestination(url);
+    }
+    function expectFundingReturn(event: Event) {
+      const href = (event as CustomEvent<string | null>).detail;
+      if (fundingReturn && leavingFor === fundingReturn.to) leavingFor = null;
+      fundingReturn = null;
+      if (!latest.current.following || location.pathname !== "/account/wallet" || typeof href !== "string") return;
+      const from = here();
+      const to = sharedDestination(href);
+      if (!from || !to || !/^\/(?:items\/|account\/(?:entries(?:[/?]|$)|purchase-options\/))/.test(to)) return;
+      // The server may redirect the whole document. Announce only the destination
+      // the customer actually reaches, after their own confirmation has finished.
+      fundingReturn = { from, to };
+      leavingFor = to;
+    }
+    function announceShoppingDestination(url: string) {
       // Both the form and the notification dialog can unmount before the
       // next poll. Share the chosen destination as soon as navigation starts.
       leavingFor = url;
@@ -480,6 +498,11 @@ export function SharedDemoView({
       }
       lastRemote = remote;
       if (state.view && conflict && state.view.seq >= conflict.seq) conflict = null;
+      if (fundingReturn && url !== fundingReturn.from) {
+        const arrived = url === fundingReturn.to;
+        fundingReturn = null;
+        if (arrived && state.following && !state.paused) announceShoppingDestination(url);
+      }
       if (!initialized) {
         initialized = true;
         let arrived = false;
@@ -518,10 +541,14 @@ export function SharedDemoView({
       lastDetail = detail;
       // Opening a private review doesn't change the shared selection. Sending its
       // old snapshot here could race a friend's edit made at the same moment.
-      if (!moved && detail?.startsWith("pc1:") && localReview() && pendingTap &&
-          !pendingTap.mark.startsWith("buy")) {
-        pendingTap = null;
-        localIntent = false;
+      if (!moved && pendingTap && localReview()) {
+        const offerReview = detail?.startsWith("pc1:") && !pendingTap.mark.startsWith("buy");
+        const entryReview = url.startsWith("/items/") && document.querySelector("dialog[data-demo-review]") &&
+          !readEntrySelectionMark(pendingTap.mark) && !pendingTap.mark.startsWith("need");
+        if (offerReview || entryReview) {
+          pendingTap = null;
+          localIntent = false;
+        }
       }
       if (pendingTap || (localIntent && moved)) {
         if (pendingTap) {
@@ -758,6 +785,7 @@ export function SharedDemoView({
     window.addEventListener("zl-demo-page-detail-edited", back);
     window.addEventListener(SHARED_PURCHASE_RESULT, committedPurchaseResult);
     window.addEventListener(SHARED_SHOPPING_DESTINATION, openShoppingDestination);
+    window.addEventListener(DEMO_FUNDING_CONTINUATION, expectFundingReturn);
     window.addEventListener(PRODUCT_SHARE_EVENT, openedPrivateShare);
     window.addEventListener("zl-demo-funding-review", fundingReview);
     window.addEventListener(CARD_SAVE_CONFIRMED, cardSaved);
@@ -780,6 +808,7 @@ export function SharedDemoView({
       window.removeEventListener("zl-demo-page-detail-edited", back);
       window.removeEventListener(SHARED_PURCHASE_RESULT, committedPurchaseResult);
       window.removeEventListener(SHARED_SHOPPING_DESTINATION, openShoppingDestination);
+      window.removeEventListener(DEMO_FUNDING_CONTINUATION, expectFundingReturn);
       window.removeEventListener(PRODUCT_SHARE_EVENT, openedPrivateShare);
       window.removeEventListener("zl-demo-funding-review", fundingReview);
       window.removeEventListener(CARD_SAVE_CONFIRMED, cardSaved);

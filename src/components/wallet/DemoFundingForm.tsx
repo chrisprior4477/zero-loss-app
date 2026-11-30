@@ -31,7 +31,7 @@ import { DeleteCardToast } from "./DeleteCardToast";
 import { FundingCardPicker } from "./FundingCardPicker";
 import { WalletRollerPicker } from "./WalletRollerPicker";
 import { getDepositWeeks } from "@/lib/payments/deposit-weeks";
-import { readFundingSelection } from "@/lib/personal-demo/shared-view";
+import { DEMO_FUNDING_CONTINUATION, readFundingSelection } from "@/lib/personal-demo/shared-view";
 import { showPageChoice } from "@/lib/personal-demo/page-choice";
 import { WholeDollarToast } from "./WholeDollarToast";
 import { MobileCardCamera } from "./MobileCardCamera";
@@ -61,11 +61,16 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
   const router = useRouter();
   const [state, action, pending] = useActionState(async (previous: Awaited<ReturnType<typeof completeDemoFunding>>, form: FormData) => {
     let result: Awaited<ReturnType<typeof completeDemoFunding>>;
+    const returning = personalDemo && continueTo?.href;
+    if (returning) window.dispatchEvent(new CustomEvent(DEMO_FUNDING_CONTINUATION, { detail: returning }));
     try {
       result = await completeDemoFunding(previous, form);
     } catch (error) {
       unstable_rethrow(error);
       result = { status: "pending", message: "Check whether this deposit reached your wallet." };
+    }
+    if (returning && result.status !== "succeeded" && result.status !== "already_credited") {
+      window.dispatchEvent(new CustomEvent(DEMO_FUNDING_CONTINUATION, { detail: null }));
     }
     if (result.status === "pending") {
       confirmation.current?.close();

@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import Link from "next/link";
 import { PersonalDemo } from "./PersonalDemo";
 import { SharedDemoView } from "./SharedDemoView";
-import type { DemoView } from "@/lib/personal-demo/shared-view";
+import { DEMO_FUNDING_CONTINUATION, type DemoView } from "@/lib/personal-demo/shared-view";
 import { resumeIncoming, watchIncomingInvitations } from "@/lib/personal-demo/incoming-invite";
 
 const { router } = vi.hoisted(() => ({ router: { refresh: vi.fn(), replace: vi.fn(), push: vi.fn() } }));
@@ -356,6 +356,51 @@ test.each([false, true])("a private return retries a missed presenter change onc
   } finally {
     capture.mockRestore();
   }
+});
+
+test("opening an extra-entry explanation cannot overwrite a friend's choice, while a funding shortfall still follows", async () => {
+  history.replaceState({}, "", "/items/sony-headphones");
+  vi.useFakeTimers();
+  const capture = vi.spyOn(document, "addEventListener");
+  const send = vi.fn().mockResolvedValue(null);
+  const page = (opened: boolean) => <><button>Add one entry</button>{opened && <dialog open data-demo-review />}
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} view={null} send={send} onShortfall={() => {}} /></>;
+  try {
+    const mounted = render(page(false));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    const click = capture.mock.calls.find(([type, , options]) => type === "click" && options === true)?.[1];
+    if (typeof click !== "function") throw new Error("Missing shared navigation listener");
+    click.call(document, { target: screen.getByRole("button", { name: "Add one entry" }), isTrusted: true, button: 0 } as unknown as MouseEvent);
+    mounted.rerender(page(true));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(send).not.toHaveBeenCalled();
+    window.dispatchEvent(new CustomEvent("zl-demo-funding-shortfall", { detail: { kind: "entry", cents: 300 } }));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ mark: "need300" }));
+  } finally {
+    capture.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+test.each(["succeeded", "pending", "elsewhere"])("shared funding follows only the actual shopping return (%s)", async outcome => {
+  history.replaceState({}, "", "/account/wallet?panel=funding#add-funds");
+  const destination = "/items/sony-headphones?quantity=3#entry-action";
+  const send = vi.fn().mockResolvedValue(null);
+  vi.useFakeTimers();
+  try {
+    render(<SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false}
+      view={null} send={send} onShortfall={() => {}} />);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    window.dispatchEvent(new CustomEvent(DEMO_FUNDING_CONTINUATION, { detail: destination }));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(send).not.toHaveBeenCalled();
+    if (outcome === "pending") window.dispatchEvent(new CustomEvent(DEMO_FUNDING_CONTINUATION, { detail: null }));
+    history.replaceState({}, "", outcome === "elsewhere" ? "/faq" : destination.replace("#", "&funded=1#"));
+    await act(() => vi.advanceTimersByTimeAsync(220));
+    if (outcome === "succeeded") expect(send).toHaveBeenCalledWith(expect.objectContaining({ url: destination, surface: "page" }));
+    else expect(send).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
 });
 
 test("a signed-in recipient can copy an explicit invitation without switching accounts", async () => {

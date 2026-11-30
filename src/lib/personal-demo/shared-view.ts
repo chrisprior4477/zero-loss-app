@@ -265,6 +265,7 @@ export function retryExplicitView(submitted: ViewMessage, queued: ViewMessage | 
   return { ...(queued ?? submitted), baseSeq: sequence };
 }
 export const SHARED_FUNDING_SHORTFALL = "zl-demo-funding-shortfall";
+export const DEMO_FUNDING_CONTINUATION = "zl-demo-funding-continuation";
 export const SHARED_ENTRY_SELECTION = "zl-demo-entry-selection";
 export const FOLLOW_ENTRY_SELECTION = "zl-demo-follow-entry-selection";
 
