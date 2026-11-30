@@ -2,6 +2,7 @@ import { depositRequestKeyPattern, isFundingAmount } from "../payments/provider"
 import { productBrowseReturnPath } from "../catalog/product-return";
 import { shareUuid } from "../sharing/saved-shares";
 import { readLedgerView } from "./ledger-view";
+import { bundleViewPattern } from "./bundle-view";
 import { validPurchaseDetail } from "./purchase-view";
 import { catalogSearchTooLong, invalidCatalogSearch } from "../catalog/search-text";
 import { validRetailerView } from "./retailer-view";
@@ -274,7 +275,7 @@ export function validSharedFilter(value: string) {
 function validPageDetail(url: string, detail: string) {
   const path = url.split(/[?#]/)[0];
   if (path.startsWith("/account/purchase-options/")) return validPurchaseDetail(detail.replace(/:info$/, ""));
-  if (path === "/") return /^bundle:[0-9a-z]{48}:(?:[0-9a-z]{2}){0,5}:[012]$/.test(detail) || /^marketplace:[a-z0-9-]{1,120}$/.test(detail) ||
+  if (path === "/") return bundleViewPattern.test(detail) || /^marketplace:[a-z0-9-]{1,120}$/.test(detail) ||
     /^social:(x|instagram|tiktok|facebook)$/.test(detail) || /^crew:(?:discovery:)?(closed|Maya|Daniel|Ari|Leo|Claire|Marcus|Mateo|Nora|Samir|Jules|Tessa|Andre|Sofia|Owen)$/.test(detail);
   if (path.startsWith("/items/")) {
     if (/^photo:\d{1,3}$/.test(detail)) return true;

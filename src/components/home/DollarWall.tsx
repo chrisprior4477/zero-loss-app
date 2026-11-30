@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { bundleViewPattern } from "@/lib/personal-demo/bundle-view";
 
 type Category = "travel" | "gaming" | "theater" | "kitchen" | "outdoors";
 type PhotoSheet = "main" | "travel" | "gaming" | "theater" | "kitchen" | "outdoors" | "kayak";
@@ -55,23 +56,42 @@ export function DollarWall() {
   const [created, setCreated] = useState(false);
   const [showEntryOptions, setShowEntryOptions] = useState(false);
   const [revealed, setRevealed] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const followedItem = useRef<Item | null>(null);
   const mobileCreatedRef = useRef<HTMLDivElement>(null);
 
-  const sharedDetail = "bundle:" + encodeItems(items) + ":" + encodeItems(picks) + ":" + (showEntryOptions ? 2 : created ? 1 : 0);
+  const previewCode = revealed && itemCodes.get(revealed);
+  const sharedDetail = "bundle:" + encodeItems(items) + ":" + encodeItems(picks) + ":" + (showEntryOptions ? 2 : created ? 1 : 0) + (previewCode ? ":" + previewCode : "");
   useEffect(() => {
     const follow = (event: Event) => {
-      const match = /^bundle:([0-9a-z]{48}):((?:[0-9a-z]{2}){0,5}):([012])$/.exec((event as CustomEvent<string>).detail);
+      const match = bundleViewPattern.exec((event as CustomEvent<string>).detail);
       if (!match) return;
       const decode = (codes: string) => (codes.match(/../g) ?? []).map(code => catalog[parseInt(code, 36)]);
       const board = decode(match[1]), selected = decode(match[2]);
       if (board.some(item => !item) || new Set(board).size !== board.length || selected.some(item => !item || !board.includes(item)) ||
           new Set(selected).size !== selected.length || (match[3] !== "0" && selected.length < 2)) return;
+      const preview = match[4] ? catalog[parseInt(match[4], 36)] : null;
+      if (match[4] && (!preview || !board.includes(preview) || selected.includes(preview))) return;
+      followedItem.current = match[3] === "0" ? preview ?? selected.at(-1) ?? null : null;
       setItems(board); setPicks(selected); setCreated(match[3] !== "0");
-      setShowEntryOptions(match[3] === "2"); setRevealed(null);
+      setShowEntryOptions(match[3] === "2"); setHovered(null); setRevealed(preview?.id ?? null);
     };
     window.addEventListener("zl-demo-follow-page-detail", follow);
     return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
   }, []);
+  useEffect(() => {
+    const item = followedItem.current;
+    if (!item) return;
+    followedItem.current = null;
+    // A desktop pick below the phone's twelve tiles still has a row in Your bundle.
+    const target = [document.querySelector<HTMLElement>('button[data-bundle-tile="' + item.id + '"]'),
+      ...document.querySelectorAll<HTMLElement>('[data-bundle-item="' + item.id + '"]')]
+      .find(element => element && element.getClientRects().length);
+    if (!target) return;
+    const bounds = target.getBoundingClientRect();
+    const headerBottom = document.querySelector("header.sticky")?.getBoundingClientRect().bottom ?? 0;
+    if (bounds.top < headerBottom || bounds.bottom > innerHeight) target.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [sharedDetail]);
   useEffect(() => {
     if (!created || !window.matchMedia("(max-width: 767px)").matches) return;
     mobileCreatedRef.current?.scrollIntoView({ behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "center" });
@@ -85,19 +105,19 @@ export function DollarWall() {
     let replacementIndex = 0;
     setItems((current) => current.map((candidate) => next.some((chosen) => chosen.id === candidate.id) ? candidate : replacements[replacementIndex++ % replacements.length]));
     setCreated(false); setShowEntryOptions(false);
-    setRevealed(null);
+    setHovered(null); setRevealed(null);
   }
   function remove(item: Item) {
     if (picks.length === 1) { reset(); return; }
     setPicks((current) => current.filter((chosen) => chosen.id !== item.id));
     setCreated(false); setShowEntryOptions(false);
-    setRevealed(null);
+    setHovered(null); setRevealed(null);
   }
-  function reset() { setPicks([]); setItems(starters); setCreated(false); setShowEntryOptions(false); setRevealed(null); }
+  function reset() { setPicks([]); setItems(starters); setCreated(false); setShowEntryOptions(false); setHovered(null); setRevealed(null); }
 
   function tap(item: Item) {
     if (picks.some((chosen) => chosen.id === item.id)) { remove(item); return; }
-    if (revealed !== item.id) { setRevealed(item.id); return; }
+    if (revealed !== item.id && hovered !== item.id) { setRevealed(item.id); return; }
     pick(item);
   }
 
@@ -105,7 +125,7 @@ export function DollarWall() {
   const bundleControls = (mobile = false) => <>
     <div className={`${mobile ? "order-2 mt-3" : ""} min-h-[100px] rounded-xl border border-cyan-300/20 bg-[#00132e]/65 p-3 shadow-[inset_0_0_22px_rgba(0,185,255,.06)]`}>
       <div className="flex justify-between"><h3 className="text-[11px] font-extrabold uppercase tracking-[.1em] text-cyan-300">Your bundle</h3><span className="text-[10px] text-white/45">{picks.length}/5</span></div>
-      {picks.length ? <ul className="mt-2 space-y-1.5">{picks.map((item) => <li key={item.id} className="flex items-center justify-between gap-2 text-[10px] text-white/75"><span className={`min-w-0 truncate ${mobile ? "font-bold" : ""}`}><span className="mr-1.5 text-[#74e72d]">✓</span>{item.name}</span><button type="button" onClick={() => remove(item)} aria-label={`Remove ${item.name}`} className={`shrink-0 rounded-md border border-red-300/30 py-1 font-bold text-red-200 hover:bg-red-400/15 ${mobile ? "px-3" : "px-2"}`}>Remove</button></li>)}</ul> : <p className="mt-3 text-[10px] leading-relaxed text-white/40">Your picks will appear here.</p>}
+      {picks.length ? <ul className="mt-2 space-y-1.5">{picks.map((item) => <li key={item.id} data-bundle-item={item.id} className="flex items-center justify-between gap-2 text-[10px] text-white/75"><span className={`min-w-0 truncate ${mobile ? "font-bold" : ""}`}><span className="mr-1.5 text-[#74e72d]">✓</span>{item.name}</span><button type="button" onClick={() => remove(item)} aria-label={`Remove ${item.name}`} className={`shrink-0 rounded-md border border-red-300/30 py-1 font-bold text-red-200 hover:bg-red-400/15 ${mobile ? "px-3" : "px-2"}`}>Remove</button></li>)}</ul> : <p className="mt-3 text-[10px] leading-relaxed text-white/40">Your picks will appear here.</p>}
     </div>
     <button type="button" disabled={picks.length < 2} onClick={() => setCreated(true)} className={`${mobile ? "order-1 mt-0 text-[16px]" : "mt-3 text-[11px]"} w-full rounded-lg bg-[#74e72d] px-3 py-2.5 font-extrabold text-[#00132e] enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/35`}>Create bundle</button>
     {picks.length > 0 && <button type="button" onClick={reset} className={`${mobile ? "order-3 text-[16px]" : "text-[10px]"} mt-3 w-full rounded-md border border-cyan-200/45 bg-[#0759c9]/65 px-2 py-2 font-bold text-cyan-50 shadow-[inset_0_1px_0_rgba(174,242,255,.18)] transition-colors hover:bg-[#087fe0]/75`}>Clear all</button>}
@@ -166,9 +186,9 @@ export function DollarWall() {
         <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-6 sm:gap-2 md:grid-cols-8" aria-label="Interactive one dollar product wall">
           {items.map((item, index) => {
           const chosen = picks.some((pickItem) => pickItem.id === item.id);
-          const isRevealed = revealed === item.id;
+          const isRevealed = revealed === item.id || hovered === item.id;
           const mysteryColor = mysteryTileColors[index % mysteryTileColors.length];
-          return <button key={item.id} type="button" onMouseEnter={() => !chosen && setRevealed(item.id)} onMouseLeave={() => !chosen && setRevealed(null)} onClick={() => tap(item)} disabled={!chosen && picks.length >= 5} aria-label={`${item.name}${chosen ? ", selected; tap to remove" : ", tap once to reveal and again to add"}`} className={`dollar-tile-button group relative aspect-[1.15/1] min-h-[58px] touch-manipulation [perspective:700px] focus-visible:outline-2 focus-visible:outline-cyan-300 sm:min-h-[48px] ${index >= 12 ? "hidden sm:block" : ""} ${chosen ? "cursor-pointer rounded-lg shadow-[0_0_0_2px_#74e72d,0_0_20px_rgba(116,231,45,.65)]" : ""}`}>
+          return <button key={item.id} type="button" data-bundle-tile={item.id} onPointerEnter={event => { if (event.pointerType === "mouse" && !chosen) setHovered(item.id); }} onPointerLeave={() => setHovered(null)} onClick={() => tap(item)} disabled={!chosen && picks.length >= 5} aria-label={`${item.name}${chosen ? ", selected; tap to remove" : ", tap once to reveal and again to add"}`} className={`dollar-tile-button group relative aspect-[1.15/1] min-h-[58px] touch-manipulation [perspective:700px] focus-visible:outline-2 focus-visible:outline-cyan-300 sm:min-h-[48px] ${index >= 12 ? "hidden sm:block" : ""} ${chosen ? "cursor-pointer rounded-lg shadow-[0_0_0_2px_#74e72d,0_0_20px_rgba(116,231,45,.65)]" : ""}`}>
             <span className={`absolute inset-0 [transform-style:preserve-3d] transition-transform duration-500 [transition-timing-function:cubic-bezier(.2,.75,.25,1)] ${chosen || isRevealed ? "[transform:rotateY(180deg)]" : ""}`}>
               <span
                 className="dollar-mystery-tile absolute inset-0 overflow-hidden rounded-lg border shadow-[0_6px_18px_rgba(0,0,0,.42)] transition-[filter,transform] group-hover:brightness-110 [backface-visibility:hidden]"
