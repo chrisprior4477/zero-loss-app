@@ -168,6 +168,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     [message, setMessage] = useState(""),
     [copied, setCopied] = useState<CopyResult | null>(null);
   const [pairingError, setPairingError] = useState<{ request: string; message: string } | null>(null);
+  const cancelAttempt = useRef<string | undefined>(undefined);
   const [retryPending, setRetryPending] = useState(false);
   const setupErrorDismissed = useRef(false);
   const inspection = useRef<AbortController | null>(null);
@@ -313,18 +314,25 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         (previous?.notice?.kind !== "ended" || previous.notice.code !== data.notice.code)
       )
         setPanel("ended");
-      else if (data.waiting && !previous?.waiting) setPanel("wait");
+      else if (data.waiting && (!previous?.waiting || previous.waitingId !== data.waitingId)) {
+        cancelAttempt.current = undefined;
+        setError("");
+        setPanel("wait");
+      }
       else if (data.pending && previous?.pending !== data.pending) setPanel("approve");
       else if (data.notice?.kind === "connected" && (previous?.notice?.kind !== "connected" || previous?.code !== data.code || previous?.waiting)) {
         setPanel("menu");
+        setError("");
         setMessage("Connected. Both devices now use demo " + data.code + ".");
       } else if (data.notice?.kind === "declined" && previous?.notice?.kind !== "declined") {
         setPanel("entry");
         setError("The connection was declined. You can try again.");
       } else if (action === "state" && previous?.waiting && !data.waiting && !data.notice) {
         setPanel("entry");
-        setError("The request expired. Enter the code again.");
+        const canceledHere = Boolean(previous.waitingId && cancelAttempt.current === previous.waitingId);
+        setError(canceledHere ? "" : "The request expired. Enter the code again.");
       }
+      if (!data.waiting) cancelAttempt.current = undefined;
       if (previous?.pending && !data.pending) setPanel((old) => (old === "approve" ? "menu" : old));
       if (!previous) {
         try {
@@ -615,6 +623,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     setMessage("");
     setCopied(null);
     try {
+      if (action === "cancel") cancelAttempt.current = current.current?.waitingId;
       const data = await command(action, value);
       if (!data.code) throw Error("Reopen your demo and try again.");
       const latestInvite = linkInAddress() || incomingToken.current;
@@ -653,6 +662,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       }
       else if (action === "allow" || action === "deny") {
         setPairingError({ request: value, message: e instanceof Error ? e.message : "Try again." });
+      } else if (e instanceof TypeError && (action === "request" || action === "cancel")) {
+        setError(action === "request" ? "Couldn’t confirm your connection request. Check your connection and try again." :
+          "Couldn’t confirm the cancellation. Check your connection and try again.");
       } else setError(e instanceof Error ? e.message : "Try again.");
     } finally {
       inFlight.current = false;

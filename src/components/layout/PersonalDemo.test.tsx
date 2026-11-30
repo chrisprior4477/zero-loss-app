@@ -187,6 +187,37 @@ test("a delayed personal link cannot put its manual copy field in another panel"
   expect(screen.queryByText(/paste it into/i)).toBeNull();
 });
 
+test.each([false, true])("a confirmed pairing request survives a lost reply and distinguishes cancellation from expiry (cancel %s)", async cancel => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let waiting = false;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const { action } = JSON.parse(String(init.body));
+    if (action === "request" || action === "cancel") {
+      waiting = action === "request";
+      throw new TypeError("Failed to fetch");
+    }
+    return Response.json({ code: "1111", guest: false, guests: 0, balance: 0, notice: null,
+      waiting, waitingId: waiting ? "d1b18c8d-4cca-4cc1-9872-0375e5cde881" : null });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  fireEvent.click(await screen.findByRole("button", { name: /Demo · 1111/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Enter code from my phone" }));
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "2222" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Couldn’t confirm your connection request");
+  fireEvent(window, new Event("focus"));
+  const cancelButton = await screen.findByRole("button", { name: "Cancel" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  if (cancel) {
+    fireEvent.click(cancelButton);
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn’t confirm the cancellation");
+  } else waiting = false;
+  fireEvent(window, new Event("focus"));
+  await screen.findByRole("button", { name: "Continue" });
+  if (cancel) expect(screen.queryByRole("alert")).toBeNull();
+  else expect(screen.getByRole("alert").textContent).toContain("request expired");
+});
+
 test("an old approval error clears when the next device is waiting", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   let pending = "aaaaaaa1-1111-4111-8111-111111111111";
