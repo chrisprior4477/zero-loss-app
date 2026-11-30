@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { redirect } from "next/navigation";
 import { ChangePasswordControl } from "@/components/account/ChangePasswordControl";
@@ -6,6 +6,7 @@ import { LoginForm } from "./LoginForm";
 import { SignUpForm } from "./SignUpForm";
 import { ResetPasswordForm } from "./ResetPasswordForm";
 import { recoverAuthForm } from "./recover-auth-form";
+import { DemoAuthFormHandoff } from "./DemoAuthFormHandoff";
 
 const m = vi.hoisted(() => ({
   signInAction: vi.fn(), signUpAction: vi.fn(), updateRecoveredPasswordAction: vi.fn(),
@@ -49,4 +50,29 @@ test("a successful redirect still propagates through auth form recovery", async 
   const action = recoverAuthForm(async () => redirect(destination), interrupted);
   await expect(action(undefined, new FormData())).rejects.toThrow("NEXT_REDIRECT");
   expect(interrupted).not.toHaveBeenCalled();
+});
+
+test.each(["login", "signup"])("ending a shared demo preserves the private %s draft only within this tab and form", async kind => {
+  history.replaceState({}, "", "/" + kind);
+  const page = (wallet: string | null) => <>
+    {wallet && <DemoAuthFormHandoff walletId={wallet} />}
+    <main key={wallet ?? "registered"} id={kind === "login" ? "login-form" : undefined}>
+      {kind === "login" ? <LoginForm /> : <SignUpForm />}
+    </main>
+  </>;
+  const view = render(page("shared"));
+  const field = (name: string) => view.container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+  fireEvent.change(field("email"), { target: { value: "sample@example.test" } });
+  if (kind === "signup") fireEvent.change(field("legal_first_name"), { target: { value: "Sample" } });
+  fireEvent.change(field("password"), { target: { value: "fictional-test-value" } });
+  view.rerender(page("own"));
+  await waitFor(() => expect(field("email").value).toBe("sample@example.test"));
+  if (kind === "signup") expect(field("legal_first_name").value).toBe("Sample");
+  expect(field("password").value).toBe("");
+  expect(JSON.stringify(history.state)).not.toContain("sample@example.test");
+  view.rerender(page(null));
+  expect(field("email").value).toBe("");
+  expect(m.signInAction).not.toHaveBeenCalled();
+  expect(m.signUpAction).not.toHaveBeenCalled();
+  history.replaceState({}, "", "/");
 });

@@ -73,7 +73,7 @@ test("a failed preview stays recoverable and never calls reset", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Reset All Demo Activity" }));
   expect((await screen.findByRole("status")).textContent).toContain("No reset was requested");
   expect(resetAllDemoActivity).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Reset All Demo Activity" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Reset All Demo Activity" }));
   expect(await screen.findByRole("dialog")).toBeTruthy();
 });
 

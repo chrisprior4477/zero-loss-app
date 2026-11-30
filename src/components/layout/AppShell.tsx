@@ -21,6 +21,7 @@ import { isPreviewDataEnvironment } from "@/lib/preview/environment";
 import { demoEnabled } from "@/lib/personal-demo/server";
 import { PersonalDemoSession } from "./PersonalDemoSession";
 import { PersonalDemo } from "./PersonalDemo";
+import { DemoAuthFormHandoff } from "@/components/auth/DemoAuthFormHandoff";
 import { TimeZoneProvider } from "@/components/account/TimeZoneProvider";
 import { AccountStateSync } from "@/components/account/AccountStateSync";
 import { DemoOutcomeMarksProvider } from "@/components/catalog/DemoOutcomeLetter";
@@ -45,6 +46,7 @@ export async function AppShell({ children }: AppShellProps) {
   for (const slug of resolvedCatalogSlugs(account?.activity)) delete demoOutcomeMarks[slug];
   return (
     <PersonalDemoSession active={Boolean(account?.personalDemo)}>
+    {account?.personalDemo && <DemoAuthFormHandoff walletId={account.userId} />}
     <DemoOutcomeMarksProvider value={demoOutcomeMarks}>
     <TimeZoneProvider value={account?.timezone ?? "America/New_York"} locale={account?.preferredLocale}>
     <NotificationProvider key={account?.userId ?? "guest"} initial={notifications} initialPopupStyle={account?.notificationPopupStyle ?? "rounded"} initialSpeed={account?.notificationBannerSpeed ?? 5} initialDisplaySeconds={account?.notificationBannerDisplaySeconds ?? 6} initialEnabled={account?.headerNotificationsEnabled ?? true} initialStyle={account?.notificationBannerStyle ?? "capsule"}>
