@@ -913,6 +913,14 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                     inputMode="numeric"
                     autoComplete="off"
                     maxLength={4}
+                    onPaste={event => {
+                      const value = event.clipboardData.getData("text").trim()
+                        .replace(/^(?:shared )?demo\s*·\s*/i, "").replace(/[\s-]/g, "");
+                      if (/^\d{4}$/.test(value)) {
+                        event.preventDefault();
+                        setCode(value);
+                      }
+                    }}
                     onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
                   />
                   <button disabled={busy || code.length !== 4}>Continue</button>

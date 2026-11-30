@@ -74,6 +74,24 @@ test("a guest leaves the previous grocery card when the presenter reopens the sa
   expect(history.state.saved).toBe(true);
 });
 
+test("pasting the four-digit tab label or a spaced code preserves its leading zero and waits for Continue", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const read = vi.fn().mockImplementation(async () => Response.json({ code: "4827", guest: false, guests: 0, paired: false, balance: 0 }));
+  vi.stubGlobal("fetch", read);
+  render(<PersonalDemo hasDemoAccount />);
+  fireEvent.click(await screen.findByRole("button", { name: /Demo · 4827/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Enter code from my phone" }));
+  const field = screen.getByPlaceholderText("4 digits") as HTMLInputElement;
+  const requests = read.mock.calls.length;
+  for (const text of [" 0172 ", "Shared demo · 01 72"]) {
+    fireEvent.change(field, { target: { value: "9" } });
+    fireEvent.paste(field, { clipboardData: { getData: () => text } });
+    expect(field.value).toBe("0172");
+  }
+  expect(read.mock.calls).toHaveLength(requests);
+  expect(screen.getByRole("button", { name: "Continue" }).hasAttribute("disabled")).toBe(false);
+});
+
 test("returning to an original demo after a full navigation rejoins its guest's current product", async () => {
   history.replaceState({}, "", "/browse");
   const product = "/items/exploding-kittens-original";
