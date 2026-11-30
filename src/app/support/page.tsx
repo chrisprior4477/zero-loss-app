@@ -105,7 +105,7 @@ function transactionDetails(value: unknown, timeZone: string) {
   };
 }
 
-function SupportReceipt({ title, detail, image, amount, timestamp, timeZone, status, reference, href, returnLabel }: {
+function SupportReceipt({ title, detail, image, amount, timestamp, timeZone, status, reference, href, returnLabel, orderRewardId }: {
   title: string;
   detail?: string;
   image?: string;
@@ -116,6 +116,7 @@ function SupportReceipt({ title, detail, image, amount, timestamp, timeZone, sta
   reference?: string;
   href: string;
   returnLabel: string;
+  orderRewardId?: string;
 }) {
   return <aside aria-label="This is about" className={`${note} ${styles.supportReceipt} mb-4 text-sm`}>
     <p className={styles.receiptLabel}>This is about</p>
@@ -129,7 +130,7 @@ function SupportReceipt({ title, detail, image, amount, timestamp, timeZone, sta
       {status ? <span className={styles.receiptStatus}>{status}</span> : null}
     </div>
     {reference ? <details className={styles.receiptReference}><summary>Reference number</summary><p>{reference}</p></details> : null}
-    <Link className={`${styles.ticket} ${styles.button} ${styles.receiptReturn}`} href={href}>{returnLabel}</Link>
+    <Link className={`${styles.ticket} ${styles.button} ${styles.receiptReturn}`} href={href} data-demo-return-order-reward={orderRewardId}>{returnLabel}</Link>
   </aside>;
 }
 
@@ -261,7 +262,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
       <p className={`break-all text-xs font-bold uppercase tracking-wide ${styles.eyebrow}`}>Case {supportCase.case_number}</p>
       <h2 tabIndex={-1} className="mt-3 break-words text-2xl font-black">{supportCase.subject}</h2><p className={`mt-2 font-bold ${styles.status}`}>{statusLabel(supportCase.status, staffView)}</p>
       {charge && <div className={`${note} mt-3 text-sm`}><p>Linked wallet transaction: {charge.amount} · {charge.date}</p>
-        {orderReturn && <Link href={orderReturn}>Back to this order</Link>}
+        {orderReturn && <Link href={orderReturn} data-demo-return-order-reward={reopenDetails && fromOrder ? savedOrder?.rewardId : undefined}>Back to this order</Link>}
         {ownerCase && (!orderReturn || !fromOrder) && <Link href={transactionOriginHref({ transaction: supportCase.ledger_entry_id, walletView: walletView ? "1" : undefined, fromOrders: savedWalletFilter ? "1" : undefined, orderFilter: savedWalletFilter, alerts, notice }) ?? walletSupportReturnHref(supportCase.ledger_entry_id, walletView, false, savedWalletFilter)}>Back to this transaction</Link>}
       </div>}
       {reward && <p className={`${note} mt-3 text-sm`}><Link href={reopenDetails && fromOrder ? fulfillmentHref(rewardId, savedFilter, true, undefined, alerts ? { filter: alerts, notice } : undefined) : savedRewardReturn ?? `/account/wallet?rewardId=${rewardId}#reward-pass`}>Back to this reward · {reward.title}</Link></p>}
@@ -331,6 +332,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
             image={linkedOrder?.image ?? entryProduct?.image}
             amount={charge.amount} timestamp={charge.timestamp} timeZone={account.timezone}
             status={linkedOrder ? orderStatuses[linkedOrder.status] ?? "Posted" : "Posted"}
+            orderRewardId={returnToDetails ? returnOrder?.rewardId : undefined}
             href={returnOrder ? exactOrderHref(returnOrder.orderNumber, orderFilter, returnToDetails, Boolean(alerts), alerts, notice) : transactionOriginHref({ transaction: validTransaction, walletView: walletView ? "1" : undefined, fromOrders: ordersWalletFilter ? "1" : undefined, orderFilter: ordersWalletFilter, alerts, notice }) ?? walletSupportReturnHref(validTransaction, walletView, false, ordersWalletFilter)}
             returnLabel={returnOrder ? "Back to this order" : "Back to this transaction"} /> : null}
           {validReward ? <SupportReceipt

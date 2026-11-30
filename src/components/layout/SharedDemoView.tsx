@@ -278,7 +278,7 @@ export function SharedDemoView({
         stopWaiting();
         const destination = new URL(href, location.origin);
         const reward = destination.pathname === "/account/orders" && destination.searchParams.get("details") === "1"
-          ? destination.searchParams.get("rewardId") : null;
+          ? destination.searchParams.get("rewardId") ?? el.dataset.demoReturnOrderReward : null;
         publish(href, "page", null, reward ? "order:" + reward : undefined);
         return;
       }

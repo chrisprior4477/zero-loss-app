@@ -223,7 +223,7 @@ test("a wallet report carries the return marker without exposing the search or d
 
 test.each(["matched", "archived", "unavailable"] as const)("a purchase report keeps the exact charge when its order is %s", async state => {
   const title = "Nintendo Switch – OLED Model";
-  const orders = ["ord_first", "ord_second"].map(orderNumber => ({ orderNumber, title, image: "/catalog/nintendo-switch-oled.jpg", status: "fulfilled" }));
+  const orders = ["ord_first", "ord_second"].map((orderNumber, index) => ({ orderNumber, rewardId: index ? own : caseId, title, image: "/catalog/nintendo-switch-oled.jpg", status: "fulfilled" }));
   mocks.account.mockResolvedValue({ userId: own, wallet: { scope: "demo" }, timezone: "America/New_York", orders: { orders } });
   const ledger = query({ id: caseId, amount: -39900, created_at: "2026-11-06T17:46:00Z", entry_type: "PURCHASE_DEBIT", source_event: "second-checkout" });
   const order = query(state === "unavailable" ? null : { order_number: state === "matched" ? "ord_second" : "ord_archived" },
@@ -240,6 +240,10 @@ test.each(["matched", "archived", "unavailable"] as const)("a purchase report ke
     expect(screen.getByText("Card issued")).toBeTruthy();
     expect(document.querySelector("#report-problem img")?.getAttribute("width")).toBe("36");
     expect(back?.getAttribute("href")).toBe("/account/orders?order=ord_second#order-ord_second");
+    expect(back?.hasAttribute("data-demo-return-order-reward")).toBe(false);
+    cleanup();
+    render(await SupportPage({ searchParams: Promise.resolve({ transaction: caseId, from: "order", details: "1" }) }));
+    expect(screen.getByRole("link", { name: "Back to this order" }).getAttribute("data-demo-return-order-reward")).toBe(own);
     cleanup();
     render(await SupportPage({ searchParams: Promise.resolve({ transaction: caseId, from: "wallet" }) }));
     expect(screen.getByText(title)).toBeTruthy();
