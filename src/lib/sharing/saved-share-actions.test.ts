@@ -34,3 +34,10 @@ test("a notification outage does not misreport an already committed decline", as
   mocks.reads.mockRejectedValue(new Error("Notification unavailable"));
   expect(await setReceivedProductState(id, "declined")).toMatchObject({ ok: true, declinedAt: "today" });
 });
+
+test("reopening a viewed share retries the notification read without refreshing the other screens", async () => {
+  mocks.rpc.mockResolvedValue({ data: { id, viewedAt: "today", declinedAt: null, changed: false }, error: null });
+  expect(await setReceivedProductState(id, "viewed")).toMatchObject({ ok: true, viewedAt: "today" });
+  expect(mocks.reads).toHaveBeenCalledWith([`shared-${id}`]);
+  expect(mocks.revalidate).not.toHaveBeenCalled();
+});

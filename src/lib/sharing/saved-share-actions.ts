@@ -36,8 +36,10 @@ export async function setReceivedProductState(id: string, state: "viewed" | "dec
   if (error || !data || data.id !== id) return failure;
   // A notification outage must not turn a committed share decision into a failure.
   try { await storeNotificationReads([`shared-${id}`]); } catch { /* The unread notification can be retried independently. */ }
-  revalidatePath("/account/favorites");
-  revalidatePath("/account/notifications");
+  if (data.changed !== false) {
+    revalidatePath("/account/favorites");
+    revalidatePath("/account/notifications");
+  }
   return { ok: true as const, viewedAt: typeof data.viewedAt === "string" ? data.viewedAt : null,
     declinedAt: typeof data.declinedAt === "string" ? data.declinedAt : null,
     message: state === "declined" ? "Declined. This item stays in Shared with You." : state === "restore" ? "This share is available to revisit." : "" };

@@ -22,6 +22,7 @@ import { revealBelowHeader } from "@/lib/account/landing-position";
 import styles from "./favorites.module.css";
 
 type Props = {
+  accountId?: string;
   hiddenSlugs?: string[];
   availabilityUnavailable?: boolean;
   unverifiedSlugs?: string[];
@@ -44,6 +45,20 @@ type Selection = { slug: string; shareId?: never } | { shareId: string; slug?: n
 type SharePatch = Partial<Pick<SavedProductShare, "viewedAt" | "declinedAt">>;
 const sharePatchFields = ["viewedAt", "declinedAt"] as const;
 type ListPosition = { href: string; target: string; top: number; artwork?: boolean };
+type ListFeedback = { href: string; message: string; expires: number };
+const listFeedbackKey = "zl-saved-share-feedback:";
+function readListFeedback(accountId: string | undefined) {
+  try {
+    return accountId ? JSON.parse(sessionStorage.getItem(listFeedbackKey + accountId) ?? "null") as ListFeedback | null : null;
+  } catch { return null; }
+}
+function writeListFeedback(accountId: string | undefined, feedback: ListFeedback | null) {
+  if (!accountId) return;
+  try {
+    if (feedback) sessionStorage.setItem(listFeedbackKey + accountId, JSON.stringify(feedback));
+    else sessionStorage.removeItem(listFeedbackKey + accountId);
+  } catch { /* The current view can still show the confirmation. */ }
+}
 let sharedPrizeReturn: ListPosition | null = null;
 function favoritesLocationKey(url: URL) {
   const query = new URLSearchParams(url.search);
@@ -78,7 +93,7 @@ function restoreListPosition(target?: string, top?: number, artwork = false) {
   }));
 }
 
-export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: initialOrigin, availabilityUnavailable = false, unverifiedSlugs, initialAlerts, alertsReadAt, emailEnabled, initialShares, sharesIncomplete, initialTab = "favorites", initialShareId, initialItem, initialSharedView = "available", initialFavoriteFilter = "all", obsoleteFilter }: Props) {
+export function FavoritesView({ accountId, availability, hiddenSlugs, notificationOrigin: initialOrigin, availabilityUnavailable = false, unverifiedSlugs, initialAlerts, alertsReadAt, emailEnabled, initialShares, sharesIncomplete, initialTab = "favorites", initialShareId, initialItem, initialSharedView = "available", initialFavoriteFilter = "all", obsoleteFilter }: Props) {
   const [notificationOrigin, setNotificationOrigin] = useState(initialOrigin);
   const personalDemo = usePersonalDemoSession();
   const timeZone = useAccountTimeZone();
@@ -145,7 +160,7 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
   const [pending, startTransition] = useTransition();
   const tabs = useRef<HTMLDivElement>(null);
   const listPosition = useRef<ListPosition | null>(null);
-  const listFeedback = useRef<{ href: string; message: string } | null>(null);
+  const listFeedback = useRef<ListFeedback | null>(null);
   const [skipFreshLanding, setSkipFreshLanding] = useState(false);
   const shareSnapshot = useRef(initialShares);
   useLayoutEffect(() => { shareSnapshot.current = initialShares; }, [initialShares]);
@@ -207,6 +222,7 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
     revealHeading();
   }, [available, favoriteFilter, savedSlugs, selection?.slug, slugs, tab]);
   function chooseTab(next: "favorites" | "shared") {
+    clearListFeedback();
     listPosition.current = null;
     setSkipFreshLanding(false);
     setTab(next); setSelected(null); setMessage(""); location(next === "shared" ? savedShareHref(undefined, sharedView) : favoritesHref(favoriteFilter), true);
@@ -217,6 +233,7 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
     if (next !== favoriteFilter) location(favoritesHref(next), true);
   }
   function chooseSharedView(next: SharedView) {
+    clearListFeedback();
     listPosition.current = null;
     setSharedView(next); setSelected(null); setMessage("");
     location(savedShareHref(undefined, next), true);
@@ -258,10 +275,15 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
       const previousPosition = listPosition.current;
       setSkipFreshLanding(restoreScroll && !nextSelected && Boolean(previousPosition));
       listPosition.current = savedListPosition(state);
-      const feedback = listFeedback.current;
-      listFeedback.current = null;
+      const feedback = listFeedback.current ?? readListFeedback(accountId);
+      const showFeedback = !nextSelected && feedback && feedback.expires > Date.now()
+        && feedback.href === favoritesLocationKey(new URL(window.location.href));
       setTab(nextTab); setSharedView(nextView); setSelected(nextSelected);
-      setMessage(!nextSelected && feedback?.href === window.location.pathname + window.location.search ? feedback.message : "");
+      setMessage(showFeedback ? feedback.message : "");
+      if (feedback && !showFeedback) {
+        listFeedback.current = null;
+        writeListFeedback(accountId, null);
+      }
       if (nextTab === "favorites") setFavoriteFilter(nextFavoriteFilter);
       if (!restoreScroll) return;
       if (!nextSelected && (filterControl || restoreTabFocus && nextTab === "favorites" && nextFavoriteFilter === "watching")) {
@@ -284,7 +306,7 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
     // A restored Next.js page can mount after popstate using the cached list's
     // props. The browser location still carries the exact item it returned to.
     const params = new URLSearchParams(window.location.search);
-    if (listPosition.current || params.has("item") || params.has("share") || params.has("view") || params.has("watch")) restoreHistory(window.history.state, false);
+    if (listPosition.current || params.has("item") || params.has("share") || params.has("view") || params.has("watch") || params.get("tab") === "shared") restoreHistory(window.history.state, false);
     const onPopState = (event: PopStateEvent) => restoreHistory(event.state, true);
     const follow = (event: Event) => {
       const href = (event as CustomEvent<string>).detail;
@@ -320,7 +342,7 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("zl-demo-follow-favorite", follow);
     };
-  }, [initialShareId, initialSharedView]);
+  }, [accountId, initialShareId, initialSharedView]);
   useLayoutEffect(() => {
     if (!selectedSlug || hasAccountHistoryReturn()) return;
     const frame = requestAnimationFrame(() => {
@@ -333,6 +355,7 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
     return () => cancelAnimationFrame(frame);
   }, [selectedSlug, selectedShare?.id]);
   function openItem(slug: string, shareId?: string, artwork = false) {
+    clearListFeedback();
     listPosition.current = { href: tab === "shared" ? savedShareHref(undefined, sharedView) : favoritesHref(favoriteFilter), target: shareId ?? slug, top: window.scrollY, artwork };
     setSelected(shareId ? { shareId } : { slug }); setMessage("");
     // Keep the list in history; Next.js copies its router state into this entry.
@@ -345,6 +368,11 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
     if (selectedShare && position?.target === selectedShare.id) sharedPrizeReturn = position;
   }
 
+  function clearListFeedback() {
+    listFeedback.current = null;
+    writeListFeedback(accountId, null);
+  }
+
   function back(keepCurrentView = false, message = "") {
     const target = selection?.shareId ?? selection?.slug;
     const nextView = keepCurrentView || !selectedShare ? sharedView : selectedShare.declinedAt ? "declined" : "available";
@@ -352,8 +380,12 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
     const productReturn = selectedShare && sharedPrizeReturn?.target === selectedShare.id
       && sharedPrizeReturn.href === href ? sharedPrizeReturn : null;
     if (productReturn) sharedPrizeReturn = null;
+    if (message) {
+      const feedback = { href: favoritesLocationKey(new URL(href, window.location.origin)), message, expires: Date.now() + 12000 };
+      listFeedback.current = feedback;
+      writeListFeedback(accountId, feedback);
+    }
     if (savedListPosition(window.history.state)?.href === href) {
-      if (message) listFeedback.current = { href, message };
       window.history.back();
       return;
     }
@@ -550,7 +582,7 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
                 const { product, status } = productState(share.slug);
                 const reopenHref = share.declinedAt && product && status && status.remaining > 0
                   ? productHrefWithBrowseReturn(share.slug, savedShareHref(share.id, "declined")) + (share.token && !share.demo ? `&share=${share.token}` : "") : null;
-                return <article key={share.id} className={styles.card}>{art(share.slug, false, share.id)}<div className={styles.cardBody}>{sender(share)}<span className={`${styles.badge} ${share.declinedAt ? styles.declined : ""}`}>{savedShareStatus(share)}</span><p className={styles.merchant}>{product?.retailer ?? "Zero Loss"}</p><h2>{product?.title ?? share.title}</h2><button type="button" className={styles.viewButton} data-saved-item={share.id} onClick={() => openItem(share.slug, share.id)}>{share.declinedAt ? "View declined share" : "View prize"} <span aria-hidden="true">→</span></button>{reopenHref ? <Link className={styles.reopenButton} href={reopenHref}>Reopen prize →</Link> : null}</div></article>;
+                return <article key={share.id} className={styles.card}>{art(share.slug, false, share.id)}<div className={styles.cardBody}>{sender(share)}<span className={`${styles.badge} ${share.declinedAt ? styles.declined : ""}`}>{savedShareStatus(share)}</span><p className={styles.merchant}>{product?.retailer ?? "Zero Loss"}</p><h2>{product?.title ?? share.title}</h2><button type="button" className={styles.viewButton} data-saved-item={share.id} onClick={() => openItem(share.slug, share.id)}>{share.declinedAt ? "View declined share" : "View prize"} <span aria-hidden="true">→</span></button>{reopenHref ? <Link className={styles.reopenButton} data-history-return href={reopenHref}>Reopen prize →</Link> : null}</div></article>;
               })}</div>}
         </>}
       </section>

@@ -120,12 +120,14 @@ export default async function ItemPage({ params, searchParams }: PageProps) {
     ? browseOrigin.searchParams.get("share") : null;
   const savedShareId = account && shareId && shareUuid.test(shareId) ? shareId : undefined;
   const sharedContext = await getSharedProductContext(product.slug, query.share, Boolean(account), savedShareId);
+  // A demo visitor can manage this wallet's sample. Personal Crew shares use the registered session.
+  const canManageShare = Boolean(account && (!account.personalDemo || (savedShareId && sharedContext?.demo)));
   const unavailableShare = query.share !== undefined && !sharedContext;
   const shareToken = unavailableShare ? undefined : (sharedContext?.token ?? query.share);
   const shareReview = query.reviewShare === "options" || query.reviewShare === "membership" ? query.reviewShare : undefined;
   const sharedControls = unavailableShare ? (
     <p role="status" className="mb-3 rounded-lg bg-[#103757] px-4 py-3 text-sm text-white">This shared link couldn’t be opened. You can still view the prize below.</p>
-  ) : sharedContext || savedShareId || query.shared === "1" ? <SharedProductControls key={`${account?.userId ?? "guest"}:${sharedContext?.token ?? product.slug}`} slug={product.slug} initial={sharedContext} signedIn={Boolean(account)} fromSavedShare={Boolean(savedShareId)} browseReturnHref={query.from !== undefined || transactionReturn ? browseReturnHref : undefined} saveOnReturn={query.saveShared === "1"} reviewOnReturn={shareReview} /> : null;
+  ) : sharedContext || savedShareId || query.shared === "1" ? <SharedProductControls key={`${account?.userId ?? "guest"}:${sharedContext?.token ?? product.slug}`} slug={product.slug} initial={sharedContext} signedIn={canManageShare} fromSavedShare={Boolean(savedShareId)} browseReturnHref={query.from !== undefined || transactionReturn ? browseReturnHref : undefined} saveOnReturn={query.saveShared === "1"} reviewOnReturn={shareReview} /> : null;
   const isGiftCardOffering = /gift card|shopping reward/i.test(product.title);
   const entryPrice = current ? current.entryPriceCents / 100 : product.entryPrice;
   const participationPanel = (

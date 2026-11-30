@@ -146,10 +146,10 @@ export function SharedProductControls({ slug, initial, signedIn, browseReturnHre
       if (latest) {
         setSaved({ source: initial, context: latest });
         setReviewSnapshot({ source: initial, receiving: latest.receiving, shareBack: latest.shareBack });
-      }
-      if (latest && (receiving === null || latest.receiving === receiving) && (sharing === null || latest.shareBack === sharing)) {
         setReceiveDraft(null);
         setShareBackDraft(null);
+      }
+      if (latest && (receiving === null || latest.receiving === receiving) && (sharing === null || latest.shareBack === sharing)) {
         setDialogKind(null);
         setMessage("Your sharing choices were saved.");
         notifyAccountChanged();

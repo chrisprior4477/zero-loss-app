@@ -8,6 +8,7 @@ vi.mock("@/lib/sharing/saved-share-actions", () => ({ recordReceivedProduct: moc
 vi.mock("@/lib/sharing/receiving-actions", () => ({ updateSharedProductReceiving: mocks.receiving, readSharedProductReceiving: vi.fn().mockResolvedValue(null) }));
 vi.mock("@/components/favorites/FavoritesProvider", () => ({ useFavorites: () => ({ toggle: mocks.favorite }) }));
 import { SharedProductControls } from "./SharedProductControls";
+import { readSharedProductReceiving } from "@/lib/sharing/receiving-actions";
 const context: SharedProductContext = { token: "11111111-1111-4111-8111-111111111111", slug: "playstation-5-slim", sender: "Alex", scope: "Alex’s Crew", isGroup: false, own: false, receiving: false, shareBack: false, hasChoice: true };
 beforeEach(() => {
   vi.clearAllMocks(); mocks.record.mockResolvedValue({ ok: true, href: "/account/favorites?tab=shared" });
@@ -104,4 +105,15 @@ test("an unresolved save preserves the draft and offers a status check", async (
   expect(screen.getByRole("checkbox", { name: /Receive shared picks/ })).toHaveProperty("checked", true);
   expect(screen.getByRole("checkbox", { name: /Receive shared picks/ })).toHaveProperty("disabled", false);
   expect(screen.getByRole("button", { name: "Close sharing options" })).toHaveProperty("disabled", false);
+});
+
+test("a verified unsuccessful save shows the actual values for both choices", async () => {
+  mocks.receiving.mockRejectedValueOnce(new Error("Save interrupted"));
+  vi.mocked(readSharedProductReceiving).mockResolvedValueOnce(context);
+  render(<SharedProductControls slug={context.slug} initial={context} signedIn />);
+  fireEvent.click(screen.getByRole("button", { name: "Sharing options" }));
+  for (const checkbox of screen.getAllByRole("checkbox")) fireEvent.click(checkbox);
+  fireEvent.click(screen.getByRole("button", { name: "Save choices" }));
+  await screen.findByText("Your choice wasn’t saved. The current setting is shown.");
+  for (const checkbox of screen.getAllByRole("checkbox")) expect(checkbox).toHaveProperty("checked", false);
 });

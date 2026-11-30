@@ -71,6 +71,20 @@ test("a delayed decline saves the share without closing a newly opened favorite"
   expect(mocks.toggle).not.toHaveBeenCalled();
 });
 
+test("a list refresh keeps a decline confirmation on the visitor's own screen", async () => {
+  window.history.replaceState({}, "", `/account/favorites?tab=shared&share=${share.id}`);
+  const preview = show({ accountId: "room-one", initialTab: "shared", initialShareId: share.id });
+  fireEvent.click(screen.getByRole("button", { name: "Decline this share" }));
+  const confirmation = "Declined. This item stays in Shared with You.";
+  await screen.findByText(confirmation);
+  preview.unmount();
+  const list = show({ accountId: "room-one", initialTab: "shared", initialShares: [{ ...share, declinedAt: "today" }] });
+  expect(screen.getByText(confirmation)).toBeTruthy();
+  list.unmount();
+  show({ accountId: "room-two", initialTab: "shared" });
+  expect(screen.queryByText(confirmation)).toBeNull();
+});
+
 test.each([share.token, null])("opening a saved share preserves its exact return destination and token %s", token => {
   show({ initialTab: "shared", initialShares: [{ ...share, token }] });
   fireEvent.click(screen.getByRole("button", { name: /View prize/ }));
@@ -416,6 +430,7 @@ test("shared filters count only open shares and reopening preserves the exact de
   fireEvent.click(screen.getByRole("button", { name: "Declined 1" }));
   expect(window.location.search).toBe("?tab=shared&view=declined");
   expect(screen.queryByRole("button", { name: /View prize/ })).toBeNull();
+  expect(screen.getByRole("link", { name: "Reopen prize →" }).hasAttribute("data-history-return")).toBe(true);
   const href = new URL(screen.getByRole("link", { name: "Reopen prize →" }).getAttribute("href")!, "https://example.test");
   expect(href.pathname).toBe("/items/playstation-5-slim");
   expect(href.searchParams.get("from")).toBe(`/account/favorites?tab=shared&share=${declined.id}&view=declined`);
