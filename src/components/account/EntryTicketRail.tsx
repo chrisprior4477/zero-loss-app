@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { entryTicketFocusReturnKey, entryTicketReturnKey, readEntryTicketReturn, type EntryTicketReturn } from "@/lib/account/entry-ticket-return";
 import { restoreDialogTrigger } from "./dialog-keyboard";
 import { revealBelowHeader } from "@/lib/account/landing-position";
@@ -74,6 +74,7 @@ export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, retu
   const railRef = useRef<HTMLElement>(null);
   const previousCount = useRef(count);
   const wheelRef = useRef<HTMLDivElement>(null);
+  const scrollingWheel = useRef(false);
   const lastWheelIndex = useRef<number | null>(null);
   const cardRef = useRef<HTMLElement>(null);
   const expandRef = useRef<HTMLButtonElement>(null);
@@ -143,14 +144,34 @@ export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, retu
     return () => cancelAnimationFrame(frame);
   }, [count]);
 
-  function choose(nextIndex: number) {
+  function choose(nextIndex: number, present = true) {
     if (new URLSearchParams(location.search).get("review") === "entry") return;
     const next = Math.max(0, Math.min(count - 1, nextIndex));
+    scrollingWheel.current = false;
     lastWheelIndex.current = null;
     if (wheelRef.current) wheelRef.current.scrollTop = next * 44;
     setSelected(tickets[next].entryId);
     remember(tickets[next].entryId);
+    if (present && next !== index) window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
   }
+
+  const followTicket = useEffectEvent((event: Event) => {
+    const next = tickets.findIndex(item => item.entryId === (event as CustomEvent<string>).detail);
+    if (next < 0 || new URLSearchParams(location.search).has("review")) return;
+    event.preventDefault();
+    choose(next, false);
+    const card = cardRef.current;
+    if (card) {
+      card.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+      revealBelowHeader(card);
+      card.focus({ preventScroll: true });
+    }
+  });
+  useEffect(() => {
+    const follow = (event: Event) => followTicket(event);
+    window.addEventListener("zl-demo-follow-entry-ticket", follow);
+    return () => window.removeEventListener("zl-demo-follow-entry-ticket", follow);
+  }, []);
 
   const fallback = useRef<HTMLInputElement | null>(null);
   const latestCopy = useRef(0);
@@ -194,6 +215,9 @@ export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, retu
         <span id={`${id}-wheel-label`} className={styles.wheelLabel}>View entry</span>
         <div ref={wheelRef} className={styles.wheel} role="listbox" aria-labelledby={`${id}-wheel-label`}
           aria-activedescendant={`${id}-entry-${ticket.number}`} tabIndex={0}
+          onPointerDown={() => { scrollingWheel.current = true; }}
+          onWheel={() => { scrollingWheel.current = true; }}
+          onScrollEnd={() => { scrollingWheel.current = false; }}
           onScroll={event => {
             if (!event.currentTarget.clientHeight || new URLSearchParams(location.search).get("review") === "entry") return;
             const next = Math.max(0, Math.min(count - 1, Math.round(event.currentTarget.scrollTop / 44)));
@@ -201,6 +225,7 @@ export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, retu
             if (next !== index) {
               setSelected(tickets[next].entryId);
               remember(tickets[next].entryId);
+              if (scrollingWheel.current) window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
             }
           }}
           onKeyDown={event => {

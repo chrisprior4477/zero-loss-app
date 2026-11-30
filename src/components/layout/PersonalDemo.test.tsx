@@ -141,6 +141,29 @@ test("Back immediately after a followed menu closes and a new prize opens is sha
   await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ url: list, surface: "page" })));
 });
 
+test.each([true, false])("a shared ticket switches in place only when the current entry list recognizes it (%s)", async listed => {
+  const id = "ent_" + "a".repeat(32);
+  const next = "ent_" + "b".repeat(32);
+  const start = "/account/entries/" + id + "?entries=first";
+  const url = "/account/entries/" + next + "?entries=open";
+  history.replaceState({}, "", start);
+  const follow = vi.fn((event: Event) => {
+    if (listed) { event.preventDefault(); history.replaceState(history.state, "", url); }
+  });
+  window.addEventListener("zl-demo-follow-entry-ticket", follow);
+  try {
+    const view: DemoView = { seq: 5, source: "other-browser", surface: "page", url, detail: "tickets:0", mark: "", x: 500, y: 500 };
+    render(<SharedDemoView code="4827" canLeadInitially={false} followExistingView following onShortfall={() => {}} paused={false} send={vi.fn()} view={view} />);
+    await waitFor(() => expect(follow).toHaveBeenCalledTimes(1));
+    if (listed) {
+      expect(location.pathname + location.search).toBe(url);
+      expect(router.push).not.toHaveBeenCalled();
+    } else expect(router.push).toHaveBeenCalledWith(url);
+  } finally {
+    window.removeEventListener("zl-demo-follow-entry-ticket", follow);
+  }
+});
+
 test.each([false, true])("a private return retries a missed presenter change once unless the visitor leaves again (%s)", async cancel => {
   history.replaceState({}, "", "/support#report-problem");
   const previous: DemoView = { seq: 5, source: "other-browser", surface: "page", url: "/account/orders", mark: "", x: 500, y: 500 };

@@ -587,6 +587,16 @@ export function SharedDemoView({
           }
           if (panel !== "page") releaseDialogStepsForNavigation();
           closeFollowedSurface(panel);
+          if (panel === "page" && /^\/account\/entries\/ent_[a-f0-9]{32}$/.test(location.pathname) &&
+              /^\/account\/entries\/ent_[a-f0-9]{32}$/.test(destination.pathname)) {
+            const switched = new URL(url, location.origin);
+            switched.pathname = destination.pathname;
+            if (switched.searchParams.get("entries") === "first") switched.searchParams.set("entries", "open");
+            if (switched.pathname + switched.search + switched.hash === target.url &&
+                !window.dispatchEvent(new CustomEvent("zl-demo-follow-entry-ticket", {
+                  detail: destination.pathname.split("/").pop(), cancelable: true,
+                }))) return;
+          }
           if (location.pathname === "/account/favorites" && destination.pathname === location.pathname) {
             const handled = !window.dispatchEvent(new CustomEvent("zl-demo-follow-favorite", { detail: target.url, cancelable: true }));
             if (!handled) router.push(target.url);

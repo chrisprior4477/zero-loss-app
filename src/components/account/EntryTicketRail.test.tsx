@@ -38,6 +38,37 @@ test("refresh restores the selected ticket and expanded list while preserving ro
   expect(screen.getByRole("group", { name: "All 6 saved entries" })).toBeTruthy();
 });
 
+test("a visitor can present a new ticket using the wheel or keyboard and follow one without presenting it again", () => {
+  const edits = vi.fn();
+  const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  window.addEventListener("zl-demo-page-detail-edited", edits);
+  try {
+    render(<EntryTicketRail {...props} tickets={tickets} />);
+    const wheel = screen.getByRole("listbox");
+    Object.defineProperty(wheel, "clientHeight", { value: 132 });
+    fireEvent.wheel(wheel);
+    wheel.scrollTop = 44;
+    fireEvent.scroll(wheel);
+    expect(screen.getByRole("article", { name: "Entry 2 of 6" })).toBeTruthy();
+    fireEvent.keyDown(wheel, { key: "End" });
+    expect(edits).toHaveBeenCalledTimes(2);
+    const follow = (id: string) => {
+      const event = new CustomEvent("zl-demo-follow-entry-ticket", { detail: id, cancelable: true });
+      act(() => { window.dispatchEvent(event); });
+      return event.defaultPrevented;
+    };
+    expect(follow(tickets[2].entryId)).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole("article", { name: "Entry 3 of 6" }));
+    expect(edits).toHaveBeenCalledTimes(2);
+    expect(follow("other-product")).toBe(false);
+    history.replaceState({}, "", location.pathname + "?review=entry");
+    expect(follow(tickets[0].entryId)).toBe(false);
+  } finally {
+    window.removeEventListener("zl-demo-page-detail-edited", edits);
+    scroll.mockRestore();
+  }
+});
+
 test("Back restores the outgoing selection without replacing the destination's ticket", () => {
   const view = render(<EntryTicketRail {...props} tickets={tickets} />);
   fireEvent.click(screen.getByRole("button", { name: "View entry 4 of 6" }));
