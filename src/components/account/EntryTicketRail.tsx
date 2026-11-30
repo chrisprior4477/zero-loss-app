@@ -273,13 +273,13 @@ export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, retu
       </div>
     </article>
     {count > 1 ? <>
-      <button ref={expandRef} type="button" className={showAll ? styles.expand : `${styles.expand} zl-see-all`} aria-expanded={showAll} aria-controls={`${id}-all`} onClick={() => expand(!showAll)}>
+      <button ref={expandRef} type="button" data-demo-ticket-section="entrylist" className={showAll ? styles.expand : `${styles.expand} zl-see-all`} aria-expanded={showAll} aria-controls={`${id}-all`} onClick={() => expand(!showAll)}>
         {showAll ? "Hide all" : "See all"} <span className={styles.countTicket}>{count}</span> entries <span aria-hidden="true" className={styles.expandArrow}>{showAll ? "⌃" : "⌄"}</span>
       </button>
       {showAll ? <div className={styles.allEntries} id={`${id}-all`}>
         <p>All {count} entries · Tap a ticket to view its details.</p>
         <div className={styles.allGrid} role="group" aria-label={`All ${count} saved entries`}>{tickets.map((item, itemIndex) => ticketButton(item, itemIndex, true))}</div>
-        <button type="button" className={styles.collapse} onClick={() => {
+        <button type="button" data-demo-ticket-section="entrylist" className={styles.collapse} onClick={() => {
           expand(false);
           expandRef.current?.focus({ preventScroll: true });
           requestAnimationFrame(() => { if (expandRef.current) revealBelowHeader(expandRef.current); });

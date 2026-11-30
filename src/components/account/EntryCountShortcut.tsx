@@ -13,7 +13,7 @@ export function EntryCountShortcut({ count }: { count: number }) {
     revealBelowHeader(rail);
   }
 
-  return <button type="button" className={styles.entryCountBadge} onClick={showEntries} aria-label={`See my ${count} ${entryWord}`}>
+  return <button type="button" data-demo-ticket-section="entryrail" className={styles.entryCountBadge} onClick={showEntries} aria-label={`See my ${count} ${entryWord}`}>
     <span>See my</span>
     <span className={styles.entryCountTicket} aria-hidden="true">{count}</span>
     <span>{entryWord}</span>

@@ -446,7 +446,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
   }
 
   return <>
-    <button type="button" className={styles.nextButton} data-demo-entry-next={nextOpen ? "1" : "0"} aria-expanded={nextOpen} onClick={event => {
+    <button type="button" className={styles.nextButton} data-demo-ticket-section="entrynext" data-demo-entry-next={nextOpen ? "1" : "0"} aria-expanded={nextOpen} onClick={event => {
       const trigger = event.currentTarget;
       setNextOpen(!nextOpen);
       if (!nextOpen) requestAnimationFrame(() => {

@@ -572,6 +572,27 @@ test("the search submit and landing share one saved view when the server reply i
   } finally { vi.useRealTimers(); }
 });
 
+test.each(["entryrail", "entrylist", "entrynext"])("a friend's %s shortcut reveals the ticket section without activating its controls", async mark => {
+  const url = "/account/entries/ent_" + "2".repeat(32);
+  history.replaceState({}, "", url);
+  const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const clicked = vi.fn();
+  try {
+    const view: DemoView = { seq: 1, source: "other-phone", mark, url, surface: "page", x: 500, y: 500 };
+    render(<>
+      <button data-demo-ticket-section={mark} aria-controls="ticket-list" aria-expanded="true" onClick={clicked}>View</button>
+      <section id={mark === "entryrail" ? "saved-entry-rail" : "ticket-list"}><p>Ticket details</p></section>
+      <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={vi.fn()} view={view} />
+    </>);
+    vi.spyOn(screen.getByRole("button"), "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    const section = screen.getByText("Ticket details").parentElement!;
+    vi.spyOn(section, "getBoundingClientRect").mockReturnValue({ top: 1800, bottom: 1980 } as DOMRect);
+    await waitFor(() => expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ top: expect.any(Number) })));
+    expect(clicked).not.toHaveBeenCalled();
+    expect(location.pathname).toBe(url);
+  } finally { scroll.mockRestore(); }
+});
+
 test("a signed-in recipient can copy an explicit invitation without switching accounts", async () => {
   const fetchDemo = vi.fn();
   const writeText = vi.fn().mockResolvedValue(undefined);

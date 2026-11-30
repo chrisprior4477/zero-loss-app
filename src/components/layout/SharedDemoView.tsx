@@ -110,6 +110,7 @@ function here() {
   return sharedDestination(location.pathname + location.search + location.hash);
 }
 function markerId(el: HTMLElement) {
+  if (el.dataset.demoTicketSection) return el.dataset.demoTicketSection;
   const key =
     el instanceof HTMLAnchorElement
       ? el.pathname + el.search
@@ -121,12 +122,22 @@ function markerId(el: HTMLElement) {
   return (hash >>> 0).toString(36);
 }
 function paint(view: DemoView) {
-  const target =
+  let target =
     view.mark === "tap"
       ? null
       : Array.from(document.querySelectorAll<HTMLElement>(targets)).find(
           (el) => el.getClientRects().length && markerId(el) === view.mark,
         );
+  if (target?.dataset.demoTicketSection && location.pathname.startsWith("/account/entries/")) {
+    let section = target;
+    if (view.mark === "entryrail") section = document.getElementById("saved-entry-rail") ?? target;
+    else if (target.getAttribute("aria-expanded") === "true") {
+      if (view.mark === "entrylist") section = document.getElementById(target.getAttribute("aria-controls") ?? "") ?? target;
+      if (view.mark === "entrynext" && target.nextElementSibling instanceof HTMLElement) section = target.nextElementSibling;
+    }
+    revealBelowHeader(section);
+    target = section.querySelector<HTMLElement>("h2,p") ?? section;
+  }
   if (target?.matches("[data-demo-photo-choice]")) {
     const gallery = target.closest<HTMLElement>("[data-demo-gallery-index]");
     if (gallery && gallery.dataset.demoGalleryIndex === target.dataset.demoPhotoChoice) revealBelowHeader(gallery);
