@@ -14,6 +14,7 @@ import {
   SHARED_PURCHASE_RESULT,
   SHARED_SHOPPING_DESTINATION,
   readEntrySelectionMark,
+  retryExplicitView,
   SHARED_ENTRY_SELECTION,
   FOLLOW_ENTRY_SELECTION,
   sharedDestination,
@@ -224,6 +225,7 @@ export function SharedDemoView({
     let revealedMethodsSeq = -1;
     let leavingFor: string | null = null;
     let explicitDestination: ViewMessage | null = null;
+    let explicitOrigin: string | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const handoffKey = "zl-shared-navigation-" + code;
 
@@ -236,12 +238,14 @@ export function SharedDemoView({
         const saved = await send(payload);
         if (saved) {
           if (saved.source === source) seen = Math.max(seen, saved.seq);
-          else if (explicitDestination === payload && live && latest.current.following && !latest.current.paused &&
-              (!here() || here() === payload.url) && !queued) {
-            // A friend's earlier tap can arrive while an explicit navigation is
-            // in flight. Retry once if the visitor is still at their destination.
-            seen = Math.max(seen, saved.seq);
-            queued = { ...payload, baseSeq: seen };
+          else if (explicitDestination === payload && live && latest.current.following && !latest.current.paused) {
+            // A route render can already have queued the same destination when the
+            // friend's earlier tap is acknowledged. Retry the newest copy just once.
+            const retry = retryExplicitView(payload, queued, here(), explicitOrigin, Math.max(seen, saved.seq));
+            if (retry) {
+              seen = Math.max(seen, saved.seq);
+              queued = retry;
+            } else conflict = saved;
           } else conflict = saved;
           lastSharedAt = Date.now();
         }
@@ -261,7 +265,10 @@ export function SharedDemoView({
     }
     function publish(url: string, panel: Surface, pulse: typeof pendingTap, detail = url === here() ? surfaceDetail(panel) : undefined, retryOnConflict = false) {
       queued = { source, code, url, baseSeq: seen, surface: panel, detail, ...(pulse ?? { mark: "", x: 500, y: 500 }) };
-      if (retryOnConflict) explicitDestination = queued;
+      if (retryOnConflict) {
+        explicitDestination = queued;
+        explicitOrigin = here();
+      }
       if (packedEdits && queued.detail?.startsWith("pc1:") && !queued.mark.startsWith("buy")) queued.mark = "choices";
       packedEdits = false;
       void flush();

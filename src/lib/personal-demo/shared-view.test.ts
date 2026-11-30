@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { detachedInstructionsPath, detachedProductPath, entrySelectionMark, mobileWeeklyReceiptPath, readEntrySelectionMark, readViewMessage, sharedDestination } from "./shared-view";
+import { detachedInstructionsPath, detachedProductPath, entrySelectionMark, mobileWeeklyReceiptPath, readEntrySelectionMark, readViewMessage, retryExplicitView, sharedDestination, type ViewMessage } from "./shared-view";
 import { purchaseDetail, matchingPurchaseChoice, purchaseReviewDetail } from "./purchase-view";
 import { readLedgerView } from "./ledger-view";
 import { retailerView } from "./retailer-view";
 
 describe("shopping views shared between demo devices", () => {
+  it("retries the rendered copy of an explicitly submitted search without replacing a later choice", () => {
+    const request: ViewMessage = { code: "1234", source: "reader", url: "/browse?q=Sony", surface: "page", baseSeq: 3, mark: "", x: 0, y: 0 };
+    const rendered = { ...request, mark: "tap" };
+    expect(retryExplicitView(request, rendered, request.url, "/items/old", 4)).toEqual({ ...rendered, baseSeq: 4 });
+    expect(retryExplicitView(request, null, "/items/old", "/items/old", 4)).toEqual({ ...request, baseSeq: 4 });
+    expect(retryExplicitView(request, { ...rendered, url: "/browse?q=Apple" }, request.url, "/items/old", 4)).toBeNull();
+    expect(retryExplicitView(request, null, "/items/new", "/items/old", 4)).toBeNull();
+  });
   it("keeps followers in Payment methods while the presenter edits their own card", () => {
     const href = "/account/wallet?landing=balance&view=history";
     expect(sharedDestination(href + "#wallet-edit-card/demo_card_4242")).toBe(href + "#payment-methods");

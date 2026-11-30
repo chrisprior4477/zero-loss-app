@@ -258,6 +258,12 @@ export type DemoView = {
   y: number;
 };
 export type ViewMessage = Omit<DemoView, "seq"> & { code: string; baseSeq?: number };
+
+export function retryExplicitView(submitted: ViewMessage, queued: ViewMessage | null, currentUrl: string | null, startedAt: string | null, sequence: number): ViewMessage | null {
+  if (currentUrl && currentUrl !== submitted.url && currentUrl !== startedAt) return null;
+  if (queued && (queued.url !== submitted.url || queued.surface !== submitted.surface)) return null;
+  return { ...(queued ?? submitted), baseSeq: sequence };
+}
 export const SHARED_FUNDING_SHORTFALL = "zl-demo-funding-shortfall";
 export const SHARED_ENTRY_SELECTION = "zl-demo-entry-selection";
 export const FOLLOW_ENTRY_SELECTION = "zl-demo-follow-entry-selection";
