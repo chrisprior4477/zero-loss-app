@@ -382,6 +382,11 @@ export function SharedDemoView({
     function back(event?: Event) {
       if (event && (isDialogHistoryReturn(event) || (target && reviewPage && reviewPage === here()) || (mirroredClose && mirroredClose.url === here() &&
           performance.now() - mirroredClose.at < 2000))) return;
+      if (event?.type === "popstate" && navigating) {
+        if (here() === navigating) return;
+        // Back can beat the first poll that sees a friend's newly opened item.
+        lastUrl = null;
+      }
       mirroredClose = null;
       localIntent = true;
       target = null;
@@ -501,6 +506,7 @@ export function SharedDemoView({
         seen = remote.seq;
         lastSharedAt = Date.now();
         if (state.following && remote.source !== source && sharedDestination(remote.url) === remote.url) {
+          if (mirroredClose && remote.url !== mirroredClose.url) mirroredClose = null;
           if (!state.paused && !localReview() && remote.detail?.startsWith("pc1:") &&
               remote.detail !== detail && (skipped || remote.mark === "choices" || target)) showWaiting();
           target = remote;
