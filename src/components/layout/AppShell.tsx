@@ -61,7 +61,7 @@ export async function AppShell({ children }: AppShellProps) {
       <SiteHeader />
       {demoEnabled() ? <PersonalDemo registered={Boolean(account && !account.personalDemo)} inviteOnly={sessionUnavailable} walletBalance={account?.wallet?.balanceCents} latestDeposit={deposit && { id: deposit.id, amount: deposit.amount }} hasDemoAccount={Boolean(account?.personalDemo)} /> : null}
       <AccountHistoryReturn accountLinks={Boolean(account)} />
-      {account ? <AccountStateSync key={account.userId} accountId={account.userId} balanceCents={account.wallet?.balanceCents ?? null} activeCount={account.activity.activeCount}
+      {account ? <AccountStateSync key={account.userId} accountId={account.userId} accountMode={demoEnabled() ? (account.personalDemo ? "demo" : "registered") : undefined} balanceCents={account.wallet?.balanceCents ?? null} activeCount={account.activity.activeCount}
         offerRevision={JSON.stringify(account.activity.activity.filter(item => item.completionOptionId)
           .map(item => [item.completionOptionId, item.completionOptionStatus, item.status]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))))} /> : null}
       <Suspense fallback={null}><SiteBreadcrumbs /></Suspense>

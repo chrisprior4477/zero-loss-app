@@ -48,6 +48,7 @@ export function ProductGallery({ gallery, title, slug, signedOutCompact = false,
             key={`${galleryImage.src}-${index}`}
             type="button"
             onClick={() => setSelected(index)}
+            data-demo-photo-choice={index}
             aria-label={`Show image ${index + 1} of ${gallery.length}`}
             aria-pressed={selected === index}
             className={compact ? styles.thumb : `relative shrink-0 overflow-hidden rounded-xl bg-white transition ${signedOutCompact ? "h-10 w-14 lg:h-20 lg:w-24" : "h-12 w-16 sm:h-20 sm:w-24"} ${selected === index ? "ring-3 ring-cyan-300" : "border border-white/25 opacity-75 hover:opacity-100"}`}

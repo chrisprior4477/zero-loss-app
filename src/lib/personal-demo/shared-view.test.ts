@@ -5,6 +5,16 @@ import { readLedgerView } from "./ledger-view";
 import { retailerView } from "./retailer-view";
 
 describe("shopping views shared between demo devices", () => {
+  it("returns both participants to a saved entry after opening its Crew preview", () => {
+    const from = "/account/entries/ent_" + "a".repeat(32) + "#entry-crew-share";
+    const product = "/items/ps5?" + new URLSearchParams({ from });
+    const sheet = "/free-entry?" + new URLSearchParams({ offering: "ps5", from });
+    expect(sharedDestination(product)).toBe(product);
+    expect(sharedDestination(sheet)).toBe(sheet);
+    expect(sharedDestination("/items/ps5?" + new URLSearchParams({ from: from.replace("crew-share", "checkout") }))).toBe("/items/ps5");
+    expect(detachedProductPath(product)).toBe("/items/ps5");
+    expect(detachedInstructionsPath(sheet)).toBe("/free-entry?offering=ps5#free-entry-intro");
+  });
   it("carries a recognized Popular Rewards brand only on its homepage row", () => {
     expect(sharedDestination("/?reward-brand=nintendo#popular-rewards")).toBe("/?reward-brand=nintendo#popular-rewards");
     expect(sharedDestination("/?reward-brand=not-in-directory#popular-rewards")).toBe("/#popular-rewards");

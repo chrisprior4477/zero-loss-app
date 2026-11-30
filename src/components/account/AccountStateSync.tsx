@@ -5,13 +5,27 @@ import { useRouter } from "next/navigation";
 import { ACCOUNT_CHANGED_EVENT, ACCOUNT_REFRESH_RELEASED_EVENT, isAccountRefreshHeld } from "@/lib/account/account-state-events";
 
 /** Tabs exchange invalidations only. All account values still come from the server. */
-export function AccountStateSync({ accountId, balanceCents, activeCount, offerRevision = "" }: {
-  accountId: string; balanceCents: number | null; activeCount: number | null; offerRevision?: string;
+export function AccountStateSync({ accountId, accountMode, balanceCents, activeCount, offerRevision = "" }: {
+  accountId: string; accountMode?: "demo" | "registered"; balanceCents: number | null; activeCount: number | null; offerRevision?: string;
 }) {
   const router = useRouter();
   const storageKey = `zero-loss-account-changed:${accountId}`;
   const snapshot = `${balanceCents}:${activeCount}:${offerRevision}`;
   const previous = useRef(snapshot);
+
+  useEffect(() => {
+    if (!accountMode) return;
+    const key = "zero-loss-browser-account-mode";
+    const onModeChange = (event: StorageEvent) => {
+      if (event.key === key && (event.newValue === "demo" || event.newValue === "registered") &&
+        event.newValue !== accountMode && navigator.onLine) router.refresh();
+    };
+    // The server still decides which wallet to render. A visible sibling window
+    // can otherwise keep the previous account's controls until its next focus.
+    window.addEventListener("storage", onModeChange);
+    try { localStorage.setItem(key, accountMode); } catch { /* Focus still rechecks the account. */ }
+    return () => window.removeEventListener("storage", onModeChange);
+  }, [accountMode, router]);
 
   useEffect(() => {
     if (balanceCents !== null && activeCount !== null) return;

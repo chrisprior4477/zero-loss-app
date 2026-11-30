@@ -24,6 +24,7 @@ import {
 import { rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import { PRODUCT_SHARE_EVENT } from "@/lib/sharing/product-share";
 import { clearPageChoice } from "@/lib/personal-demo/page-choice";
+import { revealBelowHeader } from "@/lib/account/landing-position";
 import styles from "./personal-demo.module.css";
 
 // Only these read-only disclosures can open on the other screen. Every
@@ -115,6 +116,10 @@ function paint(view: DemoView) {
       : Array.from(document.querySelectorAll<HTMLElement>(targets)).find(
           (el) => el.getClientRects().length && markerId(el) === view.mark,
         );
+  if (target?.matches("[data-demo-photo-choice]")) {
+    const gallery = target.closest<HTMLElement>("[data-demo-gallery-index]");
+    if (gallery && gallery.dataset.demoGalleryIndex === target.dataset.demoPhotoChoice) revealBelowHeader(gallery);
+  }
   const rect = target?.getBoundingClientRect();
   const onScreen =
     rect && rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth;

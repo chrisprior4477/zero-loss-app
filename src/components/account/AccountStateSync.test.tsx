@@ -23,6 +23,16 @@ test("returning to a tab coalesces focus and visibility into one server refresh"
   expect(router.refresh).toHaveBeenCalledOnce();
 });
 
+test.each([["demo", "registered"], ["registered", "demo"]] as const)("a %s tab rechecks the server when another tab opens a %s session", (mode, next) => {
+  render(<AccountStateSync accountId="owner" accountMode={mode} balanceCents={4300} activeCount={37} />);
+  const key = "zero-loss-browser-account-mode";
+  expect(localStorage.getItem(key)).toBe(mode);
+  window.dispatchEvent(new StorageEvent("storage", { key, newValue: mode }));
+  expect(router.refresh).not.toHaveBeenCalled();
+  window.dispatchEvent(new StorageEvent("storage", { key, newValue: next }));
+  expect(router.refresh).toHaveBeenCalledOnce();
+});
+
 test("another tab's update refreshes the route without accepting its balance", () => {
   const writes = vi.spyOn(Storage.prototype, "setItem");
   render(sync());
