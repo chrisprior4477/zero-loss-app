@@ -243,7 +243,7 @@ test("refresh restores an unsubmitted custom deposit without carrying approval f
   expect(completeDemoFunding).not.toHaveBeenCalled();
   expect(sessionStorage.getItem("zero-loss-demo-request:wallet-a")).toBeNull();
 });
-afterEach(() => { cleanup(); sessionStorage.clear(); localStorage.clear(); vi.mocked(completeDemoFunding).mockReset(); vi.mocked(checkDemoDeposit).mockReset(); vi.mocked(reconcileDemoFunding).mockReset(); vi.mocked(saveDemoPaymentMethod).mockReset(); vi.mocked(deleteDemoPaymentMethod).mockReset(); navigation.replace.mockReset(); navigation.refresh.mockReset(); });
+afterEach(() => { cleanup(); history.replaceState({}, "", "/"); sessionStorage.clear(); localStorage.clear(); vi.mocked(completeDemoFunding).mockReset(); vi.mocked(checkDemoDeposit).mockReset(); vi.mocked(reconcileDemoFunding).mockReset(); vi.mocked(saveDemoPaymentMethod).mockReset(); vi.mocked(deleteDemoPaymentMethod).mockReset(); navigation.replace.mockReset(); navigation.refresh.mockReset(); });
 test("a rejected confirmation clears the recovery marker and can be retried", async () => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
@@ -506,18 +506,26 @@ test("an interrupted matching deposit can be retried while new deposits are bloc
   expect(container.querySelector<HTMLInputElement>('[name="idempotencyKey"]')?.value).toBe("original_request_key_01");
 });
 
-test.each(["button", "wallet link"])("a completed deposit can start again through the %s", async (entrance) => {
+test.each(["button", "wallet link", "shared demo button"])("a completed deposit can start again through the %s", async (entrance) => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
   vi.mocked(completeDemoFunding).mockResolvedValueOnce({ status: "succeeded", message: "Demo funds added." });
-  const { container } = render(<DemoFundingForm requestKey="stable_demo_request_001" walletId="wallet-a" />);
-  fireEvent.click(screen.getByRole("button", { name: "Add funds" }));
+  const shared = entrance === "shared demo button";
+  if (shared) history.replaceState({ __NA: true }, "", "/account/wallet?view=history#balance");
+  const { container } = render(<PersonalDemoSession active={shared}><DemoFundingForm requestKey="stable_demo_request_001" walletId="wallet-a" /></PersonalDemoSession>);
+  fireEvent.click(screen.getByRole("button", { name: shared ? "Add $25 in demo funds" : "Add funds" }));
   fireEvent.click(screen.getByRole("checkbox", { name: /I confirm this amount/ }));
   fireEvent.click(screen.getByRole("button", { name: "Confirm $25 deposit" }));
   await waitFor(() => expect(screen.getByRole("region", { name: "Deposit complete" })).toBeTruthy());
   expect(screen.queryByRole("form", { name: "Add funds" })).toBeNull();
   expect(screen.getByRole("link", { name: "Back to wallet" }).getAttribute("href")).toBe("/account/wallet?view=history&landing=balance#balance");
-  if (entrance === "button") fireEvent.click(screen.getByRole("button", { name: "Add more funds" }));
-  else { window.history.replaceState(null, "", "#add-funds"); fireEvent(window, new HashChangeEvent("hashchange")); }
+  if (entrance === "wallet link") { window.history.replaceState(null, "", "#add-funds"); fireEvent(window, new HashChangeEvent("hashchange")); }
+  else {
+    const replace = vi.spyOn(history, "replaceState");
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Add more funds" }));
+      if (shared) expect(replace).toHaveBeenCalledWith(null, "", "#add-funds");
+    } finally { replace.mockRestore(); }
+  }
 
   expect(screen.getByRole("button", { name: "Manage saved cards", expanded: false })).toBeTruthy();
   expect(container.querySelector<HTMLInputElement>('[name="idempotencyKey"]')?.value).not.toBe("stable_demo_request_001");

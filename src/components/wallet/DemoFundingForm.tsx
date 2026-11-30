@@ -861,7 +861,8 @@ export function DemoFundingForm({ requestKey, blocked = false, requests = noRequ
   const recoveryDestination = continueTo?.href === (recoveredCredit?.destination ?? attempt.destination) ? continueTo : undefined;
   function addMoreFunds() {
     setSuccessMessage("");
-    if (personalDemo) openWalletPanel("#add-funds", history.state, true);
+    // Start a fresh form entry so an in-flight balance refresh retains this fragment.
+    if (personalDemo) openWalletPanel("#add-funds", null, true);
     revealWalletSection("add-funds");
   }
   if (successMessage && recoveredCredit && recoveryRequest?.reconciliation === "discrepancy") return <section className={paymentStyles.editor}>

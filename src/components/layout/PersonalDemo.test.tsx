@@ -514,6 +514,24 @@ test.each([true, false])("a shared ticket switches in place only when the curren
   }
 });
 
+test("a committed funding amount takes over when a companion's older review arrives first", async () => {
+  const url = "/account/wallet?view=history#balance";
+  history.replaceState({}, "", url);
+  const previous: DemoView = { seq: 8, source: "other-browser", surface: "page", url, mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockResolvedValueOnce({ ...previous, seq: 9, detail: "funding:700", mark: "fund700" })
+    .mockImplementation(async message => ({ ...message, seq: 10 }));
+  const page = render(<><section id="funding-amount" /><SharedDemoView code="4827" canLeadInitially={false} followExistingView following
+    onShortfall={() => {}} paused={false} send={send} view={previous} /></>);
+  const section = page.container.querySelector("section")!;
+  vi.spyOn(section, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+  section.dataset.demoChosenDetail = "funding:1300";
+  fireEvent(window, new Event("zl-demo-page-detail-edited"));
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  expect(send.mock.calls.map(([value]) => [value.detail, value.mark, value.baseSeq])).toEqual([
+    ["funding:1300", "", 8], ["funding:1300", "", 9],
+  ]);
+});
+
 test.each([false, true])("a private return retries a missed presenter change once unless the visitor leaves again (%s)", async cancel => {
   history.replaceState({}, "", "/support#report-problem");
   const previous: DemoView = { seq: 5, source: "other-browser", surface: "page", url: "/account/orders", mark: "", x: 500, y: 500 };

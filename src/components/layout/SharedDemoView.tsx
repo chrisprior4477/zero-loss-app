@@ -15,6 +15,7 @@ import {
   SHARED_PURCHASE_RESULT,
   SHARED_SHOPPING_DESTINATION,
   readEntrySelectionMark,
+  readFundingSelection,
   retryExplicitView,
   SHARED_ENTRY_SELECTION,
   FOLLOW_ENTRY_SELECTION,
@@ -272,6 +273,7 @@ export function SharedDemoView({
       localIntent = false;
     let lastRemote: DemoView | null = null;
     let conflict: DemoView | null = null;
+    let editedFundingDetail: string | undefined;
     let target: DemoView | null = null,
       navigating = "",
       navigateStarted = 0;
@@ -528,11 +530,18 @@ export function SharedDemoView({
         lastUrl = null;
       }
       mirroredClose = null;
+      editedFundingDetail = undefined;
       localIntent = true;
       explicitDestination = null;
       target = null;
       navigating = "";
       stopWaiting();
+    }
+    function pageDetailEdited(event: Event) {
+      back(event);
+      if (location.pathname !== "/account/wallet" || !latest.current.following || latest.current.paused || localReview()) return;
+      const detail = surfaceDetail("page");
+      if (detail && readFundingSelection(detail) !== null) editedFundingDetail = detail;
     }
     function editedChoice() {
       const now = performance.now();
@@ -665,12 +674,19 @@ export function SharedDemoView({
           localIntent = false;
         }
       }
-      if (pendingTap || (localIntent && moved)) {
+      const committedAmount = editedFundingDetail !== undefined && editedFundingDetail === detail &&
+        panel === "page" && !localReview() && state.following && !state.paused;
+      editedFundingDetail = undefined;
+      if (pendingTap || (localIntent && moved) || committedAmount) {
+        if (committedAmount && pendingTap?.mark.startsWith("fund")) pendingTap = null;
         if (pendingTap) {
           lastPulse = pendingTap;
           pulseTime = Date.now();
         }
-        publish(url, panel, pendingTap ?? (Date.now() - pulseTime < 1200 ? lastPulse : null));
+        // A visitor's committed amount can race the other screen's older funding review.
+        // Only the public choice gets a retry. A confirmation and its approval stay local.
+        if (committedAmount) seen = Math.max(seen, remote?.seq ?? 0);
+        publish(url, panel, pendingTap ?? (!committedAmount && Date.now() - pulseTime < 1200 ? lastPulse : null), detail, committedAmount);
         pendingTap = null;
         lastUrl = url;
         lastSurface = panel;
@@ -900,7 +916,7 @@ export function SharedDemoView({
       lastUrl = url;
       lastSurface = surface();
     }
-    window.addEventListener("zl-demo-page-detail-edited", back);
+    window.addEventListener("zl-demo-page-detail-edited", pageDetailEdited);
     window.addEventListener(SHARED_PURCHASE_RESULT, committedPurchaseResult);
     window.addEventListener(SHARED_SHOPPING_DESTINATION, openShoppingDestination);
     window.addEventListener(DEMO_FUNDING_CONTINUATION, expectFundingReturn);
@@ -923,7 +939,7 @@ export function SharedDemoView({
       clearTimeout(timer);
       clearTimeout(dismissTimer);
       setCatchingUp(null);
-      window.removeEventListener("zl-demo-page-detail-edited", back);
+      window.removeEventListener("zl-demo-page-detail-edited", pageDetailEdited);
       window.removeEventListener(SHARED_PURCHASE_RESULT, committedPurchaseResult);
       window.removeEventListener(SHARED_SHOPPING_DESTINATION, openShoppingDestination);
       window.removeEventListener(DEMO_FUNDING_CONTINUATION, expectFundingReturn);
