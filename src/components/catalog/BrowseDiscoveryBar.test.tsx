@@ -146,6 +146,26 @@ test("category and retailer views preserve separate searches", () => {
   expect(input.value).toBe("AutoZone");
 });
 
+test("shared category search shows the same choices while keeping the typed words local", () => {
+  render(<BrowseDiscoveryBar {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Gas" }));
+  const dialog = screen.getByRole("dialog");
+  const picker = within(dialog);
+  const input = picker.getByRole("searchbox") as HTMLInputElement;
+  fireEvent.change(input, { target: { value: "Electronics" } });
+  const detail = dialog.querySelector<HTMLElement>("[data-demo-category-preview]")!.dataset.demoCategoryPreview;
+  expect(detail).toMatch(/^cats:/);
+  expect(detail).not.toContain("Electronics");
+  fireEvent.click(picker.getByRole("button", { name: "Clear search" }));
+  expect(picker.getByRole("button", { name: /Groceries/ })).toBeTruthy();
+  fireEvent(window, new CustomEvent("zl-demo-follow-category", { detail }));
+  expect(input.value).toBe("");
+  expect(picker.getByRole("button", { name: /Electronics/ })).toBeTruthy();
+  expect(picker.queryByRole("button", { name: /Groceries/ })).toBeNull();
+  fireEvent.click(picker.getByRole("button", { name: "Clear search" }));
+  expect(picker.getByRole("button", { name: /Groceries/ })).toBeTruthy();
+});
+
 test("removing the retailer category preserves the prize category, query and other filters", () => {
   render(<BrowseDiscoveryBar {...props} selectedCategory="electronics" searchTerm="sony"
     selectedRetailerGroup={{ id: "digital-and-gaming", category: "Digital & Gaming", options: [] }}

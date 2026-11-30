@@ -4,9 +4,11 @@ import { shareUuid } from "../sharing/saved-shares";
 import { readLedgerView } from "./ledger-view";
 import { bundleViewPattern } from "./bundle-view";
 import { getPopularRewardBrand } from "../catalog/popular-rewards";
+import { giftCardPartnerGroups } from "../catalog/gift-card-partners";
 import { validPurchaseDetail } from "./purchase-view";
 import { catalogSearchTooLong, invalidCatalogSearch } from "../catalog/search-text";
 import { validRetailerView } from "./retailer-view";
+import { readCategoryView } from "./category-view";
 import { parseEntryQuantity } from "../entries/quantity";
 
 // Only visitor-facing shopping destinations can follow someone to another screen.
@@ -15,6 +17,7 @@ import { parseEntryQuantity } from "../entries/quantity";
 const pages =
   /^\/(?:|browse|rewards\/[a-z0-9-]+|items\/[a-z0-9-]+|faq|about|how-it-works|account(?:\/(?:entries(?:\/ent_[a-f0-9]+)?|favorites|orders|declined-offers|purchase-options\/[a-z0-9-]+|wallet|notifications))?)$/;
 const option = /^[a-zA-Z0-9_.,-]{1,90}$/;
+const directoryRetailers = new Set(giftCardPartnerGroups.flatMap(group => group.brands));
 const keys = new Set([
   "ending-prize",
   "filter",
@@ -212,6 +215,8 @@ export function sharedDestination(input: string): string | null {
         !catalogSearchTooLong(value) && !/[\u0000-\u001f\u007f]/.test(value))
       result.searchParams.set(key, value);
     if (keys.has(key) && option.test(value)) result.searchParams.set(key, value);
+    if (key === "retailer" && url.pathname === "/browse" && directoryRetailers.has(value))
+      result.searchParams.set(key, value);
     if (
       ["retailer", "subcategory"].includes(key) &&
       url.pathname === "/browse" &&
@@ -294,7 +299,13 @@ function validPageDetail(url: string, detail: string) {
     const [list, quantity, ...extra] = parts;
     return /^tickets:[01]$/.test(list) && !extra.length && (quantity === undefined || readEntrySelectionMark(quantity) !== null);
   }
-  if (path === "/account/wallet") return readLedgerView(detail) !== null || readFundingSelection(detail) !== null;
+  if (path === "/account/wallet") {
+    if (detail.startsWith("reward-history:")) {
+      const card = detail.slice("reward-history:".length);
+      return shareUuid.test(card) || /^ent_[a-f0-9]{32}$/.test(card);
+    }
+    return readLedgerView(detail) !== null || readFundingSelection(detail) !== null;
+  }
   if (path === "/account/notifications") return (detail.startsWith("groups:") && detail.length <= 1048576 &&
     (detail === "groups:" || detail.slice(7).split(",").every(validGroupNotice))) ||
     (/^group:[01]:/.test(detail) && validGroupNotice(detail.slice(8)));
@@ -336,7 +347,8 @@ export function readViewMessage(value: string): ViewMessage | null {
         !(surface === "info" && url.startsWith("/items/") && (detail === "entry-details" || detail === "fulfillment")) &&
         !(surface === "filters" && /^\/browse(?:[?#]|$)/.test(url) && validSharedFilter(detail)) &&
         !(surface === "retailers" && /^\/browse(?:[?#]|$)/.test(url) && validRetailerView(detail)) &&
-        !(/^[a-zA-Z0-9_:-]{1,150}$/.test(detail) && ["updates","categories"].includes(surface)))) ||
+        !(surface === "categories" && detail.startsWith("cats:") && /^\/browse(?:[?#]|$)/.test(url) && readCategoryView(detail)) &&
+        !(!detail.startsWith("cats:") && /^[a-zA-Z0-9_:-]{1,150}$/.test(detail) && ["updates","categories"].includes(surface)))) ||
       !surfaces.includes(surface) ||
       ![x, y].every((n) => Number.isInteger(n) && n >= 0 && n <= 1000)
     )

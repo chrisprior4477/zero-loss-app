@@ -12,6 +12,24 @@ describe("shopping views shared between demo devices", () => {
     expect(sharedDestination("/account/entries?viewedReward=invalid")).toBe("/account/entries");
     expect(sharedDestination("/browse?viewedReward=" + id)).toBe("/browse");
   });
+  it("limits shared reward-history selections to wallet record identifiers", () => {
+    const base = { source: "342f4ee4-f69b-4e27-910d-d65fae418805", code: "0789", mark: "", x: 0, y: 0, surface: "page" };
+    for (const id of [base.source, "ent_" + "a".repeat(32)]) {
+      const message = { ...base, detail: "reward-history:" + id, url: "/account/wallet" };
+      expect(readViewMessage(JSON.stringify(message))).toMatchObject(message);
+      expect(readViewMessage(JSON.stringify({ ...message, url: "/account/entries" }))).toBeNull();
+    }
+    expect(readViewMessage(JSON.stringify({ ...base, url: "/account/wallet", detail: "reward-history:typed text" }))).toBeNull();
+  });
+  it("retains public retailer names with punctuation when opening results and returning from a prize", () => {
+    for (const retailer of ["Academy Sports + Outdoors", "Disney Parks/Stores", "Hotels.com®", "Walmart (Alcohol / Tobacco / Firearms Prohibited)"]) {
+      const browse = "/browse?" + new URLSearchParams({ partnerCategory: "specialty-retail", retailer }) + "#prize-test";
+      expect(sharedDestination(browse)).toBe(browse);
+      const product = "/items/test?" + new URLSearchParams({ from: browse });
+      expect(sharedDestination(product)).toBe(product);
+    }
+    expect(sharedDestination("/browse?retailer=unlisted%2Fprivate")).toBe("/browse");
+  });
   it("returns both participants to a saved entry after opening its Crew preview", () => {
     const from = "/account/entries/ent_" + "a".repeat(32) + "#entry-crew-share";
     const product = "/items/ps5?" + new URLSearchParams({ from });

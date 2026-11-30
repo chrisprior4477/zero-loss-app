@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
 import { rememberAccountHistoryReturn } from "@/components/account/AccountHistoryReturn";
+import { followSharedAccountCarousel } from "@/components/account/shared-account-carousel";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import styles from "./gift-rewards-overview.module.css";
 
 type Drag = { pointerId: number; startX: number; startY: number; scrollLeft: number; moved: boolean };
@@ -9,6 +11,11 @@ type Drag = { pointerId: number; startX: number; startY: number; scrollLeft: num
 /** Add mouse dragging to the compact carousel; touch and keyboard scrolling stay native. */
 export function RewardHistoryCarousel({ children, focusRow }: { children: ReactNode; focusRow?: string }) {
   const railRef = useRef<HTMLDivElement>(null);
+  const personalDemo = usePersonalDemoSession();
+  const choosingCard = useRef(false);
+  useEffect(() => {
+    if (railRef.current && personalDemo) return followSharedAccountCarousel(railRef.current, "reward-history", choosingCard);
+  }, [personalDemo]);
   const drag = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
   const settlingTarget = useRef<number | null>(null);
@@ -16,6 +23,8 @@ export function RewardHistoryCarousel({ children, focusRow }: { children: ReactN
     const rail = railRef.current;
     const row = focusRow && document.getElementById(focusRow);
     if (!rail || !row || !rail.contains(row)) return;
+    choosingCard.current = false;
+    rail.dataset.demoPageDetail = "reward-history:" + row.id.slice("wallet-reward-".length);
     rail.scrollTo?.({ left: rail.scrollLeft + row.getBoundingClientRect().left - rail.getBoundingClientRect().left, behavior: "instant" });
   }, [focusRow]);
 
@@ -108,7 +117,10 @@ export function RewardHistoryCarousel({ children, focusRow }: { children: ReactN
       }
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-reward-history-link]") : null;
-      if (link && (!link.target || link.target === "_self")) rememberAccountHistoryReturn(link, event.currentTarget);
+      if (link && (!link.target || link.target === "_self")) {
+        choosingCard.current = false;
+        rememberAccountHistoryReturn(link, event.currentTarget);
+      }
     }}
   >{children}</div>;
 }

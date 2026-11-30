@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { RewardHistoryCarousel } from "./RewardHistoryCarousel";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 
 beforeEach(() => {
   vi.stubGlobal("PointerEvent", class extends MouseEvent {
@@ -133,4 +134,37 @@ test("a mostly vertical mouse gesture is not converted into a horizontal drag", 
   fireEvent.pointerMove(rail, { clientX: 230, clientY: 80, pointerId: 5 });
   expect(rail.scrollLeft).toBe(0);
   expect(rail.dataset.dragging).toBeUndefined();
+});
+
+test("friends can take turns browsing reward history without opening a reward", async () => {
+  vi.useFakeTimers();
+  const edited = vi.fn();
+  window.addEventListener("zl-demo-page-detail-edited", edited);
+  const first = "5d61d2ab-e60e-45d8-b66d-ab2c0cb9d812";
+  const second = "4b8db96c-3f46-49f0-b32f-e9f20fa46705";
+  try {
+    render(<PersonalDemoSession active><RewardHistoryCarousel>
+      {[first, second].map(id => <a key={id} id={"wallet-reward-" + id} data-reward-history-link href="#detail">{id}</a>)}
+    </RewardHistoryCarousel></PersonalDemoSession>);
+    const rail = screen.getByRole("group", { name: "Reward cards" });
+    const links = screen.getAllByRole("link");
+    vi.spyOn(rail, "getBoundingClientRect").mockReturnValue(new DOMRect(12, 120, 300, 100));
+    links.forEach((el, i) => vi.spyOn(el, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(12 + i * 240 - rail.scrollLeft, 120, 230, 100)));
+    fireEvent.pointerDown(rail, { pointerType: "touch" });
+    rail.scrollLeft = 240;
+    fireEvent.scroll(rail);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(rail.dataset.demoPageDetail).toBe("reward-history:" + second);
+    expect(edited).toHaveBeenCalledTimes(1);
+    fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail: "reward-history:" + first }));
+    fireEvent.scroll(rail);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(rail.scrollLeft).toBe(0);
+    expect(edited).toHaveBeenCalledTimes(1);
+    expect(location.hash).not.toBe("#detail");
+  } finally {
+    window.removeEventListener("zl-demo-page-detail-edited", edited);
+    vi.useRealTimers();
+  }
 });

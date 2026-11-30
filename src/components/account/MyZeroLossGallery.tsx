@@ -15,7 +15,7 @@ import { PurchaseOptionSummary } from "./PurchaseOptionSummary";
 import { RepeatPurchaseStamp } from "./RepeatPurchaseStamp";
 import type { PurchaseStamp } from "@/lib/account/repeat-purchase";
 import { activityViewReturnKey, readActivityViewReturn, type ActivityViewReturn } from "@/lib/account/activity-view-return";
-import { revealBelowHeader } from "@/lib/account/landing-position";
+import { followSharedAccountCarousel } from "./shared-account-carousel";
 import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 
 const labels = { active: "Still open", prize: "You won", completion: "Purchase option", completed: "Completed" };
@@ -59,6 +59,9 @@ export function MyZeroLossGallery({ ownerId, items, purchaseStamps, filter, metr
   const track = useRef<HTMLDivElement>(null);
   const personalDemo = usePersonalDemoSession();
   const choosingCard = useRef(false);
+  useEffect(() => {
+    if (track.current && personalDemo) return followSharedAccountCarousel(track.current, "activity", choosingCard);
+  }, [personalDemo]);
   const drag = useRef({ active: false, moved: false, pointerId: -1, startScrollLeft: 0, startX: 0 });
   const [dragging, setDragging] = useState(false);
   const [view, setView] = useState({ start: 0, end: groups.length - 1, previous: false, next: false });
@@ -85,54 +88,6 @@ export function MyZeroLossGallery({ ownerId, items, purchaseStamps, filter, metr
     const visible = cards.map((card, index) => ({ bounds: card.getBoundingClientRect(), index })).filter(({ bounds: card }) => Math.min(card.right, bounds.right) - Math.max(card.left, bounds.left) >= card.width * .5);
     setView({ start: visible[0]?.index ?? 0, end: visible.at(-1)?.index ?? groups.length - 1, previous: element.scrollLeft > 2, next: element.scrollWidth - element.clientWidth - element.scrollLeft > 2 });
   }, [groups.length, setView]);
-
-  useEffect(() => {
-    const rail = track.current;
-    if (!rail || !personalDemo) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const cards = () => Array.from(rail.querySelectorAll<HTMLElement>("[data-activity-return-key]"));
-    const present = () => {
-      if (!choosingCard.current) return;
-      choosingCard.current = false;
-      const left = rail.getBoundingClientRect().left;
-      // A phone and desktop may put different numbers of tickets in a column.
-      const closest = cards().reduce<HTMLElement | null>((best, card) =>
-        !best || Math.abs(card.getBoundingClientRect().left - left) < Math.abs(best.getBoundingClientRect().left - left) ? card : best, null);
-      const key = closest?.dataset.activityReturnKey;
-      if (!key || rail.dataset.demoPageDetail === "activity:" + key) return;
-      rail.dataset.demoPageDetail = "activity:" + key;
-      window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
-    };
-    const scrolled = () => {
-      clearTimeout(timer);
-      if (choosingCard.current) timer = setTimeout(present, 150);
-    };
-    const follow = (event: Event) => {
-      const detail = (event as CustomEvent<string>).detail;
-      if (!detail.startsWith("activity:")) return;
-      const card = cards().find(el => el.dataset.activityReturnKey === detail.slice(9));
-      if (!card) return;
-      choosingCard.current = false;
-      clearTimeout(timer);
-      rail.dataset.demoPageDetail = detail;
-      rail.scrollLeft += card.getBoundingClientRect().left - rail.getBoundingClientRect().left;
-      revealBelowHeader(card);
-    };
-    const begin = () => { choosingCard.current = true; };
-    rail.addEventListener("pointerdown", begin);
-    rail.addEventListener("wheel", begin, { passive: true });
-    rail.addEventListener("keydown", begin);
-    rail.addEventListener("scroll", scrolled, { passive: true });
-    window.addEventListener("zl-demo-follow-page-detail", follow);
-    return () => {
-      clearTimeout(timer);
-      rail.removeEventListener("pointerdown", begin);
-      rail.removeEventListener("wheel", begin);
-      rail.removeEventListener("keydown", begin);
-      rail.removeEventListener("scroll", scrolled);
-      window.removeEventListener("zl-demo-follow-page-detail", follow);
-    };
-  }, [personalDemo]);
 
   useLayoutEffect(() => {
     if (!ownerId) return;
