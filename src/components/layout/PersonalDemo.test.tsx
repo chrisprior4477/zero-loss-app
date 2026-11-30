@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import Link from "next/link";
 import { PersonalDemo } from "./PersonalDemo";
 import { SharedDemoView } from "./SharedDemoView";
-import { DEMO_FUNDING_CONTINUATION, SHARED_SHOPPING_DESTINATION, type DemoView } from "@/lib/personal-demo/shared-view";
+import { DEMO_FUNDING_CONTINUATION, entrySelectionMark, SHARED_ENTRY_SELECTION, SHARED_SHOPPING_DESTINATION, type DemoView } from "@/lib/personal-demo/shared-view";
 import { resumeIncoming, watchIncomingInvitations } from "@/lib/personal-demo/incoming-invite";
 
 const { router } = vi.hoisted(() => ({ router: { refresh: vi.fn(), replace: vi.fn(), push: vi.fn() } }));
@@ -546,6 +546,37 @@ test("a followed postcard dismissal leaves the next browser Forward free to reop
   }
 });
 
+test("a private additional-entry review can reopen and close while a friend continues shopping", async () => {
+  const url = "/account/entries/ent_" + "1".repeat(32) + "?filter=active#entry-details-intro";
+  const review = url.split("?")[0] + "?quantity=3&review=entry#additional-entry-checkout";
+  const first: DemoView = { seq: 8, source: "friend", surface: "page", url, mark: "", x: 500, y: 500 };
+  const send = vi.fn();
+  const page = (privateReview: boolean, view: DemoView) => <>
+    {privateReview && <div data-demo-review data-demo-private-entry-quote />}
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following onShortfall={() => {}} paused={false} send={send} view={view} />
+  </>;
+  vi.useFakeTimers();
+  try {
+    history.replaceState({}, "", url);
+    const mounted = render(page(false, first));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    history.replaceState({}, "", review);
+    mounted.rerender(page(true, first));
+    fireEvent(window, new PopStateEvent("popstate"));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    const search = { ...first, seq: 9, url: "/browse?q=Sony" };
+    mounted.rerender(page(true, search));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(router.push).not.toHaveBeenCalled();
+    history.replaceState({}, "", url);
+    fireEvent(window, new PopStateEvent("popstate"));
+    mounted.rerender(page(false, search));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(router.push).toHaveBeenCalledWith(search.url);
+    expect(send).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
 test("a committed funding amount takes over when a companion's older review arrives first", async () => {
   const url = "/account/wallet?view=history#balance";
   history.replaceState({}, "", url);
@@ -562,6 +593,21 @@ test("a committed funding amount takes over when a companion's older review arri
   expect(send.mock.calls.map(([value]) => [value.detail, value.mark, value.baseSeq])).toEqual([
     ["funding:1300", "", 8], ["funding:1300", "", 9],
   ]);
+});
+
+test("an additional-ticket count survives a competing update from the other reader", async () => {
+  const url = "/account/entries/ent_" + "1".repeat(32) + "#entry-details-intro";
+  history.replaceState({}, "", url);
+  const previous: DemoView = { seq: 4, source: "friend", url, surface: "page", mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockResolvedValueOnce({ ...previous, seq: 5 })
+    .mockImplementation(async message => ({ ...message, seq: 6 }));
+  const page = render(<><section data-demo-additional-quantity={entrySelectionMark(5, 500)!} />
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following onShortfall={() => {}} paused={false} send={send} view={previous} /></>);
+  vi.spyOn(page.container.querySelector("section")!, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+  fireEvent(window, new CustomEvent(SHARED_ENTRY_SELECTION, { detail: { quantity: 5, totalCents: 500 } }));
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  const detail = "tickets:0~" + entrySelectionMark(5, 500);
+  expect(send.mock.calls.map(([message]) => [message.detail, message.baseSeq])).toEqual([[detail, 4], [detail, 5]]);
 });
 
 test.each([false, true])("a private return retries a missed presenter change once unless the visitor leaves again (%s)", async cancel => {

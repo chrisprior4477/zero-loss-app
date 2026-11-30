@@ -13,13 +13,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { checkSavedPreviewEntry, confirmPendingEntryRequest, createPreviewEntry, resolvePendingEntryRequest, type PreviewEntryActionState } from "@/lib/entries/actions";
 import { ENTRY_REQUEST_CREATED_EVENT, ENTRY_REQUEST_EVENT, ENTRY_REQUEST_ROUTED_EVENT, undoEntryLabel, type EntryRequest } from "@/lib/entries/request";
 import type { EntryRequestHead } from "@/lib/entries/request-head";
-import { isEntryQuantity } from "@/lib/entries/quantity";
+import { isEntryQuantity, parseEntryQuantity } from "@/lib/entries/quantity";
 import { initializeSampleCrewPreview, sampleCrewPeople, useSampleCrewPreviews } from "@/lib/crew/sample-preview";
 import { formatUsdFromCents } from "@/lib/wallet/money";
 import { AccountSettingsLandingScroll } from "./AccountSettingsLandingScroll";
 import { EntryOutcomeEmailPreference } from "./EntryOutcomeEmailPreference";
 import { EntryUndoCountdown } from "@/components/product/EntryUndoCountdown";
-import { entrySelectionMark, readEntrySelectionMark, FOLLOW_ENTRY_SELECTION } from "@/lib/personal-demo/shared-view";
+import { entrySelectionMark, readEntrySelectionMark, FOLLOW_ENTRY_SELECTION, SHARED_ENTRY_SELECTION } from "@/lib/personal-demo/shared-view";
 import { EntryQuantityInput } from "@/components/product/EntryQuantityInput";
 import { EntryActivityReturnLink, useSelectedEntryTicket } from "./EntryTicketRail";
 import { sharePrizeWithCrew } from "@/lib/crew/actions";
@@ -114,7 +114,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
   useEffect(() => {
     function follow(event: Event) {
       const selected = readEntrySelectionMark((event as CustomEvent<string>).detail);
-      if (!selected || !reviewing || busy || uncertain || selected.quantity > maxQuantity ||
+      if (!selected || !reviewing || (checkoutOpen && localReview) || busy || uncertain || selected.quantity > maxQuantity ||
           selected.totalCents !== selected.quantity * (entryPriceCents ?? 0) || selected.quantity === quantity) return;
       setQuantity(selected.quantity);
       setApprovedQuote(null);
@@ -124,7 +124,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
     }
     window.addEventListener(FOLLOW_ENTRY_SELECTION, follow);
     return () => window.removeEventListener(FOLLOW_ENTRY_SELECTION, follow);
-  }, [busy, entryPriceCents, maxQuantity, quantity, reviewing, uncertain]);
+  }, [busy, checkoutOpen, entryPriceCents, localReview, maxQuantity, quantity, reviewing, uncertain]);
   const activityFilter = new URLSearchParams(returnHref.split("?")[1]).get("filter");
   const addFundsHref = entryReviewFundingHref(slug, crewReturnEntry, quantity, activityFilter, entryContext);
   const ticketQuery = new URLSearchParams({ ...(activityFilter === "active" ? { filter: "active" } : {}), ...entryContext });
@@ -155,24 +155,35 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
 
   const reviewControl = useRef<HTMLButtonElement>(null);
   const reviewOrigin = useRef<string | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     function restoreReview() {
       if (!reviewOrigin.current || window.location.pathname !== reviewOrigin.current || receipt || uncertain || working) return;
-      const reviewingEntry = new URLSearchParams(window.location.search).get("review") === "entry";
-      setLocalReview(reviewingEntry);
-      setCheckoutOpen(reviewingEntry);
+      const query = new URLSearchParams(window.location.search);
+      const reviewedQuantity = query.get("review") === "entry" ? parseEntryQuantity(query.get("quantity") ?? "1") : null;
+      setLocalReview(reviewedQuantity !== null);
+      setCheckoutOpen(reviewedQuantity !== null);
       setApprovedQuote(null);
-      if (!reviewingEntry) requestAnimationFrame(() => reviewControl.current?.focus({ preventScroll: true }));
+      if (reviewedQuantity !== null) {
+        setQuantity(reviewedQuantity);
+        setInvalidQuantity(null);
+        setTypedLimit(null);
+      } else requestAnimationFrame(() => reviewControl.current?.focus({ preventScroll: true }));
+    }
+    const saved = window.history.state?.localAdditionalEntryReview;
+    if (!reviewOrigin.current && resumeReview && ownerId && saved?.owner === ownerId && saved.path === window.location.pathname) {
+      reviewOrigin.current = saved.path;
+      restoreReview();
     }
     window.addEventListener("popstate", restoreReview);
     return () => window.removeEventListener("popstate", restoreReview);
-  }, [receipt, uncertain, working]);
+  }, [ownerId, receipt, resumeReview, uncertain, working]);
   function openReview() {
     if (invalidQuantity !== null) return;
     setLocalReview(true);
     if (crewReturnEntry) {
-      reviewOrigin.current = window.location.pathname;
-      window.history.pushState(window.history.state, "", entryReviewHref(crewReturnEntry, quantity, activityFilter, entryContext));
+      const href = entryReviewHref(crewReturnEntry, quantity, activityFilter, entryContext);
+      reviewOrigin.current = href.split("?")[0];
+      window.history.pushState({ ...window.history.state, localAdditionalEntryReview: { owner: ownerId, path: reviewOrigin.current } }, "", href);
     }
     setCheckoutOpen(true);
   }
@@ -414,6 +425,9 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
 
   function adjustQuantity(next: number, clamped = false) {
     window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
+    if (next !== quantity && entryPriceCents !== null) window.dispatchEvent(new CustomEvent(SHARED_ENTRY_SELECTION, {
+      detail: { quantity: next, totalCents: next * entryPriceCents },
+    }));
     setInvalidQuantity(null);
     setTypedLimit(clamped ? next : null);
     setQuantity(next);
@@ -473,6 +487,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
           </div> : null}
           {!checkoutOpen && reviewing ? <button ref={reviewControl} type="button" className={styles.primaryLink} onClick={openReview} disabled={invalidQuantity !== null}>Add {quantity === 1 ? "more entries" : `${quantity} more entries`} to {shortPrizeName(slug, itemTitle)}</button> : null}
           {checkoutOpen ? <div data-demo-review={(reviewing && localReview) || busy || uncertain || undefined}
+            data-demo-private-entry-quote={reviewing && localReview && !busy && !uncertain || undefined}
             data-demo-local-undo={receipt?.status === "cancelled" && receipt.requestId === localUndoId || undefined}
             id="additional-entry-checkout" ref={checkout} tabIndex={-1} className={styles.inlineCheckout} data-phase={receipt?.status ?? result.status} data-landing-align={reviewing ? "center" : "start"} aria-label="Additional entry checkout">
             {reviewing ? <>

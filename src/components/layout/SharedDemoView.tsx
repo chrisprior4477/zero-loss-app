@@ -275,6 +275,8 @@ export function SharedDemoView({
     let lastRemote: DemoView | null = null;
     let conflict: DemoView | null = null;
     let editedFundingDetail: string | undefined;
+    let editedTicketQuantity: string | null = null;
+    let privateQuotePath: string | null = null;
     let target: DemoView | null = null,
       navigating = "",
       navigateStarted = 0;
@@ -469,9 +471,14 @@ export function SharedDemoView({
     }
     function entrySelection(event: Event) {
       const selection = (event as CustomEvent<{ quantity: number; totalCents: number }>).detail;
-      if (!selection || !location.pathname.startsWith("/items/")) return;
+      if (!selection) return;
       const mark = entrySelectionMark(selection.quantity, selection.totalCents);
       if (!mark) return;
+      if (location.pathname.startsWith("/account/entries/")) {
+        editedTicketQuantity = mark;
+        return;
+      }
+      if (!location.pathname.startsWith("/items/")) return;
       pendingTap = { mark, x: 500, y: 500 };
       localIntent = true;
     }
@@ -593,8 +600,20 @@ export function SharedDemoView({
         panel = surface(),
         state = latest.current;
       if (state.view) confirmPublishedView?.(state.view);
+      // A reader can revisit their own checkout with Forward while their friend
+      // shops elsewhere. Keep the room's last public view until this review closes.
+      if (location.hash === "#additional-entry-checkout" && document.querySelector("[data-demo-private-entry-quote]")) {
+        privateQuotePath = location.pathname;
+        localIntent = false;
+        pendingTap = lastPulse = null;
+        stopWaiting();
+        return;
+      }
+      const closedPrivateQuote = privateQuotePath === location.pathname;
+      privateQuotePath = null;
       if (!url) {
         soloPage.current = null;
+        editedTicketQuantity = null;
         stopWaiting();
         lastUrl = null;
         target = null;
@@ -603,6 +622,11 @@ export function SharedDemoView({
         return;
       }
       const remote = conflict && conflict.seq > (state.view?.seq ?? 0) ? conflict : state.view;
+      if (closedPrivateQuote && !editedTicketQuantity && !leavingFor) {
+        localIntent = false;
+        pendingTap = lastPulse = null;
+        if (state.following && remote?.url === url && remote.surface === panel) target = remote;
+      }
       if (!remote || remote.seq >= (lastRoomView.current?.seq ?? 0)) lastRoomView.current = remote;
       if (!remote && lastRemote && state.canLeadInitially && !state.paused) {
         // The last presenter left. Seed the room from this remaining owner's screen.
@@ -675,9 +699,12 @@ export function SharedDemoView({
           localIntent = false;
         }
       }
-      const committedAmount = editedFundingDetail !== undefined && editedFundingDetail === detail &&
+      const committedTicket = editedTicketQuantity !== null && location.pathname.startsWith("/account/entries/") &&
+        detail?.split("~").includes(editedTicketQuantity);
+      const committedAmount = (editedFundingDetail !== undefined && editedFundingDetail === detail || committedTicket) &&
         panel === "page" && !localReview() && state.following && !state.paused;
       editedFundingDetail = undefined;
+      editedTicketQuantity = null;
       // Closing a followed postcard note consumes its browser history step.
       // Echoing that same side could override the reader immediately pressing Forward.
       const followedPostcard = isPostcardView(detail) && remote?.detail === detail &&
@@ -688,8 +715,8 @@ export function SharedDemoView({
           lastPulse = pendingTap;
           pulseTime = Date.now();
         }
-        // A visitor's committed amount can race the other screen's older funding review.
-        // Only the public choice gets a retry. A confirmation and its approval stay local.
+        // A committed wallet amount or ticket count can race the other screen's older view.
+        // Retry the public choice once. A confirmation and its approval stay local.
         if (committedAmount) seen = Math.max(seen, remote?.seq ?? 0);
         publish(url, panel, pendingTap ?? (!committedAmount && Date.now() - pulseTime < 1200 ? lastPulse : null), detail, committedAmount);
         pendingTap = null;

@@ -126,6 +126,38 @@ test("returning from funding restores the entry review but still requires approv
   expect(createPreviewEntry).not.toHaveBeenCalled();
 });
 
+test("Forward and reload restore the ticket count a shopper reviewed and require fresh approval", () => {
+  const pathname = "/account/entries/" + props.entryId;
+  const previous = location.href;
+  const component = <EntryPageActions {...props} ownerId="wallet-one" />;
+  try {
+    history.replaceState({}, "", pathname);
+    const mounted = render(component);
+    selectQuantity(3);
+    fireEvent.click(screen.getByRole("button", { name: "Add 3 more entries to PlayStation 5" }));
+    const review = { url: location.href, state: history.state };
+    fireEvent.click(screen.getByRole("checkbox", { name: /approve this demo entry/i }));
+    history.replaceState({}, "", pathname);
+    fireEvent(window, new PopStateEvent("popstate"));
+    const followFive = () => fireEvent(window, new CustomEvent(FOLLOW_ENTRY_SELECTION, { detail: entrySelectionMark(5, 500) }));
+    followFive();
+    expect(screen.getByRole("spinbutton")).toHaveProperty("value", "5");
+    history.replaceState(review.state, "", review.url);
+    fireEvent(window, new PopStateEvent("popstate"));
+    followFive();
+    expect(screen.getByRole("button", { name: "Confirm 3 entries for $3" })).toHaveProperty("disabled", true);
+    mounted.unmount();
+    const restored = render(<EntryPageActions {...props} ownerId="wallet-one" resumeReview initialQuantity={3} />);
+    followFive();
+    expect(restored.container.querySelector("[data-demo-private-entry-quote]")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Confirm 3 entries for $3" })).toHaveProperty("disabled", true);
+    restored.unmount();
+    const other = render(<EntryPageActions {...props} ownerId="wallet-two" resumeReview initialQuantity={3} />);
+    expect(other.container.querySelector("[data-demo-private-entry-quote]")).toBeNull();
+    expect(createPreviewEntry).not.toHaveBeenCalled();
+  } finally { history.replaceState({}, "", previous); }
+});
+
 test("entry review identifies the original prize above its review heading", () => {
   render(<EntryPageActions {...props} resumeReview />);
   const review = screen.getByLabelText("Additional entry checkout");
