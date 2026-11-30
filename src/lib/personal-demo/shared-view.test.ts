@@ -312,7 +312,7 @@ describe("shopping views shared between demo devices", () => {
       ["/faq", "page", "faq:wallet:s:gAI="], ["/faq", "page", "faq:wallet:a:gAI="], ["/account/wallet", "page", "ledger:funding:2024-01-01:2024-01-31:"],
       ["/account/wallet", "page", "ledger:all:::" + base.source],
       ["/account/wallet", "page", "deposit-list:" + base.source], ["/account/wallet", "page", "deposit-list:closed"],
-      ["/", "page", "hero:3"], ["/", "page", "guide:1"], ["/how-it-works", "page", "guide:5"],
+      ["/", "page", "hero:3"],
       ["/browse?category=groceries", "page", "rail:grocery-easy:pasta-night"],
       ["/browse?category=groceries", "page", "rail:grocery-occasion:weekend-breakfast"],
       ["/items/ps5", "page", entrySelectionMark(3, 300)! + "~photo:1"], ["/items/card", "info", "fulfillment"],

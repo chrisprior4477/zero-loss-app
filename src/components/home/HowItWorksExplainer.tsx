@@ -1,9 +1,7 @@
 "use client";
 
-import { type PointerEvent as ReactPointerEvent, useEffect, useId, useRef } from "react";
+import { type PointerEvent as ReactPointerEvent, useRef } from "react";
 import Image from "next/image";
-import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
-import { showPageChoice } from "@/lib/personal-demo/page-choice";
 import styles from "./HowItWorksExplainer.module.css";
 
 const IMAGE_WIDTH = 3840;
@@ -33,62 +31,10 @@ function CloseControl({ onClose, className }: { onClose: () => void; className: 
 }
 
 export function HowItWorksExplainer({ onClose }: { onClose?: () => void } = {}) {
-  const personalDemo = usePersonalDemoSession();
-  const guideId = useId();
   const railRef = useRef<HTMLDivElement>(null);
-  const choosingStep = useRef(false);
   const dragRef = useRef({ active: false, moved: false, startX: 0, scrollLeft: 0 });
 
-  useEffect(() => {
-    const rail = railRef.current;
-    if (!personalDemo || !rail) return;
-    const cards = Array.from(rail.querySelectorAll<HTMLElement>("[data-explainer-step]"));
-    let timer: ReturnType<typeof setTimeout>;
-    let previousWidth = rail.clientWidth;
-    function align(detail: string) {
-      const card = cards[Number(detail.slice(6)) - 1];
-      if (card && rail?.clientWidth) rail.scrollTo({ left: rail.scrollLeft + card.getBoundingClientRect().left - rail.getBoundingClientRect().left, behavior: "instant" });
-    }
-    function resized() {
-      if (!rail || rail.clientWidth === previousWidth) return;
-      previousWidth = rail.clientWidth;
-      const detail = document.getElementById(guideId)?.dataset.demoChosenDetail;
-      if (detail?.startsWith("guide:")) {
-        choosingStep.current = false;
-        align(detail);
-      }
-    }
-    function follow(event: Event) {
-      const detail = (event as CustomEvent<string>).detail;
-      if (!rail || !/^guide:[1-5]$/.test(detail)) return;
-      choosingStep.current = false;
-      align(detail);
-      showPageChoice(guideId, detail, false);
-    }
-    function settled() {
-      if (!rail || !rail.clientWidth || !choosingStep.current) return;
-      choosingStep.current = false;
-      const left = rail.getBoundingClientRect().left;
-      const nearest = rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 2 ? cards.at(-1)
-        : cards.reduce((best, card) => Math.abs(card.getBoundingClientRect().left - left) < Math.abs(best.getBoundingClientRect().left - left) ? card : best);
-      if (nearest) showPageChoice(guideId, "guide:" + (cards.indexOf(nearest) + 1), true);
-    }
-    function scrolled() {
-      clearTimeout(timer);
-      if (choosingStep.current) timer = setTimeout(settled, 150);
-    }
-    window.addEventListener("zl-demo-follow-page-detail", follow);
-    window.addEventListener("resize", resized);
-    rail.addEventListener("scroll", scrolled);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("zl-demo-follow-page-detail", follow);
-      window.removeEventListener("resize", resized);
-      rail.removeEventListener("scroll", scrolled);
-    };
-  }, [guideId, personalDemo]);
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    choosingStep.current = true;
     if (event.pointerType !== "mouse" || event.button !== 0) return;
     const rail = railRef.current;
     if (!rail) return;
@@ -138,8 +84,6 @@ export function HowItWorksExplainer({ onClose }: { onClose?: () => void } = {}) 
     const rail = railRef.current;
     const nextStep = rail?.querySelectorAll<HTMLElement>("[data-explainer-step]")[index];
     if (!rail || !nextStep) return;
-    choosingStep.current = false;
-    if (personalDemo) showPageChoice(guideId, "guide:" + (index + 1), true);
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     rail.scrollTo({
       left: rail.scrollLeft + nextStep.getBoundingClientRect().left - rail.getBoundingClientRect().left,
@@ -149,7 +93,7 @@ export function HowItWorksExplainer({ onClose }: { onClose?: () => void } = {}) 
   }
 
   return (
-    <div id={guideId} className="relative">
+    <div className="relative">
       <Image
         src={IMAGE_SRC}
         alt="How ZeroLoss works in five steps: pick a product, enter for $1, receive the full-value retailer gift card if you win, or use what you spent toward the balance if you don't; then use the gift card at that retailer."
@@ -168,8 +112,6 @@ export function HowItWorksExplainer({ onClose }: { onClose?: () => void } = {}) 
         tabIndex={0}
         className={`${styles.rail} zl-noscroll`}
         onPointerDown={onPointerDown}
-        onWheel={() => { choosingStep.current = true; }}
-        onKeyDown={() => { choosingStep.current = true; }}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={cancelDrag}

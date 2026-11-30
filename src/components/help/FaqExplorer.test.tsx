@@ -3,8 +3,39 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { FaqExplorer } from "./FaqExplorer";
 import { faqItems } from "@/lib/help/faq";
 import { faqReturnKey } from "@/lib/help/faq-return";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 beforeEach(() => { window.history.replaceState({ framework: "keep" }, "", "/faq"); vi.spyOn(window, "scrollTo").mockImplementation(() => {}); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); window.history.replaceState({}, "", "/"); });
+
+test.each([true, false])("first-visit Help text follows only the newly created demo (%s)", async demo => {
+  const show = (first: boolean) => <PersonalDemoSession key={String(first)} active={!first && demo}>
+    <main data-first-demo-visit={first || undefined}><FaqExplorer signedIn={!first && !demo} /></main>
+  </PersonalDemoSession>;
+  const view = render(show(true));
+  const search = screen.getByRole("searchbox");
+  act(() => search.focus());
+  fireEvent.input(search, { target: { value: "delete a saved card" } });
+  history.replaceState({}, "");
+  view.rerender(show(false));
+  await waitFor(() => expect(screen.getByRole("searchbox")).toHaveProperty("value", demo ? "delete a saved card" : ""));
+  if (demo) expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+});
+
+test("the first wallet keeps the selected FAQ topic and the open answer", async () => {
+  const show = (first: boolean) => <PersonalDemoSession key={String(first)} active={!first}>
+    <main data-first-demo-visit={first || undefined}><FaqExplorer demoWallet={first ? undefined : "new-room"} /></main>
+  </PersonalDemoSession>;
+  const view = render(show(true));
+  fireEvent.click(screen.getByRole("button", { name: "Wallet & funding" }));
+  const answer = document.querySelector("#faq-results details") as HTMLDetailsElement;
+  const id = answer.id;
+  answer.open = true;
+  fireEvent(answer, new Event("toggle"));
+  history.replaceState({}, "");
+  view.rerender(show(false));
+  expect(screen.getByRole("button", { name: "Wallet & funding", pressed: true })).toBeTruthy();
+  await waitFor(() => expect(document.getElementById(id)).toHaveProperty("open", true));
+});
 
 test("signed-in password changes point to the existing security control", () => {
   render(<FaqExplorer signedIn />);

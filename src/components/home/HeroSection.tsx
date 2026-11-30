@@ -39,31 +39,22 @@ function DesktopHeroCarousel() {
   const howItWorksPanelRef = useRef<HTMLElement>(null);
   const swipeRef = useRef({ startX: 0, startY: 0, currentX: 0, currentY: 0, active: false });
 
-  const toggleGuide = useCallback((open: boolean) => {
-    setShowHowItWorks(open);
-    if (personalDemo) showPageChoice("homepage-highlights", open ? "guide:1" : "hero:" + (activeSlide + 1), true);
-  }, [activeSlide, personalDemo]);
   useEffect(() => {
-    if (!personalDemo) return;
+    if (!personalDemo || showHowItWorks) return;
     function follow(event: Event) {
       const detail = (event as CustomEvent<string>).detail;
-      if (/^guide:[1-5]$/.test(detail)) {
-        setShowHowItWorks(true);
-      } else {
-        setShowHowItWorks(false);
-        if (!/^hero:[1-3]$/.test(detail)) return;
-        const slide = Number(detail.slice(5));
-        setActiveSlide(slide - 1);
-        setTrackSlide(slide);
-        showPageChoice("homepage-highlights", detail, false);
-      }
+      if (!/^hero:[1-3]$/.test(detail)) return;
+      const slide = Number(detail.slice(5));
+      setActiveSlide(slide - 1);
+      setTrackSlide(slide);
+      showPageChoice("homepage-highlights", detail, false);
     }
     window.addEventListener("zl-demo-follow-page-detail", follow);
     return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
-  }, [personalDemo]);
+  }, [personalDemo, showHowItWorks]);
   const closeHowItWorks = useCallback(() => {
     const trigger = document.querySelector<HTMLButtonElement>('article[aria-hidden="false"] [data-how-it-works-trigger]');
-    toggleGuide(false);
+    setShowHowItWorks(false);
     requestAnimationFrame(() => {
       trigger?.focus({ preventScroll: true });
       trigger?.scrollIntoView({
@@ -71,7 +62,7 @@ function DesktopHeroCarousel() {
         block: "center",
       });
     });
-  }, [toggleGuide]);
+  }, []);
 
   useEffect(() => {
     if (!showHowItWorks) return;
@@ -83,7 +74,7 @@ function DesktopHeroCarousel() {
         !(target instanceof Element && target.closest("[data-how-it-works-trigger]")) &&
         !howItWorksPanelRef.current?.contains(target)
       ) {
-        toggleGuide(false);
+        setShowHowItWorks(false);
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -96,7 +87,7 @@ function DesktopHeroCarousel() {
       document.removeEventListener("pointerdown", closeOnOutsideClick);
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, [showHowItWorks, closeHowItWorks, toggleGuide]);
+  }, [showHowItWorks, closeHowItWorks]);
 
   useEffect(() => {
     if (!showHowItWorks || window.matchMedia("(min-width: 1024px)").matches) return;
@@ -292,7 +283,7 @@ function DesktopHeroCarousel() {
                 type="button"
                 aria-expanded={showHowItWorks}
                 aria-controls="desktop-how-it-works-panel"
-                onClick={() => toggleGuide(!showHowItWorks)}
+                onClick={() => setShowHowItWorks((current) => !current)}
                 className={`${slide.id === "real-shots" ? "mt-6" : "mt-5"} inline-flex h-9 items-center gap-2 rounded-lg bg-[#087feb] px-4 text-[13px] font-bold text-white shadow-[0_0_0_1px_rgba(91,190,255,0.4)] transition-colors hover:bg-[#1692ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--live)] md:mt-3`}
               >
                 How It Works

@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { faqCategories, faqItems, faqSearchWords, filterFaqs, isPasswordChangeQuery, type FaqCategory } from "@/lib/help/faq";
+import { useFirstDemoSearch } from "@/components/layout/useFirstDemoSearch";
 import { FaqAnswer } from "./FaqAnswer";
 import styles from "./help-tickets.module.css";
 import { revealBelowHeader } from "@/lib/account/landing-position";
@@ -16,9 +17,12 @@ const explicitFaqReturns = {
 // Keep only this tab's last typed search for a short return from an answer.
 // The room receives catalog result IDs, never the visitor's question.
 let lastDemoSearch: { wallet: string; query: string; until: number } | null = null;
+let firstVisitAnswer: { saved: FaqReturn; expires: number } | null = null;
 
 export function FaqExplorer({ signedIn = false, demoWallet }: { signedIn?: boolean; demoWallet?: string }) {
   const [query, setQuery] = useState("");
+  const searchInput = useRef<HTMLInputElement>(null);
+  useFirstDemoSearch(searchInput, setQuery);
   const [answerMissing, setAnswerMissing] = useState(false);
   const [category, setCategory] = useState<FaqCategory>("all");
   const [expanded, setExpanded] = useState<string[]>([]);
@@ -35,9 +39,11 @@ export function FaqExplorer({ signedIn = false, demoWallet }: { signedIn?: boole
   const changePassword = signedIn && isPasswordChangeQuery(query);
   const otherTopicMatches = items.length === 0 && searching && category !== "all" && allMatches.length > 0;
   function updateBookmark(changes: Partial<FaqReturn>) {
-    window.history.replaceState({ ...window.history.state, [faqReturnKey]: {
+    const saved: FaqReturn = {
       href: window.location.href, query, category, sharedResults: remoteResults ?? undefined, expanded, collapsed, scrollY: window.scrollY, answer: null, answerTop: 0, ...changes,
-    } }, "");
+    };
+    window.history.replaceState({ ...window.history.state, [faqReturnKey]: saved }, "");
+    if (document.querySelector("[data-first-demo-visit]")) firstVisitAnswer = { saved, expires: Date.now() + 60_000 };
   }
   // Each searched result is one catalog index with its open state in the high bit.
   // This keeps relevance order without transmitting the visitor's search text.
@@ -117,6 +123,15 @@ export function FaqExplorer({ signedIn = false, demoWallet }: { signedIn?: boole
     document.getElementById("faq-search")?.focus();
   }
   function changeCategory(value: FaqCategory) { updateBookmark({ category: value }); setCategory(value); }
+  // Preserve the exact public answer through the first anonymous-to-demo refresh.
+  // Registered accounts and later navigation keep their own history.
+  useLayoutEffect(() => {
+    const pending = firstVisitAnswer;
+    firstVisitAnswer = null;
+    if (!demoWallet || !pending || pending.expires < Date.now() || pending.saved.href !== location.href) return;
+    history.replaceState({ ...history.state, [faqReturnKey]: pending.saved }, "");
+    if (pending.saved.query) lastDemoSearch = { wallet: demoWallet, query: pending.saved.query, until: Date.now() + 120000 };
+  }, [demoWallet]);
   useLayoutEffect(() => {
     let first = 0, second = 0, interrupted = false;
     const timers: number[] = [];
@@ -218,7 +233,7 @@ export function FaqExplorer({ signedIn = false, demoWallet }: { signedIn?: boole
     {answerMissing && <p role="status" className="mb-3 text-sm text-amber-200">That FAQ answer is unavailable. Search for a current answer below.</p>}
     <div className={`${styles.ticket} ${styles.panel}`}>
       <label htmlFor="faq-search" className="block text-lg font-extrabold">What do you need help with?</label>
-      <div className={styles.searchRow}><div className={`${styles.ticket} ${styles.field}`}><input id="faq-search" type="search" maxLength={200} value={query} onChange={event => changeQuery(event.target.value)} placeholder="Try ‘undo’, ‘gift card’, or ‘password’" aria-controls="faq-results" /></div>{searchedView ? <button type="button" onClick={clearQuery} className={`${styles.ticket} ${styles.button}`}>Clear</button> : null}</div>
+      <div className={styles.searchRow}><div className={`${styles.ticket} ${styles.field}`}><input ref={searchInput} id="faq-search" type="search" maxLength={200} value={query} onChange={event => changeQuery(event.target.value)} placeholder="Try ‘undo’, ‘gift card’, or ‘password’" aria-controls="faq-results" /></div>{searchedView ? <button type="button" onClick={clearQuery} className={`${styles.ticket} ${styles.button}`}>Clear</button> : null}</div>
       <p className={`mt-2 text-xs leading-5 ${styles.muted}`}>Answers update as you type. No search button or extra page.</p>
     </div>
     <div aria-label="Question topics" className={styles.topics}>{faqCategories.map(([key, label]) => <button key={key} type="button" aria-controls="faq-results" aria-pressed={category === key} onClick={() => changeCategory(key)} className={`${styles.ticket} ${styles.button}`}>{label}</button>)}</div>

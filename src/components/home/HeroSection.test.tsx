@@ -10,14 +10,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("a friend's selection opens the walkthrough, then returns to their chosen highlight", () => {
+test("a friend's selection follows a homepage highlight and leaves the walkthrough under local control", () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   const { container } = render(<PersonalDemoSession active><HeroSection /></PersonalDemoSession>);
   const select = (detail: string) => fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail }));
   select("guide:3");
-  expect(screen.getByRole("region", { name: "How ZeroLoss works" })).toBeTruthy();
-  select("guide:3");
-  expect(container.querySelector("[data-demo-chosen-detail]")?.getAttribute("data-demo-chosen-detail")).toBe("guide:3");
+  expect(screen.queryByRole("region", { name: "How ZeroLoss works" })).toBeNull();
   select("hero:2");
   expect(screen.queryByRole("region", { name: "How ZeroLoss works" })).toBeNull();
   expect(container.querySelector("article[aria-hidden=false]")?.getAttribute("aria-label")).toBe("2 of 3");

@@ -293,7 +293,6 @@ export function validSharedFilter(value: string) {
 
 function validPageDetail(url: string, detail: string) {
   const path = url.split(/[?#]/)[0];
-  if ((path === "/" || path === "/how-it-works") && /^guide:[1-5]$/.test(detail)) return true;
   if (path === "/browse" && detail.startsWith("rail:grocery-")) {
     const params = new URL(url, "https://zeroloss.local").searchParams;
     return params.get("category") === "groceries" && !params.has("groceryIdea") && groceryThemes.some(theme =>
