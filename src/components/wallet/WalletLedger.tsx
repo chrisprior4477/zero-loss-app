@@ -142,18 +142,27 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     pendingPosition.current = null;
     setPosition({ filters: filterDetail, anchor, openRows, relatedRows });
   }
-  function shareLedgerToggle(event: MouseEvent<HTMLElement>) {
-    const current = event.currentTarget.closest("details");
-    if (!current || compact) return;
+  function expandedGroups(toggling?: HTMLDetailsElement) {
     const openRows: string[] = [], relatedRows: string[] = [];
     // Summary clicks run before the browser toggles the selected disclosure.
     for (const detail of listRef.current?.querySelectorAll<HTMLDetailsElement>("details") ?? []) {
-      if (detail === current ? detail.open : !detail.open) continue;
+      const open = detail === toggling ? !detail.open : detail.open;
+      if (!open) continue;
       if (detail.dataset.transactionStack) openRows.push(detail.dataset.transactionStack);
       if (detail.dataset.transactionResults) relatedRows.push(detail.dataset.transactionResults);
     }
+    return { openRows, relatedRows };
+  }
+  function shareLedgerToggle(event: MouseEvent<HTMLElement>) {
+    const current = event.currentTarget.closest("details");
+    if (!current || compact) return;
+    const { openRows, relatedRows } = expandedGroups(current);
     sharePosition(current.dataset.transactionStack ?? current.dataset.transactionResults, openRows, relatedRows);
   }
+  const shareRestoredRows = useEffectEvent((anchor: string) => {
+    const { openRows, relatedRows } = expandedGroups();
+    sharePosition(anchor, openRows, relatedRows);
+  });
   const twoColumns = !compact && desktop && visible.length > 3;
   const controls = { ...batches, remaining: matching.length - lastRecord, close, listId: "wallet-transaction-list", noun: "transactions",
     more: () => { sharePosition(groups[batches.end]?.rows[0].id); updateBookmark({ offset: lastRecord }); batches.more(); },
@@ -237,7 +246,8 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
       cancelVoice();
       setEditing(false);
       setFilter(saved.filter);
-      setSharedMatches(null);
+      const restoredMatches = saved.sharedMatches ? new Set(saved.sharedMatches) : null;
+      setSharedMatches(restoredMatches);
       setQuery(saved.query ?? "");
       setDraft(saved.draftQuery ?? saved.query ?? "");
       setFrom(saved.draftFrom ?? saved.from);
@@ -245,11 +255,13 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
       setAppliedDates({ from: saved.from, through: saved.through });
       setShowArchived(saved.showArchived);
       const savedEntries = entries.filter(entry => ((!hideArchived && saved.showArchived) || !archived.has(entry.id)) && (saved.filter === "all" || category(entry) === saved.filter));
-      const savedMatches = searchLedger(inDateRange(savedEntries, saved.from, saved.through, timeZone), saved.query ?? "", searchDescription, savedEntries, calendar);
+      const dated = inDateRange(savedEntries, saved.from, saved.through, timeZone);
+      const savedMatches = restoredMatches ? dated.filter(entry => restoredMatches.has(entry.id)) : searchLedger(dated, saved.query ?? "", searchDescription, savedEntries, calendar);
       const savedGroups = ledgerGroups(savedMatches);
       const rowIndex = savedGroups.findIndex(group => stackId(group.rows[0]) === saved.rowId || group.rows.some(entry => `transaction-${entry.id}` === saved.rowId));
       const savedOffset = savedGroups.findLastIndex(group => group.offset <= saved.offset);
       restoreBatch(rowIndex === -1 ? savedOffset : rowIndex);
+      let sharedPositionRestored = false;
       cancelScroll();
       interrupted = false;
       const align = () => {
@@ -265,6 +277,11 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
             for (const detail of list?.querySelectorAll("details") ?? []) {
               detail.open = saved.expandedRows.includes(detail.closest("li")?.id ?? "")
                 || (detail.hasAttribute("data-transaction-stack") && (detail.contains(row) || detail.contains(exactRow)));
+            }
+            if (!sharedPositionRestored && list && (rowIndex >= 0 || savedOffset > 0 || saved.expandedRows.length)) {
+              const group = savedGroups[rowIndex >= 0 ? rowIndex : Math.max(0, savedOffset)];
+              const anchor = group?.rows.find(entry => "transaction-" + entry.id === saved.rowId) ?? group?.rows[0];
+              if (anchor) { shareRestoredRows(anchor.id); sharedPositionRestored = true; }
             }
             const headerBottom = document.querySelector("header.sticky")?.getBoundingClientRect().bottom ?? 0;
             const top = row && (list?.contains(row) || supportReturn)
@@ -333,6 +350,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     if (compact || !walletId) return;
     const bookmark = { [ledgerReturnKey]: {
       walletId, href: window.location.href, selectedId, filter, query, draftQuery: changes.query ?? draft, ...appliedDates, draftFrom: from, draftThrough: through, showArchived, offset: firstRecord,
+      sharedMatches: sharedMatches ? [...sharedMatches] : undefined,
       scrollY: window.scrollY, rowId: "", rowTop: 0,
       ...changes,
       expandedRows: changes.expandedRows ?? expandedLedgerRows(),
@@ -352,7 +370,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     setFilter(view.filter); setSharedMatches(view.ids ? new Set(view.ids) : null);
     setQuery(""); setDraft(""); setEditing(false);
     setFrom(view.from); setThrough(view.through); setAppliedDates({ from: view.from, through: view.through });
-    updateBookmark({ filter: view.filter, from: view.from, through: view.through, query: "", draftQuery: "", draftFrom: view.from, draftThrough: view.through, offset: 0 });
+    updateBookmark({ filter: view.filter, from: view.from, through: view.through, query: "", draftQuery: "", sharedMatches: view.ids ?? undefined, draftFrom: view.from, draftThrough: view.through, offset: 0 });
     batches.reset();
   });
   useLayoutEffect(() => {
@@ -404,7 +422,8 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     const saved: LedgerReturn = {
       walletId, href: window.location.href, selectedId, filter, query, draftQuery: draft, ...appliedDates, draftFrom: from, draftThrough: through, showArchived,
       offset: firstRecord, scrollY: window.scrollY, rowId: row?.id ?? "", rowTop: row?.getBoundingClientRect().top ?? 0,
-      entryLink: href?.startsWith("/account/entries/") ? href : undefined,
+      sharedMatches: sharedMatches ? [...sharedMatches] : undefined,
+      entryLink: href && (href.startsWith("/account/entries/") || anchor.closest("[data-transaction-results]")) ? href : undefined,
       expandedRows: expandedLedgerRows(),
     };
     // Merge, rather than replace, Next's own navigation state. Keep the URL and
@@ -421,7 +440,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
     setSharedMatches(null);
     voice.reset();
-    updateBookmark({ query: next, offset: 0 });
+    updateBookmark({ query: next, sharedMatches: undefined, offset: 0 });
     setQuery(next);
     setDraft(next);
     resetLedgerPage();
@@ -436,10 +455,18 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
       restoringSearchFocus.current = false;
     } else searchInput.current?.blur();
   }
+  function changeFilter(key: LedgerFilter) {
+    const nextQuery = invalidSearchDraft ? query : draft.trim();
+    updateBookmark({ filter: key, filterFocus: true, query: nextQuery, sharedMatches: !nextQuery && sharedMatches ? [...sharedMatches] : undefined, offset: 0 });
+    if (nextQuery) setSharedMatches(null);
+    setQuery(nextQuery);
+    setFilter(key);
+    resetLedgerPage();
+  }
   function resetFilters() {
     setSharedMatches(null);
     voice.reset();
-    updateBookmark({ query: "", filter: "all", from: "", through: "", draftFrom: "", draftThrough: "", offset: 0 });
+    updateBookmark({ query: "", sharedMatches: undefined, filter: "all", from: "", through: "", draftFrom: "", draftThrough: "", offset: 0 });
     setQuery("");
     setDraft("");
     setFilter("all");
@@ -566,7 +593,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
         <p aria-live="polite">Showing {firstRecord > 0 || lastRecord < matching.length ? `${firstRecord + 1}–${lastRecord}` : lastRecord} of {matching.length}{totalCount && totalCount > entries.length ? ` available (${totalCount - (showArchived ? 0 : hiddenIds.length)} total)` : ""} transactions{searchMonthLabel ? " · " + searchMonthLabel : ""}</p>
       </div>
     </div> : null}
-    {!compact ? <nav data-demo-page-detail={sharedDetail} id="wallet-transaction-list-filters" aria-label="Transaction filters" className={styles.ledgerFilters}>{filters.map(([key, label]) => <button key={key} type="button" data-ledger-filter={key} aria-label={label} aria-describedby={`${dateErrorId}-count-${key}`} aria-pressed={filter === key} onClick={() => { const nextQuery = invalidSearchDraft ? query : draft.trim(); updateBookmark({ filter: key, filterFocus: true, query: nextQuery, offset: 0 }); if (nextQuery) setSharedMatches(null); setQuery(nextQuery); setFilter(key); resetLedgerPage(); }}><AccountIcon name={key === "funding" ? "wallet" : key === "entries" ? "completion" : key === "purchases" ? "orders" : key === "refunds" ? "gift" : "all"} /><span>{label}</span><b id={`${dateErrorId}-count-${key}`}>{key === "all" ? searched.length : searched.filter(entry => category(entry) === key).length}</b></button>)}</nav> : null}
+    {!compact ? <nav data-demo-page-detail={sharedDetail} id="wallet-transaction-list-filters" aria-label="Transaction filters" className={styles.ledgerFilters}>{filters.map(([key, label]) => <button key={key} type="button" data-ledger-filter={key} aria-label={label} aria-describedby={`${dateErrorId}-count-${key}`} aria-pressed={filter === key} onClick={() => changeFilter(key)}><AccountIcon name={key === "funding" ? "wallet" : key === "entries" ? "completion" : key === "purchases" ? "orders" : key === "refunds" ? "gift" : "all"} /><span>{label}</span><b id={`${dateErrorId}-count-${key}`}>{key === "all" ? searched.length : searched.filter(entry => category(entry) === key).length}</b></button>)}</nav> : null}
     {visible.length === 0 ? <div ref={emptyResults} tabIndex={-1} className={`${styles.empty} ${styles.transactionPage}`}><h3>{historyIncomplete ? "No matches in loaded transactions" : displayEntries.length === 0 ? hiddenIds.length ? "No transactions in this demo view" : "No transactions yet" : query.trim() || sharedMatches || filter === "all" ? "No matching transactions" : ({ funding: "No funding transactions", entries: "No entry transactions", purchases: "No gift-card purchases", refunds: "No refunds" })[filter]}</h3><p>{historyIncomplete ? "Retry full history to search older activity." : displayEntries.length === 0 ? hiddenIds.length ? hideArchived ? "Your demo transaction history has been reset." : "Earlier demo transactions are archived below and can be viewed again." : "Nothing has been added or spent. Your first posted transaction will appear here." : query.trim() ? "Try a different product, retailer, or amount, or reset your filters." : "No posted ledger activity matches this filter."}</p>
       {!compact && (query || sharedMatches || from || through || filter !== "all") ? <button type="button" onClick={resetFilters} className="mt-2 font-bold underline">Reset filters</button> : null}
     </div> : <div className={styles.ledger}>

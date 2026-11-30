@@ -190,6 +190,33 @@ test("Back/Forward can restore a retained wallet component and refresh uses the 
   expect(screen.getByText("Showing 6–10 of 12 transactions")).toBeTruthy();
 });
 
+test("a guest returning from a second purchase option keeps the shared search, open records and exact link", () => {
+  const release = "11111111-1111-4111-8111-000000000001";
+  const hold = "11111111-1111-4111-8111-000000000002";
+  const entryIds = ["ent_" + "a".repeat(32), "ent_" + "b".repeat(32)];
+  const common = { created_at: "2026-11-05T17:00:00Z", entryRequestId: "reservation", entryIds };
+  const activity = entryIds.map(entryId => ({ ...storedActivityFixture().activity[0], entryId, status: "completion" as const }));
+  const props = { walletId: "wallet-1", activity, entries: [
+    { ...common, id: release, entry_type: "ENTRY_HOLD_RELEASE", amount: 200 },
+    { ...common, id: hold, entry_type: "ENTRY_HOLD", amount: -200 },
+    ...allEntries,
+  ] };
+  const page = render(<WalletLedger {...props} />);
+  const filters = `ledger:entries:::${release},${hold}`;
+  act(() => { window.dispatchEvent(new CustomEvent("zl-demo-follow-page-detail", { detail: `${filters}~${hold}~${release}~${hold}` })); });
+  const link = page.container.querySelectorAll<HTMLAnchorElement>(`[data-transaction-results="${hold}"] a`)[1];
+  fireEvent.click(link);
+  const selectedLink = link.getAttribute("href");
+  expect(window.history.state[ledgerReturnKey].entryLink).toBe(selectedLink);
+  page.unmount();
+  render(<WalletLedger {...props} />);
+  flush();
+  expect(screen.getByText("Showing 2 of 2 transactions")).toBeTruthy();
+  expect(screen.getByRole("navigation", { name: "Transaction filters" }).getAttribute("data-demo-page-detail")).toBe(`${filters}~${hold}~${release}~${hold}`);
+  expect(document.activeElement?.getAttribute("href")).toBe(selectedLink);
+  expect(screen.getByPlaceholderText("Showing shared search results")).toHaveProperty("value", "");
+});
+
 test("a smaller refreshed history clamps the restored batch instead of showing a blank page", () => {
   const page = saveView();
   page.unmount();
