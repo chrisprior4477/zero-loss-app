@@ -503,6 +503,56 @@ test.each(["succeeded", "pending", "elsewhere"])("shared funding follows only th
   } finally { vi.useRealTimers(); }
 });
 
+test.each(["delayed", "lost"])("an exact room snapshot releases the next shopping page when the first reply is %s", async reply => {
+  vi.useFakeTimers();
+  history.replaceState({}, "", "/browse?q=books");
+  let failLate!: () => void;
+  const send = vi.fn().mockImplementationOnce(() => new Promise((_, reject) => {
+    failLate = () => reject(new Error("Response lost"));
+  })).mockResolvedValue(null);
+  const page = (view: DemoView | null) => <SharedDemoView code="4827" canLeadInitially followExistingView following
+    onShortfall={() => {}} paused={false} send={send} view={view} />;
+  try {
+    const mounted = render(page(null));
+    const tick = () => act(() => vi.advanceTimersByTimeAsync(200));
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    const saved: DemoView = { ...send.mock.calls[0][0], seq: 8 };
+    if (reply === "lost") {
+      failLate();
+      await tick();
+    }
+    history.replaceState({}, "", "/browse?q=coffee");
+    fireEvent(window, new PopStateEvent("popstate"));
+    mounted.rerender(page({ ...saved, mark: "different" }));
+    await tick();
+    expect(send).toHaveBeenCalledTimes(1);
+    mounted.rerender(page(saved));
+    await tick();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1][0].url).toBe("/browse?q=coffee");
+    if (reply === "delayed") failLate();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(send).toHaveBeenCalledTimes(2);
+  } finally { vi.useRealTimers(); }
+});
+
+test.each([true, false])("a lost tap reply is retried only when its room update was unconfirmed (%s)", async confirmed => {
+  vi.useFakeTimers();
+  history.replaceState({}, "", "/browse?q=tea");
+  const send = vi.fn().mockRejectedValueOnce(new Error("Lost reply")).mockResolvedValue(null);
+  const page = (view: DemoView | null) => <SharedDemoView code="4827" canLeadInitially followExistingView following
+    onShortfall={() => {}} paused={false} send={send} view={view} />;
+  try {
+    const mounted = render(page(null));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(send).toHaveBeenCalledTimes(1);
+    if (confirmed) mounted.rerender(page({ ...send.mock.calls[0][0], seq: 3 }));
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(send).toHaveBeenCalledTimes(confirmed ? 1 : 2);
+  } finally { vi.useRealTimers(); }
+});
+
 test("a signed-in recipient can copy an explicit invitation without switching accounts", async () => {
   const fetchDemo = vi.fn();
   const writeText = vi.fn().mockResolvedValue(undefined);

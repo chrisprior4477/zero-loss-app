@@ -230,40 +230,51 @@ export function SharedDemoView({
     let explicitOrigin: string | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const handoffKey = "zl-shared-navigation-" + code;
+    let confirmPublishedView: ((view: DemoView) => void) | null = null;
 
     async function flush() {
       if (sending || !queued || !live) return;
       sending = true;
       const payload = queued;
       queued = null;
+      const before = Math.max(seen, latest.current.view?.seq ?? 0);
+      const observed = new Promise<DemoView>(resolve => {
+        confirmPublishedView = view => {
+          if (view.seq > before && view.source === payload.source && view.url === payload.url &&
+              view.surface === payload.surface && (view.detail ?? "") === (payload.detail ?? "") &&
+              view.mark === payload.mark && view.x === payload.x && view.y === payload.y) resolve(view);
+        };
+      });
+      let saved: DemoView | null;
       try {
-        const saved = await send(payload);
-        if (saved) {
-          if (saved.source === source) seen = Math.max(seen, saved.seq);
-          else if (explicitDestination === payload && live && latest.current.following && !latest.current.paused) {
-            // A route render can already have queued the same destination when the
-            // friend's earlier tap is acknowledged. Retry the newest copy just once.
-            const retry = retryExplicitView(payload, queued, here(), explicitOrigin, Math.max(seen, saved.seq));
-            if (retry) {
-              seen = Math.max(seen, saved.seq);
-              queued = retry;
-            } else conflict = saved;
-          } else conflict = saved;
-          lastSharedAt = Date.now();
-        }
-        if (explicitDestination === payload) explicitDestination = null;
+        // A room read can confirm this exact tap before its HTTP reply arrives.
+        saved = await Promise.race([send(payload), observed]);
       } catch {
-        // Keep the newest unsent view during a brief connection loss.
-        if (live && !queued) queued = payload;
-        if (live)
-          timer = setTimeout(() => {
-            sending = false;
-            void flush();
-          }, 1400);
-        return;
+        if (!live) return;
+        // The server may have saved the tap even though its reply was lost.
+        saved = await Promise.race([observed, new Promise<null>(resolve => {
+          timer = setTimeout(() => resolve(null), 1400);
+        })]);
+        clearTimeout(timer);
+        if (!saved && !queued) queued = payload;
+      } finally { confirmPublishedView = null; }
+      if (!live) return;
+      if (saved) {
+        if (saved.source === source) seen = Math.max(seen, saved.seq);
+        else if (explicitDestination === payload && latest.current.following && !latest.current.paused) {
+          // A route render can already have queued the same destination when the
+          // friend's earlier tap is acknowledged. Retry the newest copy just once.
+          const retry = retryExplicitView(payload, queued, here(), explicitOrigin, Math.max(seen, saved.seq));
+          if (retry) {
+            seen = Math.max(seen, saved.seq);
+            queued = retry;
+          } else conflict = saved;
+        } else conflict = saved;
+        lastSharedAt = Date.now();
       }
+      if (explicitDestination === payload && queued !== payload) explicitDestination = null;
       sending = false;
-      if (live && queued) void flush();
+      if (queued) void flush();
     }
     function publish(url: string, panel: Surface, pulse: typeof pendingTap, detail = url === here() ? surfaceDetail(panel) : undefined, retryOnConflict = false) {
       queued = { source, code, url, baseSeq: seen, surface: panel, detail, ...(pulse ?? { mark: "", x: 500, y: 500 }) };
@@ -485,6 +496,7 @@ export function SharedDemoView({
       const url = here(),
         panel = surface(),
         state = latest.current;
+      if (state.view) confirmPublishedView?.(state.view);
       if (!url) {
         stopWaiting();
         lastUrl = null;
