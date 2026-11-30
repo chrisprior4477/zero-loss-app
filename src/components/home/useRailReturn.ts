@@ -28,13 +28,14 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
     let restoring = false;
     // Marketplace has its own multi-card column handling. The other shopping
     // rows each show one category, product or reward brand per card.
-    const sharesCards = ["categories", "ending-soon", "popular-rewards", "dollar-choice", "everyday-upgrade"].includes(id);
+    const sharesCards = ["categories", "ending-soon", "popular-rewards", "dollar-choice", "everyday-upgrade", "grocery-easy", "grocery-occasion"].includes(id);
     let choosingCard = false;
     let focusHref: string | undefined;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const children = () => Array.from(track.children).filter((child): child is HTMLElement => child instanceof HTMLElement);
     const links = (child: HTMLElement) => child.matches("a[href]") ? [child] : Array.from(child.querySelectorAll("a[href]"));
     const cardKey = (child: HTMLElement) => {
+      if (child.dataset.groceryIdea) return child.dataset.groceryIdea;
       const link = links(child)[0] as HTMLAnchorElement | undefined;
       if (!link) return null;
       if (id === "categories" && link.pathname === "/browse") {

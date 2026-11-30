@@ -47,6 +47,14 @@ test("closing grocery ideas retains an existing outer scroll lock", () => {
   expect(document.body.style.overflow).toBe("hidden");
 });
 
+test.each([true, false])("leaving a returned gift card links to a visible destination (shelf: %s)", showShelf => {
+  window.history.replaceState(null, "", "/browse?category=groceries&groceryIdea=fresh-for-the-week#grocery-offer-walmart");
+  render(<GroceryInspiration browseHref="/browse?category=groceries" initialIdea="fresh-for-the-week" offers={[]} showShelf={showShelf} />);
+  fireEvent.click(screen.getByRole("button", { name: showShelf ? "Keep exploring ideas" : "Back to grocery results" }));
+  expect(location.hash).toBe(showShelf ? "#grocery-idea-fresh-for-the-week" : "#search-results");
+  if (showShelf) expect(document.activeElement).toBe(document.getElementById(location.hash.slice(1)));
+});
+
 test.each(["close", "cancel", "backdrop", "explore"])("a returned grocery idea stays dismissed on %s", exit => {
   window.history.replaceState({ frameworkState: "keep" }, "", "/browse?category=groceries&groceryIdea=steak-night&maxValue=100#search-results");
   render(<GroceryInspiration browseHref="/browse?category=groceries" initialIdea="steak-night" offers={[]} />);

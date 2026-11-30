@@ -5,6 +5,7 @@ import { readLedgerView } from "./ledger-view";
 import { bundleViewPattern } from "./bundle-view";
 import { getPopularRewardBrand } from "../catalog/popular-rewards";
 import { giftCardPartnerGroups } from "../catalog/gift-card-partners";
+import { groceryThemes } from "../catalog/grocery-themes";
 import { validPurchaseDetail } from "./purchase-view";
 import { catalogSearchTooLong, invalidCatalogSearch } from "../catalog/search-text";
 import { validRetailerView } from "./retailer-view";
@@ -285,6 +286,11 @@ export function validSharedFilter(value: string) {
 function validPageDetail(url: string, detail: string) {
   const path = url.split(/[?#]/)[0];
   if ((path === "/" || path === "/how-it-works") && /^guide:[1-5]$/.test(detail)) return true;
+  if (path === "/browse" && detail.startsWith("rail:grocery-")) {
+    const params = new URL(url, "https://zeroloss.local").searchParams;
+    return params.get("category") === "groceries" && !params.has("groceryIdea") && groceryThemes.some(theme =>
+      detail === "rail:grocery-" + (theme.mood === "Easy favorites" ? "easy:" : "occasion:") + theme.id);
+  }
   if (path.startsWith("/account/purchase-options/")) return validPurchaseDetail(detail.replace(/:info$/, ""));
   if (path === "/") return /^hero:[1-3]$/.test(detail) || bundleViewPattern.test(detail) || /^marketplace:[a-z0-9-]{1,120}$/.test(detail) ||
     /^rail:(categories|ending-soon|popular-rewards|dollar-choice|everyday-upgrade):[a-z0-9-]{1,120}$/.test(detail) ||

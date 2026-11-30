@@ -294,6 +294,8 @@ describe("shopping views shared between demo devices", () => {
       ["/account/wallet", "page", "ledger:all:::" + base.source],
       ["/account/wallet", "page", "deposit-list:" + base.source], ["/account/wallet", "page", "deposit-list:closed"],
       ["/", "page", "hero:3"], ["/", "page", "guide:1"], ["/how-it-works", "page", "guide:5"],
+      ["/browse?category=groceries", "page", "rail:grocery-easy:pasta-night"],
+      ["/browse?category=groceries", "page", "rail:grocery-occasion:weekend-breakfast"],
       ["/items/ps5", "page", entrySelectionMark(3, 300)! + "~photo:1"], ["/items/card", "info", "fulfillment"],
       ["/", "page", "bundle:" + "01".repeat(24) + "::0"],
       ["/browse", "filters", "25:all:0:featured::25~everyday-items"],

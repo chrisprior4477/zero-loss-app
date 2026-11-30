@@ -44,12 +44,25 @@ export function HowItWorksExplainer({ onClose }: { onClose?: () => void } = {}) 
     if (!personalDemo || !rail) return;
     const cards = Array.from(rail.querySelectorAll<HTMLElement>("[data-explainer-step]"));
     let timer: ReturnType<typeof setTimeout>;
+    let previousWidth = rail.clientWidth;
+    function align(detail: string) {
+      const card = cards[Number(detail.slice(6)) - 1];
+      if (card && rail?.clientWidth) rail.scrollTo({ left: rail.scrollLeft + card.getBoundingClientRect().left - rail.getBoundingClientRect().left, behavior: "instant" });
+    }
+    function resized() {
+      if (!rail || rail.clientWidth === previousWidth) return;
+      previousWidth = rail.clientWidth;
+      const detail = document.getElementById(guideId)?.dataset.demoChosenDetail;
+      if (detail?.startsWith("guide:")) {
+        choosingStep.current = false;
+        align(detail);
+      }
+    }
     function follow(event: Event) {
       const detail = (event as CustomEvent<string>).detail;
       if (!rail || !/^guide:[1-5]$/.test(detail)) return;
       choosingStep.current = false;
-      const card = cards[Number(detail.slice(6)) - 1];
-      if (card && rail.clientWidth) rail.scrollTo({ left: rail.scrollLeft + card.getBoundingClientRect().left - rail.getBoundingClientRect().left, behavior: "instant" });
+      align(detail);
       showPageChoice(guideId, detail, false);
     }
     function settled() {
@@ -65,10 +78,12 @@ export function HowItWorksExplainer({ onClose }: { onClose?: () => void } = {}) 
       if (choosingStep.current) timer = setTimeout(settled, 150);
     }
     window.addEventListener("zl-demo-follow-page-detail", follow);
+    window.addEventListener("resize", resized);
     rail.addEventListener("scroll", scrolled);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("zl-demo-follow-page-detail", follow);
+      window.removeEventListener("resize", resized);
       rail.removeEventListener("scroll", scrolled);
     };
   }, [guideId, personalDemo]);

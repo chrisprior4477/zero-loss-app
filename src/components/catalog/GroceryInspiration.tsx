@@ -7,14 +7,17 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { groceryThemes, groceryThemeImage, type GroceryTheme } from "@/lib/catalog/grocery-themes";
 import { productHrefWithBrowseReturn } from "@/lib/catalog/product-return";
 import { useCrewCarousel } from "@/components/account/useCrewCarousel";
+import { useRailReturn } from "@/components/home/useRailReturn";
+import { clearPageChoice } from "@/lib/personal-demo/page-choice";
 import { containDialogTab } from "@/components/account/dialog-keyboard";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import styles from "./grocery-inspiration.module.css";
 
 export type GroceryInspirationOffer = { slug: string; title: string; entryPrice: number; remaining: number };
 
-function GroceryRail({ children, label }: { children: ReactNode; label: string }) {
+function GroceryRail({ children, label, id }: { children: ReactNode; label: string; id: string }) {
   const { rail, move, ...gestures } = useCrewCarousel();
+  useRailReturn(rail, id);
   return <div className={styles.railWindow}>
     <div ref={rail} role="region" aria-roledescription="carousel" aria-label={label} tabIndex={0} className={styles.rail} {...gestures}
       onDragStart={event => event.preventDefault()}
@@ -29,7 +32,7 @@ function GroceryRail({ children, label }: { children: ReactNode; label: string }
 }
 
 function ThemeCard({ theme, onChoose }: { theme: GroceryTheme; onChoose: () => void }) {
-  return <button type="button" className={styles.themeCard} data-grocery-idea={theme.id} aria-label={`Explore ${theme.title}`} aria-haspopup="dialog" onClick={onChoose}>
+  return <button type="button" id={`grocery-idea-${theme.id}`} className={styles.themeCard} data-grocery-idea={theme.id} aria-label={`Explore ${theme.title}`} aria-haspopup="dialog" onClick={onChoose}>
     <span className={styles.themePhoto}><Image src={groceryThemeImage(theme.id)} alt="" fill sizes="(max-width: 640px) 45vw, 280px" draggable={false} className={styles.foodImage} /></span>
     <span className={styles.themeText}><strong>{theme.title}</strong></span>
     <span aria-hidden="true" className={styles.cardArrow}>↗</span>
@@ -58,6 +61,7 @@ export function GroceryInspiration({ offers, browseHref, initialIdea, showShelf 
   }, [initialIdea]);
   useLayoutEffect(() => {
     if (!selected) return;
+    clearPageChoice();
     const element = dialog.current;
     const trigger = opener.current?.isConnected ? opener.current : shelf.current?.querySelector<HTMLElement>(`[data-grocery-idea="${selected.id}"]`)
       ?? document.getElementById("browse-results-heading");
@@ -75,6 +79,7 @@ export function GroceryInspiration({ offers, browseHref, initialIdea, showShelf 
       document.body.style.overflow = overflow;
       document.documentElement.style.overflow = rootOverflow;
       if (trigger?.isConnected && window.location.pathname === "/browse") {
+        if (trigger.dataset.groceryIdea) trigger.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "instant" });
         trigger.focus({ preventScroll: true });
         revealBelowHeader(trigger);
       }
@@ -94,6 +99,7 @@ export function GroceryInspiration({ offers, browseHref, initialIdea, showShelf 
     const url = new URL(window.location.href);
     if (url.searchParams.has("groceryIdea")) {
       url.searchParams.delete("groceryIdea");
+      if (url.hash.startsWith("#grocery-offer-")) url.hash = showShelf && selected ? "grocery-idea-" + selected.id : "search-results";
       window.history.replaceState(window.history.state, "", url);
     }
   }
@@ -105,7 +111,7 @@ export function GroceryInspiration({ offers, browseHref, initialIdea, showShelf 
       </header>
       <div className={styles.shelves}>{["Easy favorites", "Make a night of it"].map((mood, index) => <div key={mood} className={styles.shelf}>
         <h3>{index === 0 ? "Keep it easy" : "Make a little occasion of it"}</h3>
-        <GroceryRail label={index === 0 ? "Easy grocery ideas" : "Occasion grocery ideas"}>{groceryThemes.filter(theme => theme.mood === mood).map(theme => <ThemeCard key={theme.id} theme={theme} onChoose={() => choose(theme)} />)}</GroceryRail>
+        <GroceryRail id={index === 0 ? "grocery-easy" : "grocery-occasion"} label={index === 0 ? "Easy grocery ideas" : "Occasion grocery ideas"}>{groceryThemes.filter(theme => theme.mood === mood).map(theme => <ThemeCard key={theme.id} theme={theme} onChoose={() => choose(theme)} />)}</GroceryRail>
       </div>)}</div>
     </section> : null}
     {selected ? <dialog ref={dialog} className={styles.dialog} aria-labelledby="grocery-theme-title" onCancel={event => { event.preventDefault(); dismissIdea(); }} onKeyDown={containDialogTab} onClick={event => { if (event.target === event.currentTarget) dismissIdea(); }}>

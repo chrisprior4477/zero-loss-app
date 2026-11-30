@@ -7,10 +7,24 @@ vi.mock("next/image", () => ({
 }));
 
 import { HowItWorksExplainer } from "./HowItWorksExplainer";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+test("a guide step received in the desktop overview stays selected when the window narrows", () => {
+  render(<PersonalDemoSession active><HowItWorksExplainer /></PersonalDemoSession>);
+  const strip = screen.getByRole("region", { name: /five swipeable steps/ });
+  const scrollTo = vi.fn();
+  Object.defineProperty(strip, "scrollTo", { value: scrollTo });
+  strip.querySelectorAll("[data-explainer-step]")[3].getBoundingClientRect = () => new DOMRect(720, 0, 240, 480);
+  fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail: "guide:4" }));
+  expect(scrollTo).not.toHaveBeenCalled();
+  Object.defineProperty(strip, "clientWidth", { value: 240 });
+  fireEvent(window, new Event("resize"));
+  expect(scrollTo).toHaveBeenCalledWith({ left: 720, behavior: "instant" });
 });
 
 test("uses the supplied five-step artwork with seam arrows and no redundant carousel copy", () => {

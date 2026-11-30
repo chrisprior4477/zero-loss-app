@@ -218,6 +218,7 @@ export function SearchResultsAutoScroll({
         }
       }
       const hashId = window.location.hash.slice(1);
+      const groceryCard = hashId.startsWith("grocery-idea-") ? document.getElementById(hashId) : null;
       if (oldTailPrizes?.includes(hashId.slice(6)) && !document.getElementById(hashId)) return;
       const missingPrize = /^prize-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(hashId) && !document.getElementById(hashId);
       if (missingPrize) window.history.replaceState(window.history.state, "", "#search-results");
@@ -225,7 +226,7 @@ export function SearchResultsAutoScroll({
         ? document.getElementById(hashId) : null;
       const footerHeading = footerField ? hashId.replace(/-input$/, "-again") : null;
       const control = /^#(browse-clear-filters|browse-recovery-(?:price|categories|any-value)|browse-more-prizes|ending-first-last|ending-next-prizes|ending-previous-prizes)$/.exec(window.location.hash)?.[1];
-      const target = control ? control
+      const target = groceryCard ? hashId : control ? control
         : window.location.hash === "#retailer-categories-heading"
         ? "retailer-categories-heading"
         : footerHeading ? footerHeading
@@ -245,7 +246,7 @@ export function SearchResultsAutoScroll({
           requestedFocus = { href: window.location.href, target: "heading", expires: Date.now() + 5000 };
         }
       }
-      const focusTarget = groceryNotice ?? footerField ?? invalidSearchInput ?? (control ? document.getElementById(target) : null) ?? (missingPrize || focusObsoleteBatch && target === "search-results" ? document.getElementById("browse-results-heading") : null) ?? (target.startsWith("prize-")
+      const focusTarget = groceryNotice ?? groceryCard ?? footerField ?? invalidSearchInput ?? (control ? document.getElementById(target) : null) ?? (missingPrize || focusObsoleteBatch && target === "search-results" ? document.getElementById("browse-results-heading") : null) ?? (target.startsWith("prize-")
         ? document.getElementById(target) : null);
       let focused = false;
       const scroll = () => {
@@ -253,7 +254,10 @@ export function SearchResultsAutoScroll({
         if (!focused && window.location.search === renderedSearch) focusResults = takeBrowseFocus() ?? focusResults;
         if (!groceryNotice && (!focused || (focusResults !== "first-prize" && focusResults !== "product-request" && focusResults !== "categories-top" && focusResults !== "categories-bottom"))) {
           const element = document.getElementById(target);
-          if (element && (target === "browse-clear-filters" || target.startsWith("browse-recovery-"))) revealBelowHeader(element);
+          if (groceryCard) {
+            groceryCard.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "instant" });
+            revealBelowHeader(groceryCard);
+          } else if (element && (target === "browse-clear-filters" || target.startsWith("browse-recovery-"))) revealBelowHeader(element);
           else element?.scrollIntoView?.({ block: "start", behavior: "instant" });
         }
         if ((focusTarget || focusResults) && !focused) {
