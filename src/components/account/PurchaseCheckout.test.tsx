@@ -110,6 +110,20 @@ test("a new deposit default does not silently replace the reviewed purchase card
   expect(mocks.fund).not.toHaveBeenCalled();
 });
 
+test("the friend's navigation waits while a visitor picks offers or reviews a selective decline", async () => {
+  setup();
+  const goBack = vi.spyOn(window.history, "back");
+  fireEvent.click(screen.getByRole("button", { name: /Choose offers to complete/ }));
+  expect(document.querySelector("[data-demo-review]")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Option 2" }));
+  fireEvent.click(screen.getByRole("button", { name: "Decline selected (2)" }));
+  await act(async () => { await Promise.resolve(); });
+  expect(goBack).not.toHaveBeenCalled();
+  expect(screen.getByRole("heading", { name: "Decline 2 offers?" })).toBeTruthy();
+  expect(document.querySelector("[data-demo-review]")).toBeTruthy();
+  expect(mocks.decline).not.toHaveBeenCalled();
+});
+
 test.each(["undo", "finish"])("decline just the second offer without buying, then %s", async exit => {
   setup(200000);
   const button = (name: string | RegExp) => screen.getByRole("button", { name });

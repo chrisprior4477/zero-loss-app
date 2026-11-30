@@ -369,7 +369,9 @@ export function PurchaseCheckout({ ownerId, walletId, options, ticketLabels = of
     saveAttempt({ review: true });
     setOverlay("purchase");
   }
-  useDialogBack(overlay !== null && overlay !== "decline", () => {
+  // A selective decline is one step deeper than the open offer picker.
+  // Keep the picker's history entry underneath its confirmation.
+  useDialogBack(overlay !== null && (overlay !== "decline" || declineDraft !== null), () => {
     forwardReview.current = overlay === "purchase" || overlay === "fund" ? { details: checkoutDetails, stage: overlay, extra: overlay === "fund" ? extra : "" } : null;
     close();
   }, busy || checkingReceipt, true, false, offerDetailsId, () => {
@@ -579,7 +581,7 @@ export function PurchaseCheckout({ ownerId, walletId, options, ticketLabels = of
     : <div className={shortfall ? styles.shortfall : styles.covered}><strong>{shortfall ? `Please add ${usd(required)} to continue.` : "Your wallet covers this purchase."}</strong></div>}</div>;
   const viewedOffer = initiallySelectedEntryId ? options.find(option => option.entryId === initiallySelectedEntryId) : singleOffer ? item : undefined;
   const unverifiedPurchase = receipt?.status !== "ready" && (overlay === "purchase" || recovery === "purchase") ? purchaseRequest?.requestId : undefined;
-  return <div data-demo-unverified-purchase={unverifiedPurchase} data-demo-review={overlay === "purchase" || overlay === "fund" || undefined} className={styles.page}>{!overlay && viewedOffer?.completionOptionId && <VisibleOutcomeRead id={"completion-" + viewedOffer.completionOptionId} heading="purchase-options-title" />}<AccountSettingsLandingScroll target="purchase-option-rail" focusTarget="purchase-options-title" allScreens restrictToTargetHash /><AccountSettingsLandingScroll target="purchase-options-intro" landingAlias="purchase-option-rail" focusTarget="purchase-options-title" skipForHash="purchase-option-rail" settleAfterNavigation allScreens /><div id="purchase-option-rail" className={styles.shell}>
+  return <div data-demo-unverified-purchase={unverifiedPurchase} data-demo-review={overlay !== null || undefined} className={styles.page}>{!overlay && viewedOffer?.completionOptionId && <VisibleOutcomeRead id={"completion-" + viewedOffer.completionOptionId} heading="purchase-options-title" />}<AccountSettingsLandingScroll target="purchase-option-rail" focusTarget="purchase-options-title" allScreens restrictToTargetHash /><AccountSettingsLandingScroll target="purchase-options-intro" landingAlias="purchase-option-rail" focusTarget="purchase-options-title" skipForHash="purchase-option-rail" settleAfterNavigation allScreens /><div id="purchase-option-rail" className={styles.shell}>
     <section id="purchase-options-intro" className={`${styles.ticket} ${styles.content} ${styles.refined}`} aria-label="Your purchase options">
       <h1 id="purchase-options-title" tabIndex={-1}>Your {options.length} purchase {options.length === 1 ? "option" : "options"}</h1><Product item={item} />
       <div className={singleOffer ? `${styles.quantity} ${styles.singleQuantity}` : styles.quantity}>
