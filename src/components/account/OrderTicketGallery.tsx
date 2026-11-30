@@ -250,6 +250,7 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
   const detailsOrigin = useRef<HTMLButtonElement | null>(null);
   const pagingFocus = useRef<string | null>(null);
   const railPosition = useRef<{ step: number; fraction: number } | null>(null);
+  const userScrolled = useRef(false);
   const canPage = !selected && lastPage > 0;
   const lastDetails = useRef<{ id: string; anchor: HTMLButtonElement } | null>(null);
   const endDetailsHistory = useDialogBack(Boolean(selected), closeDetails, false, false, false, "order-details", () => {
@@ -403,8 +404,12 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
     const step = pageOffset(track, 1);
     if (step <= 0 || selected || drag.current?.horizontal) return;
     const index = Math.min(lastPage, Math.max(0, Math.round(track.scrollLeft / step))) * size;
-    const anchor = ticketIds[index];
+    // A desktop page can contain several phone pages. Keep the exact ticket
+    // sent by the other device when our rail settles on that same page.
+    const anchor = pageAnchor && Math.floor(ticketIds.indexOf(pageAnchor) / size) === index / size ? pageAnchor : ticketIds[index];
     if (!anchor) return;
+    if (userScrolled.current && anchor !== pageAnchor) window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
+    userScrolled.current = false;
     setPageAnchor(anchor);
     rememberPage(anchor, null);
   }
@@ -444,6 +449,19 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
 
   const followDetails = useEffectEvent((event: Event) => {
     const value = (event as CustomEvent<string>).detail;
+    if (value.startsWith("order-page:")) {
+      const id = value.slice("order-page:".length);
+      const index = ticketIds.indexOf(id);
+      if (index < 0 || !rail.current) return;
+      userScrolled.current = false;
+      if (opened) closeDetails(false);
+      setPageAnchor(id);
+      const page = Math.floor(index / size);
+      rail.current.scrollLeft = pageOffset(rail.current, page);
+      syncView(rail.current);
+      rememberPage(id, null, page);
+      return;
+    }
     if (!value.startsWith("order:")) return;
     const id = value.slice(6);
     if (id === "closed") {
@@ -466,11 +484,12 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
     rememberPage(id, null);
   }
 
-  function closeDetails() {
+  function closeDetails(restoreFocus = true) {
     const anchor = opened?.anchor;
     endDetailsHistory();
     setOpened(null);
-    if (anchor) requestAnimationFrame(() => {
+    if (!restoreFocus) detailsOrigin.current = null;
+    if (restoreFocus && anchor) requestAnimationFrame(() => {
       if (detailsOrigin.current !== anchor) return;
       detailsOrigin.current = null;
       restoreDialogTrigger(anchor.isConnected ? anchor : Array.from(gallery.current?.querySelectorAll<HTMLElement>("[data-order-details]") ?? [])[0], true);
@@ -478,7 +497,9 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
     rememberPage(opened?.id ?? pageAnchor, null);
   }
 
-  return <div ref={gallery} className={styles.gallery} data-demo-page-detail={"order:" + (opened?.id ?? "closed")} data-order-gallery onPointerDownCapture={() => { suppressTicketClick.current = false; }} onClickCapture={event => {
+  const visibleAnchor = pageAnchor && ticketIds.includes(pageAnchor) ? pageAnchor : ticketIds[0];
+  const sharedDetail = opened ? "order:" + opened.id : visibleAnchor ? "order-page:" + visibleAnchor : "order:closed";
+  return <div ref={gallery} className={styles.gallery} data-demo-page-detail={sharedDetail} data-order-gallery onPointerDownCapture={() => { suppressTicketClick.current = false; }} onClickCapture={event => {
     if (suppressTicketClick.current && event.detail > 0) {
       suppressTicketClick.current = false;
       event.preventDefault();
@@ -498,7 +519,7 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
       <div ref={rail} id={galleryId} className={styles.rail} data-swipeable={canPage} data-multiple={lastPage > 0}
         style={{ "--ticket-columns": columns, "--ticket-rows": Math.min(size / columns, Math.ceil(orders.length / columns)) } as CSSProperties}
         inert={Boolean(selected)}
-        onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={finishDrag} onPointerCancel={finishDrag}
+        onPointerDown={event => { userScrolled.current = true; startDrag(event); }} onWheel={() => { userScrolled.current = true; }} onPointerMove={moveDrag} onPointerUp={finishDrag} onPointerCancel={finishDrag}
         onLostPointerCapture={event => { if (event.target === event.currentTarget) finishDrag(event); }}
         onPointerLeave={event => { if (!drag.current?.horizontal) finishDrag(event); }}
         onDragStart={event => { if (canPage) event.preventDefault(); }}

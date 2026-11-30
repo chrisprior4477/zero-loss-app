@@ -288,7 +288,7 @@ function validPageDetail(url: string, detail: string) {
   if (path === "/account/notifications") return (detail.startsWith("groups:") && detail.length <= 1048576 &&
     (detail === "groups:" || detail.slice(7).split(",").every(validGroupNotice))) ||
     (/^group:[01]:/.test(detail) && validGroupNotice(detail.slice(8)));
-  if (path === "/account/orders") return /^order:(closed|[a-zA-Z0-9_-]{1,125})$/.test(detail);
+  if (path === "/account/orders") return /^order(?:-page)?:[a-zA-Z0-9_-]{1,125}$/.test(detail);
   if (path === "/faq") return /^faq:(all|entries|wallet|rewards|account|support):(?:[01]{1,125}|s:[A-Za-z0-9+/]{0,128}={0,2})$/.test(detail);
   return false;
 }

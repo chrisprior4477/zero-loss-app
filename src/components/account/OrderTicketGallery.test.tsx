@@ -16,6 +16,18 @@ const record = (id: number, changes: Partial<FulfillmentRecord> = {}): Fulfillme
   rewardStatus: "ready", claimedAt: "2026-10-26T12:00:00Z", ...changes,
 });
 
+test.each([true, false])("a follower shows the page containing the presented ticket at its own width (phone: %s)", phone => {
+  vi.stubGlobal("matchMedia", () => ({ matches: phone, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const { container } = render(<OrderTicketGallery orders={Array.from({ length: 8 }, (_, i) => record(i + 1))} />);
+  const present = (id: string) => act(() => { window.dispatchEvent(new CustomEvent("zl-demo-follow-page-detail", { detail: "order-page:" + id })); });
+  present(record(5).rewardId);
+  expect(screen.getByText(phone ? "5–6 of 8" : "1–6 of 8")).toBeTruthy();
+  expect(container.querySelector("[data-order-gallery]")?.getAttribute("data-demo-page-detail")).toBe("order-page:" + record(5).rewardId);
+  present("missing");
+  expect(screen.getByRole("heading", { name: "Reward 5" })).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
 test("order details use the customer's locale and time zone for dates", () => {
   render(<TimeZoneProvider value="Europe/London" locale="en-GB"><OrderTicketGallery orders={[record(1)]} /></TimeZoneProvider>);
   fireEvent.click(screen.getByRole("button", { name: /^Order details for / }));
