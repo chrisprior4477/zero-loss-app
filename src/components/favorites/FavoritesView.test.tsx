@@ -36,7 +36,7 @@ test("personal favorites are the default and the two tabs replace the introducto
   expect(screen.queryByText(/Want a heads-up/)).toBeNull(); expect(screen.queryByRole("button", { name: "Try an email share" })).toBeNull();
   fireEvent.click(screen.getByRole("tab", { name: "Shared with You 1" }));
   expect(screen.getByText("From Alex")).toBeTruthy(); expect(window.location.search).toBe("?tab=shared"); expect(mocks.toggle).not.toHaveBeenCalled();
-  expect(push).toHaveBeenLastCalledWith(null, "", "/account/favorites?tab=shared"); push.mockRestore();
+  expect(push).toHaveBeenLastCalledWith({ zeroLossPreviousFavorites: "/account/favorites" }, "", "/account/favorites?tab=shared"); push.mockRestore();
 });
 test("declining moves the shared card to Declined and never changes personal favorites", async () => {
   window.history.replaceState({}, "", "/account/favorites?tab=shared");
@@ -338,6 +338,27 @@ test("a shared preview returns to Shared with You on browser Back and reopens on
   act(() => window.history.forward());
   await waitFor(() => expect(screen.getByRole("button", { name: "Decline this share" })).toBeTruthy());
   expect(mocks.state).toHaveBeenCalledTimes(1);
+});
+
+test("the friend's browser can go Back and Forward through a followed share without marking it viewed again", async () => {
+  const list = "/account/favorites?tab=shared#saved-items-heading";
+  const detail = "/account/favorites?share=" + share.id + "&tab=shared";
+  window.history.replaceState({}, "", "/account/entries");
+  window.history.pushState({}, "", list);
+  show({ initialTab: "shared" });
+  const follow = (href: string) => fireEvent(window, new CustomEvent("zl-demo-follow-favorite", { detail: href, cancelable: true }));
+  follow(detail);
+  expect(screen.getByRole("button", { name: "Back to list" })).toBeTruthy();
+  act(() => window.history.back());
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /View prize/ })));
+  expect(window.location.pathname + window.location.search + window.location.hash).toBe(list);
+  act(() => window.history.forward());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Decline this share" })).toBeTruthy());
+  follow(list);
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /View prize/ })));
+  act(() => window.history.back());
+  await waitFor(() => expect(window.location.pathname).toBe("/account/entries"));
+  expect(mocks.state).not.toHaveBeenCalled();
 });
 
 test("refreshing an opened item preserves Back to list's history destination", async () => {

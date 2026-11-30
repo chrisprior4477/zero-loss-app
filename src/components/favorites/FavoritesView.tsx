@@ -45,6 +45,17 @@ type SharePatch = Partial<Pick<SavedProductShare, "viewedAt" | "declinedAt">>;
 const sharePatchFields = ["viewedAt", "declinedAt"] as const;
 type ListPosition = { href: string; target: string; top: number; artwork?: boolean };
 let sharedPrizeReturn: ListPosition | null = null;
+function favoritesLocationKey(url: URL) {
+  const query = new URLSearchParams(url.search);
+  query.sort();
+  return url.pathname + (query.size ? "?" + query : "");
+}
+function pushFavoritesLocation(href: string, position?: ListPosition) {
+  window.history.pushState({
+    zeroLossPreviousFavorites: favoritesLocationKey(new URL(window.location.href)),
+    ...(position ? { zeroLossFavoritesReturn: position } : {}),
+  }, "", href);
+}
 function savedListPosition(state: unknown): ListPosition | null {
   if (!state || typeof state !== "object" || !("zeroLossFavoritesReturn" in state)) return null;
   const value = state.zeroLossFavoritesReturn;
@@ -175,7 +186,8 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
   }, [initialAlerts, alertsReadAt, alertOverrides]);
   // Let Next.js copy its internal state so a server action keeps the active tab URL.
   function location(href: string, push = false) {
-    if (push && new URL(href, window.location.origin).href !== window.location.href) window.history.pushState(null, "", href);
+    if (new URL(href, window.location.origin).href === window.location.href) return;
+    if (push) pushFavoritesLocation(href);
     else window.history.replaceState(null, "", href);
   }
   function revealHeading() { requestAnimationFrame(() => document.getElementById("saved-items-heading")?.scrollIntoView?.({ block: "start", behavior: "instant" })); }
@@ -274,7 +286,30 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
     const params = new URLSearchParams(window.location.search);
     if (listPosition.current || params.has("item") || params.has("share") || params.has("view") || params.has("watch")) restoreHistory(window.history.state, false);
     const onPopState = (event: PopStateEvent) => restoreHistory(event.state, true);
-    const follow = () => restoreHistory(null, false);
+    const follow = (event: Event) => {
+      const href = (event as CustomEvent<string>).detail;
+      if (!href) return;
+      const next = new URL(href, window.location.origin);
+      const current = new URL(window.location.href);
+      if (next.origin !== current.origin || next.pathname !== "/account/favorites" || current.pathname !== next.pathname) return;
+      event.preventDefault();
+      const key = favoritesLocationKey(next);
+      if (window.history.state?.zeroLossPreviousFavorites === key) {
+        window.history.back();
+        return;
+      }
+      if (key === favoritesLocationKey(current)) {
+        window.history.replaceState(window.history.state, "", href);
+      } else {
+        const target = next.searchParams.get("share") || next.searchParams.get("item");
+        const source = Array.from(document.querySelectorAll<HTMLElement>("[data-saved-item]")).find(button => button.dataset.savedItem === target);
+        const list = current.searchParams.get("tab") === "shared"
+          ? savedShareHref(undefined, current.searchParams.get("view") === "declined" ? "declined" : "available")
+          : favoritesHref(current.searchParams.get("watch") === "1" ? "watching" : "all");
+        pushFavoritesLocation(href, target && source ? { href: list, target, top: window.scrollY } : undefined);
+      }
+      restoreHistory(window.history.state, true);
+    };
     window.addEventListener("zl-demo-follow-favorite", follow);
     window.addEventListener("popstate", onPopState);
     return () => {
@@ -297,7 +332,7 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
     listPosition.current = { href: tab === "shared" ? savedShareHref(undefined, sharedView) : favoritesHref(favoriteFilter), target: shareId ?? slug, top: window.scrollY, artwork };
     setSelected(shareId ? { shareId } : { slug }); setMessage("");
     // Keep the list in history; Next.js copies its router state into this entry.
-    window.history.pushState({ zeroLossFavoritesReturn: listPosition.current }, "", shareId ? savedShareHref(shareId, sharedView) : favoritesHref(favoriteFilter, slug));
+    pushFavoritesLocation(shareId ? savedShareHref(shareId, sharedView) : favoritesHref(favoriteFilter, slug), listPosition.current);
     if (shareId) void setReceivedProductState(shareId, "viewed").then(result => applyShareResult(shareId, result, true))
       .catch(() => { if (isViewingShare(shareId)) setMessage("The item is available, but its viewed status could not be saved."); });
   }

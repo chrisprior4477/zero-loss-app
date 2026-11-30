@@ -571,8 +571,8 @@ export function SharedDemoView({
           if (panel !== "page") releaseDialogStepsForNavigation();
           closeFollowedSurface(panel);
           if (location.pathname === "/account/favorites" && destination.pathname === location.pathname) {
-            history.replaceState(history.state, "", target.url);
-            window.dispatchEvent(new Event("zl-demo-follow-favorite"));
+            const handled = !window.dispatchEvent(new CustomEvent("zl-demo-follow-favorite", { detail: target.url, cancelable: true }));
+            if (!handled) router.push(target.url);
           } else if (panel !== "page" || destination.pathname + destination.search === location.pathname + location.search) {
             router.replace(target.url);
           } else {
