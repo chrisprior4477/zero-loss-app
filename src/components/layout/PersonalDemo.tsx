@@ -422,11 +422,19 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       document.removeEventListener("visibilitychange", retry);
     };
   }, [inviteOnly, registered, authPage, router]);
-  const reconcileSharingReview = useEffectEvent((data: Demo) => {
-    if (panel !== "end" || current.current?.code !== data.code || data.sharing) return;
-    setPanel("menu");
-    setError("");
-    setMessage("Guest sharing ended.");
+  const reconcileSharingPanel = useEffectEvent((data: Demo) => {
+    const previous = current.current;
+    if (previous?.code !== data.code) return;
+    if (panel === "end" && !data.sharing) {
+      setPanel("menu");
+      setError("");
+      setMessage("Guest sharing ended.");
+    } else if (panel === "ended" && previous.notice?.kind === "ended" && !data.notice) {
+      if (document.activeElement?.closest("#personal-demo-panel")) chip.current?.focus({ preventScroll: true });
+      setPanel("");
+      setError("");
+      setMessage("");
+    }
   });
   useEffect(() => {
     if (registered || authPage || inviteOnly && !linkInAddress() && !incomingToken.current && !resumeIncoming()) return;
@@ -449,7 +457,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         if (linkInAddress() && !current.current) setPanel("opening");
         const first = !current.current;
         if (first && !incomingToken.current) setError("");
-        reconcileSharingReview(data);
+        reconcileSharingPanel(data);
         update(data);
         const address = new URL(location.href);
         if (hasDemoAccount && address.pathname === "/" && address.searchParams.get("signedOut") === "1") {
@@ -665,6 +673,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       } else if (e instanceof TypeError && (action === "request" || action === "cancel")) {
         setError(action === "request" ? "Couldn’t confirm your connection request. Check your connection and try again." :
           "Couldn’t confirm the cancellation. Check your connection and try again.");
+      } else if (e instanceof TypeError && action === "ack") {
+        setError("Couldn’t dismiss this notice. Check your connection and try again.");
       } else setError(e instanceof Error ? e.message : "Try again.");
     } finally {
       inFlight.current = false;

@@ -60,6 +60,32 @@ test("a recovered connection clears its error and a paired owner's completed sha
   expect(screen.getByRole("button", { name: /Share my demo with a friend/ })).toBeTruthy();
 });
 
+test.each([false, true])("an acknowledged removal closes the old notice even when its response is lost or another tab dismissed it (lost reply %s)", async lostReply => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let acknowledged = false;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (JSON.parse(String(init.body)).action === "ack") {
+      acknowledged = true;
+      throw new TypeError("Failed to fetch");
+    }
+    return Response.json({ code: "1111", guest: false, guests: 0, balance: 0,
+      notice: acknowledged ? null : { kind: "ended", code: "2222", balance: 500 } });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  const proceed = await screen.findByRole("button", { name: "Start my own demo" });
+  proceed.focus();
+  if (lostReply) {
+    fireEvent.click(proceed);
+    await screen.findByRole("alert");
+  } else acknowledged = true;
+  fireEvent(window, new Event("focus"));
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Your friend ended sharing" })).toBeNull());
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: /Demo · 1111/ }));
+  fireEvent.click(document.activeElement!);
+  expect(screen.getByRole("heading", { name: "Demo tools" })).toBeTruthy();
+});
+
 test("a first visitor choosing their own demo carries that choice into the wallet page", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const wallet = { code: "1111", guest: false, guests: 0, balance: 0 };
