@@ -243,24 +243,28 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     (data: Demo, action = "state", declinedInvite = false) => {
       const previous = current.current;
       const ended = data.notice?.kind === "ended" && previous?.notice?.kind !== "ended";
+      const walletChanged = previous != null && previous.code !== data.code;
       const leftInAnotherTab = action === "state" && previous?.guest && !data.guest && previous.code !== data.code && !ended;
       const returning = action === "home" || (action === "leave" && previous?.guest) || leftInAnotherTab;
+      const detachOldWallet = returning || ended || walletChanged;
       if (previous?.code === data.code && previous.sharing && !data.sharing && action === "state")
         setCopied(last => last?.personal ? { personal: true, manual: null, expired: true } : last);
       if (returning) {
         try { sessionStorage.setItem(returnNoticeKey, JSON.stringify({ code: data.code, action, at: Date.now() })); } catch {}
       }
-      if ((returning || ended) && location.pathname === "/support" && location.search) {
+      if (detachOldWallet && location.pathname === "/support" && location.search) {
+        document.body.inert = true;
+        window.addEventListener("pageshow", () => location.reload(), { once: true });
         location.replace("/support#report-problem");
         return;
       }
       const instructions = location.pathname === "/free-entry";
-      if ((returning || ended) && (instructions || location.pathname.startsWith("/items/"))) {
+      if (detachOldWallet && (instructions || location.pathname.startsWith("/items/"))) {
         const destination = instructions ? detachedInstructionsPath(location.href) : detachedProductPath(location.href);
         clearViewedProduct();
         if (!instructions) rememberResultOrigin(location.pathname.slice(7), null);
         // The printable draft belongs to the wallet that just left, even on an identical URL.
-        if (destination !== location.pathname + location.search + location.hash || (instructions && previous && previous.code !== data.code)) {
+        if (destination !== location.pathname + location.search + location.hash || (instructions && walletChanged)) {
           document.body.inert = true;
           window.addEventListener("pageshow", () => location.reload(), { once: true });
           if (instructions && destination.split("#")[0] === location.pathname + location.search) {
@@ -270,7 +274,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           return;
         }
       }
-      if ((returning || ended) && location.pathname.startsWith("/account")) {
+      if (detachOldWallet && location.pathname.startsWith("/account")) {
         const slug = location.pathname.match(/^\/account\/purchase-options\/([a-z0-9-]+)$/)?.[1] ?? new URLSearchParams(location.search).get("reward");
         // Load the new account and its destination in one document. The old
         // reward cannot be operated under the new wallet while the page loads.
@@ -321,7 +325,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           }
         } catch {}
       }
-      if (previous && previous.code !== data.code) {
+      if (walletChanged) {
         setCopied(null);
         if (returning) showFunds("You’re back in your own demo · " + data.code + ".");
         else setFundsNotice("");
