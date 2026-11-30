@@ -294,14 +294,18 @@ export function FavoritesView({ availability, hiddenSlugs, notificationOrigin: i
       if (next.origin !== current.origin || next.pathname !== "/account/favorites" || current.pathname !== next.pathname) return;
       event.preventDefault();
       const key = favoritesLocationKey(next);
-      if (window.history.state?.zeroLossPreviousFavorites === key) {
+      const target = next.searchParams.get("share") || next.searchParams.get("item");
+      const leavingItem = current.searchParams.has("share") || current.searchParams.has("item");
+      if (!target && window.history.state?.zeroLossPreviousFavorites === key) {
         window.history.back();
         return;
       }
       if (key === favoritesLocationKey(current)) {
         window.history.replaceState(window.history.state, "", href);
+      } else if (!target && leavingItem) {
+        // A guest who joined on a prize has no saved list behind that prize.
+        window.history.replaceState(null, "", href);
       } else {
-        const target = next.searchParams.get("share") || next.searchParams.get("item");
         const source = Array.from(document.querySelectorAll<HTMLElement>("[data-saved-item]")).find(button => button.dataset.savedItem === target);
         const list = current.searchParams.get("tab") === "shared"
           ? savedShareHref(undefined, current.searchParams.get("view") === "declined" ? "declined" : "available")

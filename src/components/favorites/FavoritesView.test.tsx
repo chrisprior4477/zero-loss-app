@@ -375,6 +375,24 @@ test("refreshing an opened item preserves Back to list's history destination", a
   await waitFor(() => expect(window.location.pathname).toBe("/account/entries"));
 });
 
+test("a late guest who joined on a prize can reopen it and go Back to the list they just saw", async () => {
+  const list = "/account/favorites?tab=shared";
+  const detail = list + "&share=" + share.id;
+  window.history.replaceState({}, "", "/");
+  window.history.pushState({}, "", detail);
+  show({ initialTab: "shared", initialShareId: share.id });
+  const follow = (href: string) => fireEvent(window, new CustomEvent("zl-demo-follow-favorite", { detail: href, cancelable: true }));
+  follow(list);
+  await screen.findByRole("button", { name: /View prize/ });
+  follow(detail);
+  await screen.findByRole("button", { name: "Back to list" });
+  act(() => window.history.back());
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /View prize/ })));
+  expect(window.location.pathname + window.location.search).toBe(list);
+  act(() => window.history.forward());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Back to list" })).toBeTruthy());
+});
+
 test("Back to list from a direct item link stays in Favorites", () => {
   window.history.replaceState({}, "", "/account/favorites?item=nike-court-shot-shoes");
   show({ initialItem: "nike-court-shot-shoes" });
