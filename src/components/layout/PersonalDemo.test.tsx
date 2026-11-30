@@ -46,6 +46,28 @@ test("a guest leaves the previous grocery card when the presenter reopens the sa
   expect(history.state.saved).toBe(true);
 });
 
+test("the buyer keeps the recovery address while the friend only receives a verified receipt", async () => {
+  const path = "/account/purchase-options/nintendo-switch";
+  const receipt = "342f4ee4-f69b-4e27-910d-d65fae418805";
+  const purchase = path + "?receipt=" + receipt;
+  history.replaceState({}, "", purchase);
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const presented: string[] = [];
+  vi.stubGlobal("fetch", async (_url: string, options: RequestInit) => {
+    const body = JSON.parse(String(options.body));
+    if (body.action === "present") presented.push(JSON.parse(body.value).url);
+    return Response.json({ code: "4827", guest: false, guests: 1, paired: false, sharing: true, balance: 0, notice: null, view: null });
+  });
+  const page = (pending: boolean) => <><main data-demo-unverified-purchase={pending ? receipt : undefined} /><PersonalDemo hasDemoAccount /></>;
+  const screen = render(page(true));
+  await waitFor(() => expect(presented).toContain(path));
+  expect(location.pathname + location.search).toBe(purchase);
+  expect(presented).not.toContain(purchase);
+  screen.rerender(page(false));
+  fireEvent(window, new Event("zl-demo-page-detail-edited"));
+  await waitFor(() => expect(presented).toContain(purchase));
+});
+
 test("a signed-in recipient can copy an explicit invitation without switching accounts", async () => {
   const fetchDemo = vi.fn();
   const writeText = vi.fn().mockResolvedValue(undefined);

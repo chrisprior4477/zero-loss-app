@@ -653,6 +653,7 @@ test("checking a restored purchase reads the receipt before offering the same co
   fireEvent.click(screen.getByRole("button", { name: "Confirm purchase" }));
   await screen.findByRole("button", { name: "Check this purchase" });
   const request = mocks.purchase.mock.calls[0][0];
+  expect(document.querySelector<HTMLElement>("[data-demo-unverified-purchase]")?.dataset.demoUnverifiedPurchase).toBe(request.requestId);
   view.unmount();
 
   setup(39900);
@@ -663,6 +664,7 @@ test("checking a restored purchase reads the receipt before offering the same co
   fireEvent.click(retry);
   expect((await screen.findByRole("link", { name: "Open gift card" })).getAttribute("href")).toBe("/account/wallet?rewardId=issued#reward-pass");
   expect(screen.getByRole("region", { name: "Purchase receipt" }).textContent).toContain("Gift card ready");
+  expect(document.querySelector("[data-demo-unverified-purchase]")).toBeNull();
   expect(new URL(window.location.href).searchParams.get("receipt")).toBe(request.requestId);
   expect(mocks.replace).not.toHaveBeenCalled();
   expect(mocks.purchase.mock.calls[1][0]).toEqual(request);

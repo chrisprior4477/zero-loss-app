@@ -96,6 +96,14 @@ function localReview() {
   return Boolean(document.querySelector(privateDialog + ',dialog[open][aria-labelledby="confirm-funding-title"],[data-demo-review],[data-demo-card-draft="true"]'));
 }
 function here() {
+  if (location.pathname.startsWith("/account/purchase-options/") && location.search.includes("receipt=")) {
+    const url = new URL(location.href);
+    const request = document.querySelector<HTMLElement>("[data-demo-unverified-purchase]")?.dataset.demoUnverifiedPurchase;
+    // Keep the buyer's recovery URL available on refresh. A friend can open the
+    // receipt once the purchase has been verified.
+    if (request && url.searchParams.get("receipt") === request) url.searchParams.delete("receipt");
+    return sharedDestination(url.pathname + url.search + url.hash);
+  }
   return sharedDestination(location.pathname + location.search + location.hash);
 }
 function markerId(el: HTMLElement) {
