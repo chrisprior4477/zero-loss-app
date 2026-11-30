@@ -176,6 +176,7 @@ export function DemoParticipationPanel({
   const addFundsHref = fundingForEntry ? fundingHref(productSlug, undefined, quantity, browseReturnHref, undefined, shareToken) : fundingHref();
   const rememberEntry = (selected = quantity, resumeAfter?: "funding" | "sign-in") => saveEntryIntent(productSlug, productTitle, selected, browseReturnHref, resumeAfter, shareToken);
   function chooseQuantity(next: number) {
+    rememberFirstProductChoice("entry-quantity", next);
     setQuantity(next);
     rememberEntry(next);
     if (next !== quantity) window.dispatchEvent(new CustomEvent(SHARED_ENTRY_SELECTION, {
@@ -207,14 +208,26 @@ export function DemoParticipationPanel({
     setQuantity(count);
     setAdditionalEntryNoticeOpen(true);
   });
+  const resumeFirstSelection = useEffectEvent(() => {
+    const typed = takeFirstProductChoice("entry-quantity");
+    const editing = takeFirstProductChoice("editing-quantity");
+    const extra = takeFirstProductChoice("extra-entries", "extra-entry-explanation");
+    if (extra !== undefined && extra >= 2 && remaining >= 2) {
+      reopenExtraEntry(Math.min(extra, remaining));
+      return;
+    }
+    if (typed !== undefined) {
+      quantityTyped.current = true;
+      if (typed === 0) setInvalidQuantity("");
+      else setQuantity(Math.min(typed, Math.max(remaining, 1)));
+    }
+    if (editing && document.activeElement === document.body) entryQuantityRef.current?.focus({ preventScroll: true });
+  });
   useEffect(() => {
     if (!personalDemo || !canAdjustQuantity) return;
-    const frame = requestAnimationFrame(() => {
-      const count = takeFirstProductChoice("extra-entries");
-      if (count !== undefined && count >= 2 && remaining >= 2) reopenExtraEntry(Math.min(count, remaining));
-    });
+    const frame = requestAnimationFrame(() => resumeFirstSelection());
     return () => cancelAnimationFrame(frame);
-  }, [personalDemo, canAdjustQuantity, remaining]);
+  }, [personalDemo, canAdjustQuantity]);
   useEffect(() => {
     if (isSignedIn || !canAdjustQuantity || remaining < 2) return;
     let frame = 0;
@@ -499,7 +512,12 @@ export function DemoParticipationPanel({
           <p className={quantityTicketStyles.label}>Add extra entries</p>
           <div className="flex shrink-0 items-center gap-2">
             <button type="button" onClick={() => { const next = Math.max(1, quantity - 1); setInvalidQuantity(null); chooseQuantity(next); setSelectedTicketsToast(null); setAdjustedQuantity(null); setTypedLimit(null); }} disabled={quantity === 1 || entryBusy} className="grid h-10 w-10 place-items-center rounded-full border border-[#91b2cf] text-xl transition hover:border-[#0b1940] hover:bg-white disabled:cursor-not-allowed disabled:opacity-35" aria-label="Remove one entry">−</button>
-            <EntryQuantityInput inputRef={entryQuantityRef} errorId={quantityErrorId} value={quantity} maximum={maxQuantity} label="Number of entries" id="entry-quantity" testId="entry-quantity" disabled={entryBusy || uncertain || !availabilityConfirmed || maxQuantity < 1} invalidDraft={invalidQuantity} requireValidQuantity={correctingBookmark} onInvalidDraft={setInvalidQuantity} onChange={(next, clamped) => { setTypedLimit(clamped ? next : null); quantityTyped.current = true; chooseQuantity(next); setSelectedTicketsToast(null); setAdjustedQuantity(null); }} />
+            <EntryQuantityInput inputRef={entryQuantityRef} errorId={quantityErrorId} value={quantity} maximum={maxQuantity} label="Number of entries" id="entry-quantity" testId="entry-quantity" disabled={entryBusy || uncertain || !availabilityConfirmed || maxQuantity < 1} invalidDraft={invalidQuantity} requireValidQuantity={correctingBookmark}
+              onFocusChange={focused => rememberFirstProductChoice("editing-quantity", focused ? 1 : null)}
+              onInvalidDraft={draft => {
+                rememberFirstProductChoice("entry-quantity", draft === null ? quantity : 0);
+                setInvalidQuantity(draft);
+              }} onChange={(next, clamped) => { setTypedLimit(clamped ? next : null); quantityTyped.current = true; chooseQuantity(next); setSelectedTicketsToast(null); setAdjustedQuantity(null); }} />
             <button type="button" ref={addEntryButton} onClick={requestAdditionalEntry} disabled={quantity >= maxQuantity || entryBusy} className="grid h-10 w-10 place-items-center rounded-full border border-[#29ed14] bg-[#43f027] text-xl font-black text-[#002719] shadow-[0_0_15px_rgba(67,240,39,.72)] transition hover:bg-[#6aff50] hover:shadow-[0_0_22px_rgba(81,255,59,.95)] disabled:cursor-not-allowed disabled:border-[#91b2cf] disabled:bg-[#d9e9f5] disabled:text-[#7794ac] disabled:shadow-none" aria-label="Add one entry" aria-haspopup={!additionalEntryTermsSeen && !skipFutureExplainer ? "dialog" : undefined}>+</button>
           </div>
         </fieldset>

@@ -5,6 +5,7 @@ import { FOLLOW_ENTRY_SELECTION, entrySelectionMark } from "@/lib/personal-demo/
 import { DemoParticipationPanel } from "./DemoParticipationPanel";
 import { FreeEntryLink, ProductEntrySelection } from "./ProductEntrySelection";
 import { HeaderAccountMetrics } from "@/components/layout/HeaderAccountMetrics";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { readEntryIntent, saveEntryIntent } from "@/lib/entries/return-intent";
 import { readViewedProduct, rememberViewedProduct } from "@/lib/catalog/viewed-product";
 const actionMocks = vi.hoisted(() => ({ acknowledge: vi.fn(), reset: vi.fn(), enter: vi.fn(), list: vi.fn(), resolve: vi.fn(), confirm: vi.fn(), replace: vi.fn() }));
@@ -25,6 +26,32 @@ test("following an entry selection updates the payable amount without submitting
   expect(actionMocks.enter).not.toHaveBeenCalled();
 });
 const props = { productSlug: "test-product", requestKey: "entry_request_key_01", requestHead: { ready: true as const, requestId: null }, productTitle: "Test product", retailer: "Test store", productValue: 100, entryPrice: 1, sold: 9, capacity: 20 };
+
+test.each(["3", ""])("starting the first demo preserves the ticket field '%s' without submitting", async draft => {
+  history.replaceState({}, "", "/items/test-product");
+  const content = (active: boolean) => <PersonalDemoSession key={String(active)} active={active}>
+    <main data-first-demo-visit={!active || undefined}>
+      <ProductEntrySelection slug={props.productSlug} initialQuantity={1} remaining={11}>
+        <DemoParticipationPanel {...props} isSignedIn={active} isDemoWallet={active} balanceCents={0} />
+      </ProductEntrySelection>
+    </main>
+  </PersonalDemoSession>;
+  try {
+    const view = render(content(false));
+    const field = screen.getByRole("spinbutton", { name: "Number of entries" });
+    act(() => field.focus());
+    fireEvent.change(field, { target: { value: draft } });
+    history.replaceState({}, "");
+    view.rerender(content(true));
+    await waitFor(() => expect(screen.getByRole("spinbutton")).toHaveProperty("value", draft));
+    expect(document.activeElement).toBe(screen.getByRole("spinbutton"));
+    if (draft) {
+      fireEvent.click(screen.getByRole("button", { name: "Enter for $3.00" }));
+      expect(screen.getByRole("dialog", { name: "How Extra Chances Work" })).toBeTruthy();
+    } else expect(screen.getByRole("spinbutton").getAttribute("aria-invalid")).toBe("true");
+    expect(actionMocks.enter).not.toHaveBeenCalled();
+  } finally { history.replaceState({}, "", "/"); }
+});
 
 test.each([true, false])("both free-entry links follow the displayed quantity without submitting, signed in: %s", isSignedIn => {
   const from = "/browse?category=fishing";

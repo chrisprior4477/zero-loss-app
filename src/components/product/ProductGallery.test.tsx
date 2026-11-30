@@ -24,9 +24,13 @@ test("a visitor's chosen photo and open product details survive creation of thei
     const page = render(show(false));
     fireEvent.click(screen.getByRole("button", { name: "Show image 2 of 2" }));
     fireEvent.click(screen.getByRole("button", { name: "Product info for PlayStation" }));
+    const steps = history.length;
+    history.replaceState({ unrelated: "retained" }, "");
     page.rerender(show(true));
     await screen.findByRole("dialog", { name: "Product info" });
     expect(screen.getByAltText("PlayStation rear photo")).toBeTruthy();
+    expect(history.length).toBe(steps);
+    expect(history.state.unrelated).toBe("retained");
     fireEvent.click(screen.getByRole("button", { name: "Close product info" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   } finally { history.replaceState({}, "", "/"); }

@@ -20,6 +20,7 @@ export function ProductInfoDialog({ title, label, children, className = "", trig
   const id = useId();
   const personalDemo = usePersonalDemoSession();
   const sharedInfo = title === "Product info" ? "product" : title === "How entries and completion work" ? "entry-details" : title === "What you receive" ? "fulfillment" : undefined;
+  const historyScope = sharedInfo ? "product-info-" + sharedInfo : id;
   const openInfo = useCallback(() => {
     const element = dialog.current;
     if (!element || element.open) return;
@@ -30,7 +31,7 @@ export function ProductInfoDialog({ title, label, children, className = "", trig
   }, [title]);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      if (personalDemo && takeFirstProductChoice(`info:${title}`) === 1) openInfo();
+      if (personalDemo && takeFirstProductChoice(`info:${title}`, historyScope) === 1) openInfo();
     });
     const restore = () => {
       const saved = history.state?.zeroLossProductInfoReturn;
@@ -48,12 +49,12 @@ export function ProductInfoDialog({ title, label, children, className = "", trig
     window.addEventListener("pageshow", restore);
     window.addEventListener("popstate", restore);
     return () => { cancelAnimationFrame(frame); window.removeEventListener("pageshow", restore); window.removeEventListener("popstate", restore); };
-  }, [personalDemo, title, openInfo]);
+  }, [personalDemo, title, openInfo, historyScope]);
   const endDialogHistory = useDialogBack(open, () => {
     dialog.current?.close();
     // Native close can be delivered after Forward has already reopened the dialog.
     flushSync(() => setOpen(false));
-  }, false, false, false, id, openInfo);
+  }, false, false, false, historyScope, openInfo);
   useLayoutEffect(() => {
     if (!open) return;
     const overflow = document.body.style.overflow;

@@ -4,9 +4,10 @@ import type { Ref } from "react";
 import { isEntryQuantity } from "@/lib/entries/quantity";
 import styles from "./entry-quantity-input.module.css";
 
-export function EntryQuantityInput({ value, maximum, disabled, label, id, testId, inputRef, errorId, onChange, invalidDraft, onInvalidDraft, requireValidQuantity = false }: {
+export function EntryQuantityInput({ value, maximum, disabled, label, id, testId, inputRef, errorId, onChange, invalidDraft, onInvalidDraft, onFocusChange, requireValidQuantity = false }: {
   value: number; maximum: number; disabled?: boolean; label: string; id?: string; testId?: string; inputRef?: Ref<HTMLInputElement>; errorId?: string;
   requireValidQuantity?: boolean;
+  onFocusChange?: (focused: boolean) => void;
   invalidDraft: string | null; onInvalidDraft: (draft: string | null) => void;
   onChange: (quantity: number, clamped?: boolean) => void;
 }) {
@@ -15,7 +16,8 @@ export function EntryQuantityInput({ value, maximum, disabled, label, id, testId
     aria-label={label} aria-valuemin={1} aria-valuemax={maximum} aria-valuenow={invalidDraft === null ? value : undefined} aria-invalid={invalidDraft !== null} aria-describedby={invalidDraft !== null ? errorId : undefined}
     autoComplete="off" spellCheck={false} disabled={disabled} value={display}
     data-testid={testId} className={styles.input}
-    onFocus={event => event.currentTarget.select()}
+    onFocus={event => { event.currentTarget.select(); onFocusChange?.(true); }}
+    onBlur={() => onFocusChange?.(false)}
     onChange={event => {
       const text = event.currentTarget.value;
       const next = Number(text);

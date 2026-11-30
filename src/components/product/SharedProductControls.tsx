@@ -151,7 +151,7 @@ export function SharedProductControls({ slug, initial, signedIn, browseReturnHre
     }
   }
   const restorePublicHelp = useEffectEvent(() => {
-    if (takeFirstProductChoice("crew-options")) openChoices();
+    if (takeFirstProductChoice("crew-options", "shared-prize-review")) openChoices();
     else if (takeFirstProductChoice("crew-note")) reviewMembership();
   });
   useEffect(() => {
