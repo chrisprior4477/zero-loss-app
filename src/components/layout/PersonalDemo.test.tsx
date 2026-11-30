@@ -60,6 +60,24 @@ test("a recovered connection clears its error and a paired owner's completed sha
   expect(screen.getByRole("button", { name: /Share my demo with a friend/ })).toBeTruthy();
 });
 
+test("a first visitor choosing their own demo carries that choice into the wallet page", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const wallet = { code: "1111", guest: false, guests: 0, balance: 0 };
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) =>
+    Response.json(JSON.parse(String(init.body)).action === "inspect" ? { sharedCode: "2222" } : wallet)));
+  history.replaceState({}, "", "/#demo-invite=" + "a".repeat(64) + "." + "b".repeat(64));
+  const firstVisit = render(<PersonalDemo hasDemoAccount={false} />);
+  fireEvent.click(await screen.findByRole("button", { name: "Start my own demo" }));
+  expect(location.hash).toBe("");
+  expect(resumeIncoming()).toBe("");
+  expect(router.refresh).not.toHaveBeenCalled();
+  firstVisit.unmount();
+  render(<PersonalDemo hasDemoAccount />);
+  await screen.findByText("Your own demo is ready.");
+  expect(screen.getByRole("button", { name: /Demo · 1111/ })).toBeTruthy();
+  expect(screen.queryByText("Join demo 2222?")).toBeNull();
+});
+
 test.each([true, false])("a healthy room read retries a stranded account screen only when shared (%s)", async guest => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const data = { code: "4827", guest, guests: guest ? 1 : 0, paired: false, sharing: guest, balance: 600, view: null };
@@ -137,6 +155,42 @@ test("an old approval error clears when the next device is waiting", async () =>
   fireEvent(window, new Event("focus"));
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   expect(screen.getByRole("button", { name: "Connect device" })).toHaveProperty("disabled", false);
+});
+
+test.each(["request", "join"])("a submitted %s keeps its review until the device gets a decision", async action => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const wallet = { code: "1111", guest: false, guests: 0, balance: 0 };
+  let finish!: (response: Response) => void;
+  const result = new Promise<Response>(resolve => { finish = resolve; });
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const command = JSON.parse(String(init.body)).action;
+    if (command === action) return result;
+    return Response.json(command === "inspect" ? { sharedCode: "2222" } : wallet);
+  }));
+  if (action === "join") history.replaceState({}, "", "/#demo-invite=" + "a".repeat(64) + "." + "b".repeat(64));
+  render(<PersonalDemo hasDemoAccount />);
+  if (action === "request") {
+    fireEvent.click(await screen.findByRole("button", { name: /Demo · 1111/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Enter code from my phone" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "2222" } });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("textbox")).toHaveProperty("readOnly", true);
+  } else fireEvent.click(await screen.findByRole("button", { name: "Join your friend’s demo" }));
+  const close = screen.getByRole("button", { name: "Close demo tools" });
+  const review = screen.getByRole("region", { busy: true });
+  expect(close).toHaveProperty("disabled", true);
+  expect(screen.getByRole("button", { name: /Demo · 1111/ })).toHaveProperty("disabled", true);
+  expect(screen.getByRole("button", { name: "Try together" })).toHaveProperty("disabled", true);
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(review.isConnected).toBe(true);
+  await act(async () => { finish(Response.json({ message: "Try again." }, { status: 503 })); });
+  expect((await screen.findByRole("alert")).textContent).toContain("Try again.");
+  expect(close).toHaveProperty("disabled", false);
+  if (action === "request") expect(screen.getByRole("textbox")).toHaveProperty("readOnly", false);
+  const closedHistory = action === "request" ? new Promise<void>(resolve => window.addEventListener("popstate", () => resolve(), { once: true })) : null;
+  fireEvent.click(close);
+  if (closedHistory) await act(() => closedHistory);
+  expect(screen.queryByRole("button", { name: "Close demo tools" })).toBeNull();
 });
 
 test("joining one friend's demo preserves a second text opened during the first join", async () => {
@@ -431,6 +485,34 @@ test("a signed-in recipient can copy an explicit invitation without switching ac
     expect(fetchDemo).not.toHaveBeenCalled();
     expect(router.refresh).not.toHaveBeenCalled();
     expect(router.replace).not.toHaveBeenCalled();
+  } finally {
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
+});
+
+test("a signed-in visitor opening the next text never gets clipboard feedback for the previous one", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  let finish!: () => void;
+  const writeText = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  try {
+    const openText = (digit: string) => {
+      history.replaceState({}, "", "/#demo-invite=" + digit.repeat(64) + "." + "a".repeat(64));
+      fireEvent(window, new Event("hashchange"));
+    };
+    openText("1");
+    render(<PersonalDemo registered hasDemoAccount={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy invitation link" }));
+    openText("2");
+    await act(async () => finish());
+    expect(screen.queryByText("Invitation link copied.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Copy invitation link" }));
+    expect(writeText).toHaveBeenLastCalledWith(location.href);
+    await act(async () => finish());
+    expect(screen.getByText("Invitation link copied.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
   } finally {
     if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
     else Reflect.deleteProperty(navigator, "clipboard");

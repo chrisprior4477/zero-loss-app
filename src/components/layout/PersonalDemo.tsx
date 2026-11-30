@@ -156,7 +156,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   }
   const [code, setCode] = useState(""),
     [offer, setOffer] = useState(""),
-    [busy, setBusy] = useState(false);
+    [operation, setOperation] = useState<"action" | "copy" | null>(null);
+  const busy = operation !== null;
+  const changingDemo = operation === "action";
   const [error, setError] = useState(""),
     [message, setMessage] = useState(""),
     [copied, setCopied] = useState<CopyResult | null>(null);
@@ -202,10 +204,16 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   }, []);
   const close = useCallback(() => {
     if (panel === "join" || panel === "opening" || panel === "invite-ended" || panel === "registered-invite") {
+      version.current++;
       incomingToken.current = "";
       finishLink();
       invite.current = "";
-      if (!hasDemoAccount && current.current) router.refresh();
+      if (!hasDemoAccount && !registered) {
+        // Reload the cleaned address. A refresh of the initial shell can
+        // restore the text's old fragment and offer the dismissed invite again.
+        location.reload();
+        return;
+      }
     }
     if (current.current?.notice) void command("ack").catch(() => {});
     setPanel("");
@@ -213,12 +221,13 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     setCopied(null);
     setMessage("");
     (originChip.current ?? chip.current)?.focus({ preventScroll: true });
-  }, [panel, hasDemoAccount, router]);
+  }, [panel, hasDemoAccount, registered]);
   useEffect(() => {
     if (!registered || authPage) return;
     rememberIncoming("");
     function checkInvitation() {
       const token = linkInAddress();
+      copyContext.current++;
       setCopied(null);
       setMessage("");
       setPanel(/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(token) ? "registered-invite" : "");
@@ -313,7 +322,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           sessionStorage.removeItem(returnNoticeKey);
           if (returned?.code === data.code && Date.now() - returned.at < 120000) {
             if (data.guests > 0) setResumedRoom(data.code);
-            showFunds("You’re back in your own demo · " + data.code + ".");
+            if (returned.action === "own") {
+              setPanel("menu");
+              setMessage("Your own demo is ready.");
+            } else showFunds("You’re back in your own demo · " + data.code + ".");
           }
         } catch {}
       }
@@ -575,7 +587,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     const startedWithInvite = incomingToken.current;
     inFlight.current = true;
     version.current++;
-    setBusy(true);
+    setOperation("action");
     setError("");
     setPairingError(null);
     setMessage("");
@@ -622,7 +634,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       } else setError(e instanceof Error ? e.message : "Try again.");
     } finally {
       inFlight.current = false;
-      setBusy(false);
+      setOperation(null);
     }
   };
   const transientPanel = ["menu", "share", "device", "entry", "wait", "approve", "end", "tip"].includes(panel);
@@ -633,12 +645,13 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     return true;
   };
   const dismissPanel = () => {
+    if (changingDemo) return true as const;
     if (resolvePairing("")) {
       return true as const;
     }
     close();
   };
-  const endPanelHistory = useDialogBack(transientPanel && !authPage, dismissPanel, busy, true, false, "personal-demo-tools");
+  const endPanelHistory = useDialogBack(transientPanel && !authPage, dismissPanel, changingDemo, true, false, "personal-demo-tools");
   const dismissOnEscape = useEffectEvent(dismissPanel);
   useEffect(() => {
     if (!panel) return;
@@ -654,7 +667,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     const stillHere = () => copyContext.current === context;
     inFlight.current = true;
     version.current++;
-    setBusy(true);
+    setOperation("copy");
     setCopied(null);
     setMessage("");
     setError("");
@@ -704,7 +717,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       if (stillHere()) setError(e instanceof Error ? e.message : "Couldn’t copy your link.");
     } finally {
       inFlight.current = false;
-      setBusy(false);
+      setOperation(null);
     }
   }
   const open = (next: Panel) => {
@@ -717,6 +730,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     if (current.current?.guest) void act("leave");
   });
   const openTryTogether = useEffectEvent(() => {
+    if (changingDemo || panel === "opening" || panel === "join") return;
     collapseTabs(false);
     if (!resolvePairing("share")) open("share");
   });
@@ -777,7 +791,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         />
       )}
       <div className={styles.anchor}>
-        {demo && !registered && <button type="button" disabled={switchingRoom || panel === "join" || panel === "opening"} className={styles.together} aria-label={collapsed ? "Expand demo tabs" : "Try together"} aria-expanded={!collapsed && panel === "share"} onClick={event => {
+        {demo && !registered && <button type="button" disabled={changingDemo || switchingRoom || panel === "join" || panel === "opening"} className={styles.together} aria-label={collapsed ? "Expand demo tabs" : "Try together"} aria-expanded={!collapsed && panel === "share"} onClick={event => {
           originChip.current = event.currentTarget;
           if (collapsed) collapseTabs(false);
           else if (panel === "share") close();
@@ -787,7 +801,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           ref={chip}
           className={styles.chip}
           type="button"
-          disabled={switchingRoom}
+          disabled={switchingRoom || changingDemo}
           aria-label={collapsed ? "Expand demo tabs" : undefined}
           onClick={event => {
             originChip.current = event.currentTarget;
@@ -809,6 +823,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             data-account-footer={panel === "menu" || panel === "share" ? "" : undefined}
             className={panel === "tip" ? styles.tip : [styles.panel, panel === "share" && styles.sharePanel].filter(Boolean).join(" ")}
             aria-label={title}
+            aria-busy={changingDemo || undefined}
             tabIndex={panel === "tip" ? -1 : undefined}
           >
             <div className={styles.heading}>
@@ -816,6 +831,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
               <button
                 type="button"
                 aria-label={panel === "tip" ? "Close demo explanation" : "Close demo tools"}
+                disabled={changingDemo}
                 onClick={dismissPanel}
               >
                 ×
@@ -877,6 +893,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                         Copy website link
                       </button>
                       <button
+                        disabled={changingDemo}
                         onClick={() => {
                           setCode("");
                           open(desktop ? "entry" : "device");
@@ -894,7 +911,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                 {!demo.guest && demo.sharing && (
                   <div className={styles.manage}>
                     <span>{demo.guests > 1 ? demo.guests + " guests have access" : demo.guests === 1 ? "1 guest has access" : "Sharing link active"}</span>
-                    <button onClick={() => open("end")}>End guest sharing</button>
+                    <button disabled={changingDemo} onClick={() => open("end")}>End guest sharing</button>
                   </div>
                 )}
               </>
@@ -926,6 +943,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                 <div className={styles.row}>
                   <input
                     id="personal-demo-code"
+                    readOnly={changingDemo}
                     value={code}
                     placeholder="4 digits"
                     inputMode="numeric"
@@ -991,10 +1009,15 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                         return;
                       }
                       incomingToken.current = "";
+                      version.current++;
                       finishLink();
                       invite.current = "";
+                      if (!hasDemoAccount && demo) {
+                        try { sessionStorage.setItem(returnNoticeKey, JSON.stringify({ code: demo.code, action: "own", at: Date.now() })); } catch {}
+                        location.reload();
+                        return;
+                      }
                       open("menu");
-                      if (!hasDemoAccount) router.refresh();
                       setMessage("Your own demo is ready.");
                     }}
                   >
@@ -1018,13 +1041,15 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
               <>
                 <p>You’re signed in to your Zero Loss account. Open this invitation in a private or incognito window to join your friend’s demo and keep this account open here.</p>
                 <button type="button" onClick={async () => {
+                  const context = ++copyContext.current;
+                  const url = location.href;
+                  setCopied(null);
+                  setMessage("");
                   try {
-                    setCopied(null);
-                    await navigator.clipboard.writeText(location.href);
-                    setMessage("Invitation link copied.");
+                    await navigator.clipboard.writeText(url);
+                    if (context === copyContext.current) setMessage("Invitation link copied.");
                   } catch {
-                    setMessage("");
-                    setCopied({ personal: true, manual: location.href });
+                    if (context === copyContext.current) setCopied({ personal: true, manual: url });
                   }
                 }}>Copy invitation link</button>
               </>
@@ -1032,7 +1057,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             {panel === "invite-ended" && (
               <>
                 <p>{demo?.guest ? "You’re still sharing demo " + demo.code + "." : demo?.paired ? "Your devices are still connected to the same demo wallet." : demo?.guests ? "Your guests are still connected to your demo wallet." : "You can still explore Zero Loss with your own demo wallet."}</p>
-                <button type="button" onClick={close}>{demo?.guest ? "Return to demo " + demo.code : demo && (demo.paired || demo.guests > 0) ? "Continue in demo " + demo.code : "Try Zero Loss on my own"}</button>
+                <button type="button" disabled={changingDemo} onClick={close}>{demo?.guest ? "Return to demo " + demo.code : demo && (demo.paired || demo.guests > 0) ? "Continue in demo " + demo.code : "Try Zero Loss on my own"}</button>
                 {demo?.guest && <button type="button" disabled={busy} onClick={() => void act("leave")}>Leave shared demo {demo.code}</button>}
               </>
             )}
@@ -1072,7 +1097,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                 )}
               </div>
             )}
-            {(panel === "menu" || panel === "share") && demo && <button className={styles.collapse} type="button" onClick={() => {
+            {(panel === "menu" || panel === "share") && demo && <button className={styles.collapse} type="button" disabled={changingDemo} onClick={() => {
               close();
               collapseTabs(true);
             }}>
@@ -1081,7 +1106,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
               <LinkIcon />
             </button>}
             {(panel === "menu" || panel === "share") && demo && !registered && (
-              <div className={styles.accountFooter}><DemoAccountLinks replace onNavigate={() => {
+              <div className={styles.accountFooter} inert={changingDemo}><DemoAccountLinks replace onNavigate={() => {
                 endPanelHistory(true);
                 setPanel("");
                 setCopied(null);
