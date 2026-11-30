@@ -22,7 +22,7 @@ import { CrewWinEmailPreference } from "./CrewWinEmailPreference";
 import { InAppAlertPreferences } from "./InAppAlertPreferences";
 import { NotificationStack } from "./NotificationStack";
 import { groupNotifications, type NotificationGroup } from "@/lib/account/notification-groups";
-import { validGroupNotice } from "@/lib/personal-demo/shared-view";
+import { readNotificationGroupsView, validGroupNotice } from "@/lib/personal-demo/shared-view";
 import { notificationDestination, notificationFilter, notificationHref, notificationReturnKey, readNotificationReturn, validNotice, type NotificationReturn } from "@/lib/account/notification-return";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/account/notification-events";
 import stripStyles from "./account-status-strip.module.css";
@@ -354,20 +354,29 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
     setExpandedGroups(next);
   }
   const shareableGroups = groups.filter(group => group.notifications.length > 1 && validGroupNotice(group.notifications[0].id));
+  const shownPages = Math.max(1, Math.ceil(batches.end / groupsPerPage));
   const groupDetail = "groups:" + shareableGroups.filter(group => expandedGroups.includes(group.key) ||
-    group.notifications.some(item => item.id === focusedNotice)).map(group => group.notifications[0].id).sort().join(",");
+    group.notifications.some(item => item.id === focusedNotice)).map(group => group.notifications[0].id).sort().join(",") + "~" + shownPages;
   const followGroup = useEffectEvent((event: Event) => {
     const detail = (event as CustomEvent<string>).detail;
     if (!personalDemo || !detail || detail === groupDetail) return;
-    if (detail.startsWith("groups:")) {
-      const ids = new Set(detail.slice(7).split(","));
+    const grouped = readNotificationGroupsView(detail);
+    if (grouped) {
+      const ids = new Set(grouped.ids);
       const open = shareableGroups.filter(group => group.notifications.some(item => ids.has(item.id)));
       const keys = open.map(group => group.key);
       const last = groups.findLastIndex(group => keys.includes(group.key));
-      if (last >= batches.end) restoreRange(0, Math.ceil((last + 1) / groupsPerPage) * groupsPerPage);
+      const pages = grouped.pages === null ? Math.max(shownPages, Math.ceil((last + 1) / groupsPerPage)) :
+        Math.min(grouped.pages, Math.max(1, Math.ceil(groups.length / groupsPerPage)));
+      const start = (pages - 1) * groupsPerPage;
+      if (pages !== shownPages) {
+        if (pages > shownPages) focusNewUpdate.current = start;
+        else listRef.current?.scrollIntoView?.({ block: "start", behavior: "instant" });
+        restoreRange(start, groupsPerPage);
+      }
       const focused = shareableGroups.find(group => group.notifications.some(item => item.id === focusedNotice));
       if (focused && !keys.includes(focused.key)) clearExactNotice();
-      updateBookmark({ expandedGroups: keys });
+      updateBookmark({ start, size: groupsPerPage, expandedGroups: keys });
       setExpandedGroups(keys);
       return;
     }

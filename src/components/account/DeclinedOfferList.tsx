@@ -1,10 +1,49 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
+import { revealBelowHeader } from "@/lib/account/landing-position";
 import styles from "./my-activity.module.css";
 
 export function DeclinedOfferList({ children, offerId, ownerId }: { children: ReactNode; offerId?: string; ownerId?: string }) {
   const list = useRef<HTMLDivElement>(null);
+  const personalDemo = usePersonalDemoSession();
+  useEffect(() => {
+    const root = list.current;
+    if (!personalDemo || !root) return;
+    let selected: HTMLDetailsElement | null = null;
+    function choose(event: MouseEvent) {
+      const summary = event.target instanceof Element && event.target.closest("summary");
+      selected = summary ? summary.closest("details[data-declined-product]") : null;
+    }
+    const changed = (event: Event) => {
+      const stack = selected;
+      if (!stack || stack !== event.target) return;
+      selected = null;
+      root.dataset.demoPageDetail = `declined:${stack.open ? "1" : "0"}:${stack.dataset.declinedProduct}`;
+      window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
+    };
+    const follow = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      const match = /^declined:([01]):([a-z0-9-]{1,120})$/.exec(detail);
+      if (!match) return;
+      const stack = root.querySelector<HTMLDetailsElement>(`details[data-declined-product="${match[2]}"]`);
+      if (!stack) return;
+      selected = null;
+      stack.open = match[1] === "1";
+      root.dataset.demoPageDetail = detail;
+      const summary = stack.querySelector("summary");
+      if (summary) revealBelowHeader(summary);
+    };
+    root.addEventListener("click", choose);
+    root.addEventListener("toggle", changed, true);
+    window.addEventListener("zl-demo-follow-page-detail", follow);
+    return () => {
+      root.removeEventListener("click", choose);
+      root.removeEventListener("toggle", changed, true);
+      window.removeEventListener("zl-demo-follow-page-detail", follow);
+    };
+  }, [personalDemo]);
   useEffect(() => {
     let frame = 0;
     function revealLinkedOffer() {

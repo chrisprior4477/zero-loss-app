@@ -306,8 +306,8 @@ function validPageDetail(url: string, detail: string) {
     }
     return readLedgerView(detail) !== null || readFundingSelection(detail) !== null;
   }
-  if (path === "/account/notifications") return (detail.startsWith("groups:") && detail.length <= 1048576 &&
-    (detail === "groups:" || detail.slice(7).split(",").every(validGroupNotice))) ||
+  if (path === "/account/declined-offers") return /^declined:[01]:[a-z0-9-]{1,120}$/.test(detail);
+  if (path === "/account/notifications") return readNotificationGroupsView(detail) !== null ||
     (/^group:[01]:/.test(detail) && validGroupNotice(detail.slice(8)));
   if (path === "/account/orders") return /^order(?:-page)?:[a-zA-Z0-9_-]{1,125}$/.test(detail);
   if (path === "/account/entries" && detail.startsWith("activity:")) {
@@ -320,6 +320,13 @@ function validPageDetail(url: string, detail: string) {
 }
 export function validGroupNotice(id: string) {
   return /^active-ent_[a-f0-9]{32}$/.test(id) || (id.startsWith("wallet-") && shareUuid.test(id.slice(7)));
+}
+export function readNotificationGroupsView(detail: string) {
+  if (!detail.startsWith("groups:") || detail.length > 1048576) return null;
+  const [value, pages, extra] = detail.slice(7).split("~");
+  if (extra !== undefined || (pages !== undefined && !/^[1-9]\d{0,5}$/.test(pages))) return null;
+  const ids = value ? value.split(",") : [];
+  return ids.every(validGroupNotice) ? { ids, pages: pages === undefined ? null : Number(pages) } : null;
 }
 export function readFundingSelection(detail: string) {
   if (!/^funding:[1-9]\d*00$/.test(detail)) return null;

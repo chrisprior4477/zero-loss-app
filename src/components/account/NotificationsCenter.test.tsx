@@ -4,6 +4,7 @@ import { storedActivityFixture } from "@/lib/account/activity.test-fixture";
 import { buildAccountNotifications, type AccountNotification } from "@/lib/account/notifications";
 import type { WalletSnapshot } from "@/lib/wallet/snapshot";
 import { NotificationsCenter } from "./NotificationsCenter";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { NotificationProvider, useNotifications } from "@/components/notifications/NotificationProvider";
 
 vi.mock("next/image", () => ({ default: () => <span data-testid="notification-image" /> }));
@@ -378,6 +379,25 @@ test("show more reveals the remaining records and filters retain their full coun
   fireEvent.click(screen.getByRole("button", { name: /See more updates/ }));
   fireEvent.click(screen.getByRole("button", { name: /Activity15/ }));
   expect(screen.getAllByRole("article")).toHaveLength(12);
+});
+
+test("following more notifications expands and collapses the same rows without reading them", () => {
+  const notifications = Array.from({ length: 29 }, (_, index): AccountNotification => ({
+    id: `wallet-${index}`, category: "activity", tone: "wallet", title: `Transaction ${index}`,
+    body: "Funds posted.", meta: "Wallet activity", href: "/account/wallet", action: "View transaction",
+  }));
+  const { container } = render(<PersonalDemoSession active><NotificationsCenter notifications={notifications} initialReadIds={[]}
+    activityAvailable walletAvailable crewAvailable readAvailable /></PersonalDemoSession>);
+  const detail = () => container.querySelector("[data-demo-page-detail]")?.getAttribute("data-demo-page-detail");
+  const follow = (pages: number) => act(() => { window.dispatchEvent(new CustomEvent("zl-demo-follow-page-detail", { detail: "groups:~" + pages })); });
+  fireEvent.click(screen.getByRole("button", { name: /See more updates/ }));
+  expect(detail()).toBe("groups:~2");
+  follow(3);
+  expect(screen.getAllByRole("article")).toHaveLength(29);
+  expect(document.activeElement).toBe(screen.getAllByRole("article")[24]);
+  follow(1);
+  expect(screen.getAllByRole("article")).toHaveLength(12);
+  expect(readMocks.mark).not.toHaveBeenCalled();
 });
 
 test("expanded notifications append to the page and the bottom read button saves every update", async () => {

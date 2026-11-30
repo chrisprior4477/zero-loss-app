@@ -94,13 +94,16 @@ describe("shopping views shared between demo devices", () => {
     const read = (url: string, detail: string) => readViewMessage(JSON.stringify({ ...packet, url, detail }));
     const groups = "groups:active-ent_" + "a".repeat(32) + ",wallet-" + source;
     for (const [url, detail] of [["/account/wallet", "funding:10000"], ["/", "social:instagram"], ["/", "crew:Maya"],
-      ["/account/notifications", groups], ["/account/notifications", "groups:"]]) {
+      ["/account/notifications", groups], ["/account/notifications", "groups:"], ["/account/notifications", groups + "~2"],
+      ["/account/declined-offers", "declined:0:demo-gift-card"]]) {
       expect(read(url, detail)).not.toBeNull();
       expect(read("/browse", detail)).toBeNull();
     }
     expect(read("/account/wallet", "funding:1050")).toBeNull();
     expect(read("/", "crew:Private contact")).toBeNull();
     expect(read("/account/notifications", groups + ",bad")).toBeNull();
+    expect(read("/account/notifications", "groups:~0")).toBeNull();
+    expect(read("/account/notifications", "groups:~2~3")).toBeNull();
   });
   it("follows the same free-entry instructions without sending form data or opening a printable insert", () => {
     const instructions = "/free-entry?offering=playstation-5-slim&quantity=2";

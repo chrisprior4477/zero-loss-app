@@ -89,8 +89,10 @@ test("cancelling one Switch and confirming the other only submits the second opt
   await waitFor(() => expect(secondButton).toHaveProperty("disabled", false));
   fireEvent.click(firstButton);
   expect(within(await screen.findByRole("dialog")).getByText(ticket.ticketLabel)).toBeTruthy();
+  expect(firstButton.closest("[data-demo-review]")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("dialog")).toBeNull();
+  expect(firstButton.closest("[data-demo-review]")).toBeNull();
   fireEvent.click(secondButton);
   const review = within(await screen.findByRole("dialog"));
   expect(review.getByText(ticket.productTitle)).toBeTruthy();

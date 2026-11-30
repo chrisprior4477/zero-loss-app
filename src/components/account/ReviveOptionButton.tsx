@@ -79,7 +79,7 @@ export function ReviveOptionButton({ optionId, ticketLabel, productTitle, expire
       window.location.reload();
     }} className="text-right text-sm font-bold text-[#0069b3] underline">Check this offer →</a> : null}
   </>;
-  return <div className={`${styles.declinedRevive} flex flex-col items-end gap-2`}>
+  return <div data-demo-review={reading || reviewing || undefined} className={`${styles.declinedRevive} flex flex-col items-end gap-2`}>
     <button ref={reviveButton} type="button" aria-haspopup="dialog" onClick={() => void openReview()} disabled={disabled || reading}
       className="min-h-11 min-w-24 rounded-lg bg-[#31e800] px-5 font-extrabold text-[#052515] disabled:cursor-not-allowed disabled:opacity-50">
       {!hasDeadline ? "Deadline unavailable" : expired === null || reading ? "Checking…" : expired ? "Expired" : pending ? "Reviving…" : "Revive"}
