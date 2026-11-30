@@ -889,6 +889,7 @@ export function DemoFundingForm({ requestKey, blocked = false, requests = noRequ
 
 export function DemoFundingRequests({ walletId, requests, sharedWeek, focusRequest, focusAction, hiddenIds = [], hideArchived = false, canResetDemoHistory = false, timeZone }: { walletId?: string; requests: DemoFundingRequest[] | null; sharedWeek?: string; focusRequest?: string; focusAction?: "receipt"; hiddenIds?: string[]; hideArchived?: boolean; canResetDemoHistory?: boolean; timeZone?: string }) {
   const locale = useAccountLocale();
+  const personalDemo = usePersonalDemoSession();
   const [showArchived, setShowArchived] = useState(false);
   const desktop = useMenuViewport() === "desktop";
   const [allDeposits, setAllDeposits] = useState(false);
@@ -906,7 +907,7 @@ export function DemoFundingRequests({ walletId, requests, sharedWeek, focusReque
     url.hash = "payment-deposits";
     window.history.replaceState(window.history.state, "", url);
   }
-  function close() {
+  function close(fromVisitor: boolean) {
     clearReceiptLink();
     batches.reset();
     setAllDeposits(false);
@@ -915,6 +916,7 @@ export function DemoFundingRequests({ walletId, requests, sharedWeek, focusReque
     remember(0, 5, false, null);
     document.getElementById("payment-deposits-heading")?.focus({ preventScroll: true });
     document.getElementById("payment-deposits")?.scrollIntoView?.({ block: "start", behavior: "auto" });
+    if (personalDemo) showPageChoice("payment-deposits", "deposit-list:closed", fromVisitor);
   }
   const hidden = new Set(hiddenIds);
   const returningToArchived = !hideArchived && requests?.some(request => request.idempotencyKey === focusRequest && hidden.has(request.id));
@@ -991,25 +993,50 @@ export function DemoFundingRequests({ walletId, requests, sharedWeek, focusReque
     return () => cancelAnimationFrame(frame);
   }, [end, focusAction, focusId, focusIndex, receipt]);
   const nextRow = useRef<string | null>(null);
-  useLayoutEffect(() => {
-    if (!nextRow.current) return;
-    const row = document.getElementById(nextRow.current);
-    if (!row) return;
-    nextRow.current = null;
+  function revealDepositRow(row: HTMLElement) {
     if (!desktop && listRef.current) listRef.current.scrollTop += row.getBoundingClientRect().top - listRef.current.getBoundingClientRect().top;
     row.focus({ preventScroll: true });
     const header = Math.max(0, document.querySelector("header.sticky")?.getBoundingClientRect().bottom ?? 0);
     window.scrollTo({ top: Math.max(0, window.scrollY + row.getBoundingClientRect().top - header - 12), behavior: "instant" });
-  }, [desktop, end, listRef]);
-  const twoColumns = desktop && end > 3;
-  const controls = { ...batches, remaining: count - end, expanded: desktop ? allDeposits && count > 6 : batches.expanded, close, listId: "wallet-deposit-list", noun: "deposits", more: () => {
-    const firstNewRequest = displayRequests?.[end];
-    if (firstNewRequest) nextRow.current = `deposit-row-${firstNewRequest.id}`;
+  }
+  useLayoutEffect(() => {
+    if (!nextRow.current) return;
+    const row = document.getElementById(nextRow.current);
+    if (row) {
+      nextRow.current = null;
+      revealDepositRow(row);
+    }
+  });
+  function showDepositBatch(index: number, fromVisitor: boolean) {
+    const first = displayRequests?.[index];
+    if (!first) return;
+    const rowId = `deposit-row-${first.id}`;
+    const existing = document.getElementById(rowId);
+    if (existing) revealDepositRow(existing);
+    else nextRow.current = rowId;
     if (desktop) setAllDeposits(true);
-    else if (end > batches.end) restoreRange(end, batches.size);
-    else batches.more();
-    remember(desktop ? batches.start : end, batches.size, desktop || allDeposits, receipt, end);
-  } };
+    else restoreRange(index, batches.size);
+    remember(desktop ? batches.start : index, batches.size, desktop || allDeposits, receipt, Math.max(end, index + 1));
+    if (personalDemo) showPageChoice("payment-deposits", "deposit-list:" + first.idempotencyKey, fromVisitor);
+  }
+  useEffect(() => {
+    if (!personalDemo) return;
+    function follow(event: Event) {
+      const detail = (event as CustomEvent<string>).detail;
+      if (!detail?.startsWith("deposit-list:")) return;
+      const row = detail.slice("deposit-list:".length);
+      if (row === "closed") close(false);
+      else {
+        const index = displayRequests?.findIndex(request => request.idempotencyKey === row) ?? -1;
+        if (index >= 0) showDepositBatch(index, false);
+      }
+    }
+    window.addEventListener("zl-demo-follow-page-detail", follow);
+    return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
+  });
+  const twoColumns = desktop && end > 3;
+  const controls = { ...batches, remaining: count - end, expanded: desktop ? allDeposits && count > 6 : batches.expanded,
+    close: () => close(true), listId: "wallet-deposit-list", noun: "deposits", more: () => showDepositBatch(end, true) };
   function renderDeposit(request: DemoFundingRequest) {
     return <li key={request.id} id={`deposit-row-${request.id}`} tabIndex={-1} className="p-4">
         <details className={styles.depositMeta} data-demo-deposit-row={request.idempotencyKey} open={receipt === request.id} onToggle={event => {

@@ -292,6 +292,7 @@ describe("shopping views shared between demo devices", () => {
       ["/items/ps5", "page", entrySelectionMark(3, 300)!], ["/account/orders", "page", "order:rw_123"],
       ["/faq", "page", "faq:wallet:s:gAI="], ["/account/wallet", "page", "ledger:funding:2024-01-01:2024-01-31:"],
       ["/account/wallet", "page", "ledger:all:::" + base.source],
+      ["/account/wallet", "page", "deposit-list:" + base.source], ["/account/wallet", "page", "deposit-list:closed"],
       ["/items/ps5", "page", entrySelectionMark(3, 300)! + "~photo:1"], ["/items/card", "info", "fulfillment"],
       ["/", "page", "bundle:" + "01".repeat(24) + "::0"],
       ["/browse", "filters", "25:all:0:featured::25~everyday-items"],

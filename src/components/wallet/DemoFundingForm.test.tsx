@@ -7,6 +7,7 @@ vi.mock("@/lib/payments/actions", () => ({ completeDemoFunding: vi.fn(), checkDe
 import { completeDemoFunding, checkDemoDeposit, reconcileDemoFunding, saveDemoPaymentMethod, deleteDemoPaymentMethod, readDemoPaymentMethod } from "@/lib/payments/actions";
 import { DemoFundingForm, DemoFundingRequests } from "./DemoFundingForm";
 import { WalletPaymentMethods } from "./WalletPaymentMethods";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 
 function openMobileCards() {
   fireEvent.click(screen.getByRole("button", { name: "Manage saved cards", expanded: false }));
@@ -683,12 +684,19 @@ test("desktop receipts start with the six most recent, and See more reveals ever
       created_at: "2026-10-01T12:00:00Z", postedAt: new Date(Date.UTC(2026, 10, 1 + index)).toISOString(),
       idempotencyKey: `request_key_example_${index}`, reconciliation: "reconciled" as const,
     }));
-    render(<DemoFundingRequests requests={requests} />);
+    render(<PersonalDemoSession active><DemoFundingRequests requests={requests} /></PersonalDemoSession>);
     expect(screen.getAllByRole("listitem").map(item => item.querySelector("p span")?.textContent)).toEqual(
       ["$15 USD", "$14 USD", "$13 USD", "$12 USD", "$11 USD", "$10 USD"]);
     fireEvent.click(screen.getByRole("button", { name: "See more deposits (9 remaining)" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(15);
+    expect(document.querySelector("[data-demo-chosen-detail]")?.getAttribute("data-demo-chosen-detail")).toBe("deposit-list:request_key_example_8");
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
+    expect(screen.getAllByRole("listitem")).toHaveLength(6);
+    fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail: "deposit-list:request_key_example_2" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(15);
+    expect(document.activeElement?.id).toBe("deposit-row-r2");
+    expect(document.querySelector("#wallet-deposit-list details[open]")).toBeNull();
+    fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail: "deposit-list:closed" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(6);
   } finally {
     vi.unstubAllGlobals();

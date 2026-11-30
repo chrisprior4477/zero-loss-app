@@ -254,7 +254,7 @@ export function SharedDemoView({
         return;
       const el = event.target.closest<HTMLElement>(targets);
       if (!el) return;
-      if (el.closest('[data-demo-page-detail],#transactions,#dollar-wall-title')) clearPageChoice();
+      if (el.closest('[data-demo-page-detail],#transactions,#payment-deposits,#dollar-wall-title')) clearPageChoice();
       const href = el instanceof HTMLAnchorElement && el.origin === location.origin && (!el.target || el.target === "_self")
         ? sharedDestination(el.pathname + el.search + el.hash) : null;
       // A confirmed exit from a private notice takes precedence over a view

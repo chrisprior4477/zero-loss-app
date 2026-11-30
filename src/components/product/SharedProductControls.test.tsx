@@ -46,6 +46,7 @@ test("sharing choices and dismissal lock during a slow save, then show the submi
   mocks.receiving.mockReturnValue(new Promise(resolve => { finish = resolve; }));
   render(<SharedProductControls slug={context.slug} initial={context} signedIn />);
   fireEvent.click(screen.getByRole("button", { name: "Sharing options" }));
+  expect(screen.getByRole("dialog").matches("dialog[open][data-demo-private-review]")).toBe(true);
   fireEvent.click(screen.getByRole("checkbox", { name: /Receive shared picks/ }));
   fireEvent.click(screen.getByRole("button", { name: "Save choices" }));
   for (const input of screen.getAllByRole("checkbox")) expect(input).toHaveProperty("disabled", true);

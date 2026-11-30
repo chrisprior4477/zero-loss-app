@@ -300,6 +300,10 @@ function validPageDetail(url: string, detail: string) {
     return /^tickets:[01]$/.test(list) && !extra.length && (quantity === undefined || readEntrySelectionMark(quantity) !== null);
   }
   if (path === "/account/wallet") {
+    if (detail.startsWith("deposit-list:")) {
+      const row = detail.slice("deposit-list:".length);
+      return row === "closed" || depositRequestKeyPattern.test(row);
+    }
     if (detail.startsWith("reward-history:")) {
       const card = detail.slice("reward-history:".length);
       return shareUuid.test(card) || /^ent_[a-f0-9]{32}$/.test(card);
