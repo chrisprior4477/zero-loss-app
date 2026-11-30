@@ -284,6 +284,8 @@ export function SharedDemoView({
         return;
       const el = event.target.closest<HTMLElement>(targets);
       if (!el) return;
+      // The first + opens a private explanation. Only accepting it changes the count.
+      if (location.pathname.startsWith("/items/") && el.matches('fieldset[data-demo-page-detail] button[aria-haspopup="dialog"]')) return;
       cardReceiptUntil = 0;
       explicitDestination = null;
       if (el.closest('[data-demo-page-detail],#transactions,#payment-deposits,#dollar-wall-title')) clearPageChoice();
@@ -541,8 +543,8 @@ export function SharedDemoView({
       lastDetail = detail;
       // Opening a private review doesn't change the shared selection. Sending its
       // old snapshot here could race a friend's edit made at the same moment.
-      if (!moved && pendingTap && localReview()) {
-        const offerReview = detail?.startsWith("pc1:") && !pendingTap.mark.startsWith("buy");
+      if (pendingTap && localReview()) {
+        const offerReview = !moved && detail?.startsWith("pc1:") && !pendingTap.mark.startsWith("buy");
         const entryReview = url.startsWith("/items/") && document.querySelector("dialog[data-demo-review]") &&
           !readEntrySelectionMark(pendingTap.mark) && !pendingTap.mark.startsWith("need");
         if (offerReview || entryReview) {

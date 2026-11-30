@@ -358,8 +358,8 @@ test.each([false, true])("a private return retries a missed presenter change onc
   }
 });
 
-test("opening an extra-entry explanation cannot overwrite a friend's choice, while a funding shortfall still follows", async () => {
-  history.replaceState({}, "", "/items/sony-headphones");
+test.each([false, true])("opening an extra-entry explanation preserves a friend's choice, including immediately on arrival (%s)", async justArrived => {
+  history.replaceState({}, "", justArrived ? "/browse?q=Sony" : "/items/sony-headphones");
   vi.useFakeTimers();
   const capture = vi.spyOn(document, "addEventListener");
   const send = vi.fn().mockResolvedValue(null);
@@ -368,6 +368,7 @@ test("opening an extra-entry explanation cannot overwrite a friend's choice, whi
   try {
     const mounted = render(page(false));
     await act(() => vi.advanceTimersByTimeAsync(200));
+    if (justArrived) history.replaceState({}, "", "/items/sony-headphones");
     const click = capture.mock.calls.find(([type, , options]) => type === "click" && options === true)?.[1];
     if (typeof click !== "function") throw new Error("Missing shared navigation listener");
     click.call(document, { target: screen.getByRole("button", { name: "Add one entry" }), isTrusted: true, button: 0 } as unknown as MouseEvent);
