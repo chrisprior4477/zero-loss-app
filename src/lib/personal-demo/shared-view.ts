@@ -293,7 +293,8 @@ export function validSharedFilter(value: string) {
   return filterSnapshot.test(draft) && extra === undefined && (category === undefined || /^[a-z0-9-]{1,45}$/.test(category));
 }
 
-export function isPostcardView(detail: unknown) {
+export type PostcardView = "postcard:address" | "postcard:artwork" | "postcard:note";
+export function isPostcardView(detail: unknown): detail is PostcardView {
   return detail === "postcard:address" || detail === "postcard:artwork" || detail === "postcard:note";
 }
 

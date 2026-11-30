@@ -50,10 +50,14 @@ test("a shared postcard follows both sides and the explanation while local print
     const name = screen.getByRole("textbox", { name: "Your full legal name" });
     fireEvent.change(name, { target: { value: "Sample Reader" } });
     follow("postcard:address");
-    expect(page.container.querySelector("[data-demo-page-detail]")).toBeNull();
+    expect(page.container.querySelector("[data-demo-page-detail]")?.getAttribute("data-demo-page-detail")).toBe("postcard:artwork");
     expect(screen.getByRole("button", { name: "Show address and entry details" })).toBeTruthy();
     expect(name).toHaveProperty("value", "Sample Reader");
+    fireEvent.click(screen.getByRole("button", { name: "Show address and entry details" }));
+    expect(screen.getByRole("button", { name: "Show artwork side of postcard" })).toBeTruthy();
+    expect(page.container.querySelector("[data-demo-page-detail]")?.getAttribute("data-demo-page-detail")).toBe("postcard:artwork");
     fireEvent.click(screen.getByRole("button", { name: "Clear print edits" }));
+    expect(screen.getByRole("button", { name: "Show address and entry details" })).toBeTruthy();
     follow("postcard:address");
     expect(screen.getByRole("button", { name: "Show artwork side of postcard" })).toBeTruthy();
   } finally { scroll.mockRestore(); }
