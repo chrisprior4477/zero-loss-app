@@ -9,7 +9,7 @@ import { checkDeclinedOfferStatuses, declineAllDemoPurchaseOptions, undoBulkDemo
 import { formatUsdFromCents } from "@/lib/wallet/money";
 import { EntryUndoCountdown } from "@/components/product/EntryUndoCountdown";
 import { PurchaseDialog } from "./PurchaseCheckoutDialog";
-import { SHARED_DECLINE_RESULT } from "@/lib/personal-demo/shared-view";
+import { SHARED_PURCHASE_RESULT } from "@/lib/personal-demo/shared-view";
 import { holdAccountRefresh, notifyAccountChanged } from "@/lib/account/account-state-events";
 import styles from "./decline-purchase-offers.module.css";
 
@@ -102,7 +102,7 @@ export function DeclinePurchaseOffersDialog({ item, offeredOptionIds, selectedOp
     setPhase("leaving");
     if (returnToRemaining) onClose?.();
     const destination = returnToRemaining ? `/account/purchase-options/${encodeURIComponent(item.slug)}` : declinedOfferHref(firstDeclined);
-    if (firstDeclined) window.dispatchEvent(new CustomEvent(SHARED_DECLINE_RESULT, { detail: destination }));
+    if (firstDeclined) window.dispatchEvent(new CustomEvent(SHARED_PURCHASE_RESULT, { detail: destination }));
     router.replace(destination);
     router.refresh();
   }, [router, item.slug, onClose, returnToRemaining, firstDeclined, clearSaved]);
@@ -152,7 +152,7 @@ export function DeclinePurchaseOffersDialog({ item, offeredOptionIds, selectedOp
       if (result.receipts.length) {
         notifyAccountChanged();
         setReceipts(result.receipts);
-        window.dispatchEvent(new CustomEvent(SHARED_DECLINE_RESULT, { detail: declinedOfferHref(result.receipts[0].optionId) }));
+        window.dispatchEvent(new CustomEvent(SHARED_PURCHASE_RESULT, { detail: declinedOfferHref(result.receipts[0].optionId) }));
         const confirmed = new Set(result.receipts.map(receipt => receipt.optionId));
         setUnresolvedIds(reviewedOptionIds.filter(id => !confirmed.has(id)));
         const deadline = declineDeadline();
@@ -206,7 +206,7 @@ export function DeclinePurchaseOffersDialog({ item, offeredOptionIds, selectedOp
       if (result.status === "succeeded" && unresolvedIds.length) {
         keepUndoRecovery(result.optionIds, "The confirmed declines were restored. Check the other offers for their current status.");
       } else if (result.status === "succeeded") {
-        window.dispatchEvent(new CustomEvent(SHARED_DECLINE_RESULT, { detail: `/account/purchase-options/${encodeURIComponent(item.slug)}` }));
+        window.dispatchEvent(new CustomEvent(SHARED_PURCHASE_RESULT, { detail: `/account/purchase-options/${encodeURIComponent(item.slug)}` }));
         clearSaved();
         if (storageKey && new URLSearchParams(window.location.search).get("decline") === "undo") {
           router.replace(`/account/purchase-options/${encodeURIComponent(item.slug)}`, { scroll: false });

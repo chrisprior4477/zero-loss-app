@@ -16,6 +16,7 @@ import * as requireContext from "@/lib/wallet/wallet-funding-context";
 import { purchaseSelectionKey } from "@/lib/wallet/wallet-funding-context";
 import { ACCOUNT_CHANGED_EVENT } from "@/lib/account/account-state-events";
 import { FOLLOW_PURCHASE_CHOICE, purchaseDetail } from "@/lib/personal-demo/purchase-view";
+import { SHARED_PURCHASE_RESULT } from "@/lib/personal-demo/shared-view";
 const options: ActivityItem[] = Array.from({ length: 3 }, (_, i) => ({ entryId: `entry-${i}`, completionOptionId: `option-${i}`, slug: "nintendo-switch", title: "Nintendo Switch", retailer: "Best Buy", image: "/catalog/nintendo-switch-oled.jpg", status: "completion", rewardKind: "digital", priceCents: 40000, paidCents: 100, remainingCents: 39900, availability: "Available", completionExpiresAt: new Date(Date.now() + 30 * 86400000).toISOString() }));
 function setup(balance = 13900, blocked = false) { return render(<PurchaseCheckout ownerId="account-a" options={options} initialBalance={balance} cards={[{ token: "demo_card_5556", lastFour: "5556", isDefault: true }]} fundingAvailable fundingBlocked={blocked} />); }
 function fundPopup() { fireEvent.click(screen.getByRole("button", { name: "Add funds: $260 to continue" })); return within(screen.getByRole("dialog")); }
@@ -269,6 +270,8 @@ test("an old decline URL opens the compact popup and returns to the same exact o
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 test("$260 needed + $50 extra funds exactly $310, then requires a separate purchase confirmation", async () => {
+  const shareReceipt = vi.fn();
+  window.addEventListener(SHARED_PURCHASE_RESULT, shareReceipt, { once: true });
   mocks.fund.mockResolvedValue({ status: "succeeded", balanceCents: 44900 });
   mocks.purchase.mockResolvedValue({ status: "succeeded", href: "/account/wallet?rewardId=issued#reward-pass" });
   setup(); const popup = fundPopup();
@@ -280,12 +283,14 @@ test("$260 needed + $50 extra funds exactly $310, then requires a separate purch
   const form = mocks.fund.mock.calls[0][0] as FormData;
   expect(form.get("amountCents")).toBe("31000"); expect(form.get("paymentMethod")).toBe("demo_card_5556"); expect(form.get("fundingPolicy")).toBe("funding-confirmation-v1");
   expect(mocks.purchase).not.toHaveBeenCalled();
+  expect(shareReceipt).not.toHaveBeenCalled();
   expect(within(screen.getByRole("dialog")).getByText("$50")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Confirm purchase" }));
   await waitFor(() => expect(mocks.purchase).toHaveBeenCalledOnce());
   const request = mocks.purchase.mock.calls[0][0];
   expect(request).toMatchObject({ purchaseIds: ["option-0"], declineIds: ["option-1", "option-2"], totalCents: 39900, confirmed: true });
   expect(mocks.replace).toHaveBeenCalledWith(`/account/purchase-options/nintendo-switch?receipt=${request.requestId}`);
+  expect(shareReceipt.mock.calls[0][0].detail).toBe(mocks.replace.mock.calls[0][0]);
 });
 test("typing extra money calculates it and rejects decimals, negatives and unsafe amounts without changing their meaning", () => {
   setup(); const popup = fundPopup(); const input = popup.getByRole("textbox", { name: "Extra dollars" });

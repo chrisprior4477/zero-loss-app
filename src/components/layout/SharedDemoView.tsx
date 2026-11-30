@@ -11,7 +11,7 @@ import {
   entrySelectionMark,
   mobileWeeklyReceiptPath,
   SHARED_FUNDING_SHORTFALL,
-  SHARED_DECLINE_RESULT,
+  SHARED_PURCHASE_RESULT,
   SHARED_SHOPPING_DESTINATION,
   readEntrySelectionMark,
   SHARED_ENTRY_SELECTION,
@@ -367,11 +367,13 @@ export function SharedDemoView({
       lastUrl = here();
       publish(url, "page", null);
     }
-    function committedDecline(event: Event) {
+    function committedPurchaseResult(event: Event) {
       const destination = (event as CustomEvent<string>).detail;
       if (!latest.current.following || typeof destination !== "string" || !location.pathname.startsWith("/account/purchase-options/")) return;
       const url = sharedDestination(destination);
       if (!url || !(url.startsWith("/account/declined-offers?") || url.split(/[?#]/)[0] === location.pathname)) return;
+      // The buyer can finish a private review after a friend took the last turn.
+      seen = Math.max(seen, latest.current.view?.seq ?? 0, conflict?.seq ?? 0);
       localIntent = false;
       target = pendingTap = lastPulse = null;
       navigating = "";
@@ -689,7 +691,7 @@ export function SharedDemoView({
       lastSurface = surface();
     }
     window.addEventListener("zl-demo-page-detail-edited", back);
-    window.addEventListener(SHARED_DECLINE_RESULT, committedDecline);
+    window.addEventListener(SHARED_PURCHASE_RESULT, committedPurchaseResult);
     window.addEventListener(SHARED_SHOPPING_DESTINATION, openShoppingDestination);
     window.addEventListener(PRODUCT_SHARE_EVENT, openedPrivateShare);
     window.addEventListener("zl-demo-funding-review", fundingReview);
@@ -710,7 +712,7 @@ export function SharedDemoView({
       clearTimeout(dismissTimer);
       setCatchingUp(null);
       window.removeEventListener("zl-demo-page-detail-edited", back);
-      window.removeEventListener(SHARED_DECLINE_RESULT, committedDecline);
+      window.removeEventListener(SHARED_PURCHASE_RESULT, committedPurchaseResult);
       window.removeEventListener(SHARED_SHOPPING_DESTINATION, openShoppingDestination);
       window.removeEventListener(PRODUCT_SHARE_EVENT, openedPrivateShare);
       window.removeEventListener("zl-demo-funding-review", fundingReview);

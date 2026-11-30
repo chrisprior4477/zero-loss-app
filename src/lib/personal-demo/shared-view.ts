@@ -344,7 +344,7 @@ export function readFundingSelection(detail: string) {
   const cents = Number(detail.slice(8));
   return isFundingAmount(cents) ? cents : null;
 }
-export const SHARED_DECLINE_RESULT = "zl-demo-decline-result";
+export const SHARED_PURCHASE_RESULT = "zl-demo-purchase-result";
 export const SHARED_SHOPPING_DESTINATION = "zl-demo-shopping-destination";
 
 export function readViewMessage(value: string): ViewMessage | null {

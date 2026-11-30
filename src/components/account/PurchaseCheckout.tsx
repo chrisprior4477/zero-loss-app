@@ -1,6 +1,6 @@
 "use client";
 
-import { SHARED_FUNDING_SHORTFALL } from "@/lib/personal-demo/shared-view";
+import { SHARED_FUNDING_SHORTFALL, SHARED_PURCHASE_RESULT } from "@/lib/personal-demo/shared-view";
 
 import { ContinueShoppingLink } from "@/components/product/ContinueShoppingLink";
 import { VisibleOutcomeRead } from "@/components/notifications/VisibleOutcomeRead";
@@ -481,8 +481,10 @@ export function PurchaseCheckout({ ownerId, walletId, options, ticketLabels = of
       if (saved?.purchase?.requestId === request.requestId) saveAttempt(null);
     } catch { /* The verified receipt is still available from the server. */ }
     clearChoice();
-    const href = keepAlert(result.rewardIds ? purchaseReceiptHref(request.slug, request.requestId) : result.href);
+    const receiptUrl = keepAlert(purchaseReceiptHref(request.slug, request.requestId));
+    const href = result.rewardIds ? receiptUrl : keepAlert(result.href);
     setReceipt({ status: "ready", href, cardReady: result.cardReady, totalCents: result.totalCents ?? request.totalCents, purchasedCount: result.purchasedCount });
+    window.dispatchEvent(new CustomEvent(SHARED_PURCHASE_RESULT, { detail: receiptUrl }));
     window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
     notifyAccountChanged();
   }
