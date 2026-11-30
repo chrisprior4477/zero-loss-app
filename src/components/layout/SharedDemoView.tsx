@@ -9,6 +9,7 @@ import { isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/account/notification-events";
 import {
   entrySelectionMark,
+  isPostcardView,
   DEMO_FUNDING_CONTINUATION,
   mobileWeeklyReceiptPath,
   SHARED_FUNDING_SHORTFALL,
@@ -677,7 +678,11 @@ export function SharedDemoView({
       const committedAmount = editedFundingDetail !== undefined && editedFundingDetail === detail &&
         panel === "page" && !localReview() && state.following && !state.paused;
       editedFundingDetail = undefined;
-      if (pendingTap || (localIntent && moved) || committedAmount) {
+      // Closing a followed postcard note consumes its browser history step.
+      // Echoing that same side could override the reader immediately pressing Forward.
+      const followedPostcard = isPostcardView(detail) && remote?.detail === detail &&
+        remote.source !== source && remote.url === url && remote.surface === panel;
+      if (pendingTap || (localIntent && moved && !followedPostcard) || committedAmount) {
         if (committedAmount && pendingTap?.mark.startsWith("fund")) pendingTap = null;
         if (pendingTap) {
           lastPulse = pendingTap;

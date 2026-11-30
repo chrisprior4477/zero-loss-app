@@ -514,6 +514,38 @@ test.each([true, false])("a shared ticket switches in place only when the curren
   }
 });
 
+test("a followed postcard dismissal leaves the next browser Forward free to reopen the note", async () => {
+  const url = "/free-entry?offering=airpods";
+  history.replaceState({}, "", url);
+  const view: DemoView = { seq: 8, source: "other-browser", surface: "page", url, detail: "postcard:note", mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockResolvedValue(null);
+  const page = (current: DemoView) => <><section data-demo-page-detail="postcard:note" /><SharedDemoView code="4827" canLeadInitially={false}
+    followExistingView following paused={false} send={send} view={current} onShortfall={() => {}} /></>;
+  vi.useFakeTimers();
+  const mounted = render(page(view));
+  const card = mounted.container.querySelector("section")!;
+  vi.spyOn(card, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+  const follow = (event: Event) => {
+    card.dataset.demoPageDetail = (event as CustomEvent<string>).detail;
+    queueMicrotask(() => window.dispatchEvent(new PopStateEvent("popstate")));
+  };
+  window.addEventListener("zl-demo-follow-page-detail", follow);
+  try {
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    mounted.rerender(page({ ...view, seq: 9, detail: "postcard:artwork" }));
+    await act(() => vi.advanceTimersByTimeAsync(450));
+    expect(card.dataset.demoPageDetail).toBe("postcard:artwork");
+    expect(send).not.toHaveBeenCalled();
+    card.dataset.demoPageDetail = "postcard:note";
+    fireEvent(window, new PopStateEvent("popstate"));
+    await act(() => vi.advanceTimersByTimeAsync(150));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ detail: "postcard:note", baseSeq: 9 }));
+  } finally {
+    window.removeEventListener("zl-demo-follow-page-detail", follow);
+    vi.useRealTimers();
+  }
+});
+
 test("a committed funding amount takes over when a companion's older review arrives first", async () => {
   const url = "/account/wallet?view=history#balance";
   history.replaceState({}, "", url);
