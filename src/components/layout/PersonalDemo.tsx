@@ -75,11 +75,12 @@ class InviteEnded extends Error {}
 async function command(
   action: string,
   value = "",
+  signal?: AbortSignal,
 ): Promise<Demo & { missing?: boolean; registered?: boolean }> {
   const response = await fetch("/api/personal-demo", {
     method: "POST",
     cache: "no-store",
-    signal: action === "state" ? AbortSignal.timeout(8000) : undefined,
+    signal: signal ?? (action === "state" ? AbortSignal.timeout(8000) : undefined),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, value }),
   });
@@ -163,6 +164,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     [message, setMessage] = useState(""),
     [copied, setCopied] = useState<CopyResult | null>(null);
   const [pairingError, setPairingError] = useState<{ request: string; message: string } | null>(null);
+  const [retryPending, setRetryPending] = useState(false);
+  const setupErrorDismissed = useRef(false);
+  const inspection = useRef<AbortController | null>(null);
   const copyContext = useRef(0);
   useLayoutEffect(() => () => { copyContext.current++; }, [panel, demo?.code]);
   const copyFeedback = useRef<HTMLDivElement>(null);
@@ -205,6 +209,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const close = useCallback(() => {
     if (panel === "join" || panel === "opening" || panel === "invite-ended" || panel === "registered-invite") {
       version.current++;
+      inspection.current?.abort();
       incomingToken.current = "";
       finishLink();
       invite.current = "";
@@ -217,11 +222,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     }
     if (current.current?.notice) void command("ack").catch(() => {});
     setPanel("");
-    setError("");
+    if (panel === "menu" && !current.current && error) setupErrorDismissed.current = true;
+    else setError("");
     setCopied(null);
     setMessage("");
     (originChip.current ?? chip.current)?.focus({ preventScroll: true });
-  }, [panel, hasDemoAccount, registered]);
+  }, [panel, hasDemoAccount, registered, error]);
   useEffect(() => {
     if (!registered || authPage) return;
     rememberIncoming("");
@@ -449,16 +455,23 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         const checkingOpenInvite = token === invite.current && invitationPanel.current === "join" && Date.now() - lastInspection >= 3500;
         if (token && (invite.current !== token || checkingOpenInvite)) {
           lastInspection = Date.now();
-          const offered = await command("inspect", token).catch(e => {
+          const controller = new AbortController();
+          inspection.current = controller;
+          const timeout = setTimeout(() => controller.abort(), 8000);
+          const offered = await command("inspect", token, controller.signal).catch(e => {
+            if (!live || epoch !== version.current || incomingToken.current !== token) return null;
             if (e instanceof InviteEnded) {
-              if (!live || epoch !== version.current || incomingToken.current !== token) return null;
               invite.current = token;
               invitationPanel.current = "invite-ended";
               setPanel("invite-ended");
               setError("");
               return null;
             }
+            if (controller.signal.aborted) throw Error("Couldn’t reach your demo. Try again.");
             throw e;
+          }).finally(() => {
+            clearTimeout(timeout);
+            if (inspection.current === controller) inspection.current = null;
           });
           if (!offered) return;
           if (live && epoch === version.current && incomingToken.current === token) {
@@ -482,10 +495,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         if (live && epoch === version.current) setConnectionPaused(true);
         if (initial || incomingToken.current) {
           setError(e instanceof Error ? e.message : "Couldn’t reach your demo.");
-          setPanel(incomingToken.current ? "opening" : "menu");
+          if (incomingToken.current) setPanel("opening");
+          else if (!setupErrorDismissed.current) setPanel("menu");
         }
       } finally {
         checking = false;
+        if (live) setRetryPending(false);
       }
     }
     async function poll() {
@@ -517,6 +532,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       const token = linkInAddress();
       if (token === incomingToken.current) return;
       version.current++;
+      inspection.current?.abort();
       if (!token && incomingToken.current) {
         invite.current = "";
         setOffer("");
@@ -532,6 +548,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     window.addEventListener("hashchange", onHashChange);
     return () => {
       live = false;
+      inspection.current?.abort();
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onFocus);
       window.removeEventListener("offline", offline);
@@ -587,6 +604,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     const startedWithInvite = incomingToken.current;
     inFlight.current = true;
     version.current++;
+    inspection.current?.abort();
     setOperation("action");
     setError("");
     setPairingError(null);
@@ -746,6 +764,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       (!demo && !error && panel !== "opening" && panel !== "invite-ended" && panel !== "registered-invite")) return null;
   const openMenu = () => {
     if (panel) dismissPanel();
+    else if (!demo && error) setPanel("menu");
     else
       open(
         demo?.notice?.kind === "ended"
@@ -1010,6 +1029,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                       }
                       incomingToken.current = "";
                       version.current++;
+                      inspection.current?.abort();
                       finishLink();
                       invite.current = "";
                       if (!hasDemoAccount && demo) {
@@ -1124,9 +1144,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                 {visibleError}{" "}
                 {(!demo || panel === "opening") && (
                   <button
+                    disabled={retryPending}
                     onClick={() => {
                       invite.current = "";
-                      setError("");
+                      setRetryPending(true);
                       setAttempt((n) => n + 1);
                     }}
                   >

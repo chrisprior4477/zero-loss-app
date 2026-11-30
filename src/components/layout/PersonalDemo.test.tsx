@@ -78,6 +78,51 @@ test("a first visitor choosing their own demo carries that choice into the walle
   expect(screen.queryByText("Join demo 2222?")).toBeNull();
 });
 
+test("a guest dismissing an unopened text releases its lookup so their original room can keep updating", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let signal: AbortSignal | null = null;
+  const wallet = { code: "1111", guest: true, guests: 1, balance: 0 };
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (JSON.parse(String(init.body)).action !== "inspect") return Response.json(wallet);
+    signal = init.signal!;
+    return new Promise<Response>((_, reject) => signal!.addEventListener("abort", () => reject(new Error("Interrupted")), { once: true }));
+  }));
+  history.replaceState({}, "", "/#demo-invite=" + "1".repeat(64) + "." + "a".repeat(64));
+  render(<PersonalDemo hasDemoAccount />);
+  await waitFor(() => expect(signal).not.toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+  await waitFor(() => expect(signal).toHaveProperty("aborted", true));
+  expect(screen.getByRole("button", { name: /Shared demo · 1111/ })).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(location.hash).toBe("");
+});
+
+test("a setup outage respects dismissal and keeps the visitor's retry visible until it finishes", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const reads = vi.fn().mockRejectedValue(new Error("Connection interrupted"));
+  vi.stubGlobal("fetch", reads);
+  render(<PersonalDemo hasDemoAccount={false} />);
+  await screen.findByRole("alert");
+  const closed = new Promise<void>(resolve => window.addEventListener("popstate", () => resolve(), { once: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+  await act(() => closed);
+  const previousReads = reads.mock.calls.length;
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  expect(reads.mock.calls.length).toBeGreaterThan(previousReads);
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Demo ·/ }));
+  const retry = screen.getByRole("button", { name: "Try again" });
+  let finish!: (response: Response) => void;
+  reads.mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }));
+  fireEvent.click(retry);
+  expect(retry).toHaveProperty("disabled", true);
+  expect(screen.getByRole("alert").textContent).toContain("Connection interrupted");
+  await waitFor(() => expect(finish).toBeTypeOf("function"));
+  await act(async () => { finish(Response.json({ code: "1111", guest: false, guests: 0, balance: 0 })); });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", { name: /Demo · 1111/ })).toBeTruthy();
+});
+
 test.each([true, false])("a healthy room read retries a stranded account screen only when shared (%s)", async guest => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const data = { code: "4827", guest, guests: guest ? 1 : 0, paired: false, sharing: guest, balance: 600, view: null };
