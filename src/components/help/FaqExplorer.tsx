@@ -25,20 +25,21 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
   const searching = remoteResults !== null || faqSearchWords(query).length > 0;
   const fillerOnly = /[a-z0-9]/i.test(query) && !searching;
   const invalidSearch = Boolean(query.trim()) && !searching && !fillerOnly;
-  const items = remoteResults !== null ? remoteResults.flatMap(id => faqItems.find(item => item.id === id) ?? [])
-    : invalidSearch ? [] : filterFaqs(searching ? query : "", category);
+  const allMatches = remoteResults !== null ? remoteResults.flatMap(id => faqItems.find(item => item.id === id) ?? [])
+    : invalidSearch ? [] : filterFaqs(searching ? query : "", "all");
+  const items = category === "all" ? allMatches : allMatches.filter(item => item.category === category);
   const changePassword = signedIn && isPasswordChangeQuery(query);
-  const otherTopicMatches = items.length === 0 && searching && category !== "all" && filterFaqs(query, "all").length > 0;
+  const otherTopicMatches = items.length === 0 && searching && category !== "all" && allMatches.length > 0;
   function updateBookmark(changes: Partial<FaqReturn>) {
     window.history.replaceState({ ...window.history.state, [faqReturnKey]: {
-      href: window.location.href, query, category, expanded, collapsed, scrollY: window.scrollY, answer: null, answerTop: 0, ...changes,
+      href: window.location.href, query, category, sharedResults: remoteResults ?? undefined, expanded, collapsed, scrollY: window.scrollY, answer: null, answerTop: 0, ...changes,
     } }, "");
   }
   // Each searched result is one catalog index with its open state in the high bit.
   // This keeps relevance order without transmitting the visitor's search text.
   const searchedView = Boolean(query) || remoteResults !== null;
   const sharedDetail = "faq:" + category + ":" + (searchedView
-    ? "s:" + btoa(items.map(item => String.fromCharCode(faqItems.indexOf(item) |
+    ? (items.length === allMatches.length ? "s:" : "a:") + btoa(allMatches.map(item => String.fromCharCode(faqItems.indexOf(item) |
         ((searching ? !collapsed.includes(item.id) : expanded.includes(item.id)) ? 128 : 0))).join(""))
     : faqItems.map(item => expanded.includes(item.id) ? "1" : "0").join(""));
   const followAnswers = useEffectEvent((event: Event) => {
@@ -47,7 +48,7 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
     const match = faqCategories.find(([id]) => id === topic);
     if (!match) return;
     let open: string[], results: string[] | null = null;
-    if (mask === "s" && typeof packed === "string") {
+    if ((mask === "s" || mask === "a") && typeof packed === "string") {
       let bytes: number[];
       try { bytes = Array.from(atob(packed), char => char.charCodeAt(0)); } catch { return; }
       if (bytes.some(byte => !faqItems[byte & 127])) return;
@@ -59,13 +60,13 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
       open = faqItems.filter((_, index) => mask[index] === "1").map(item => item.id);
     }
     const previouslyOpen = searching ? items.filter(item => !collapsed.includes(item.id)).map(item => item.id) : expanded;
-    const newlyOpen = open.filter(id => !previouslyOpen.includes(id));
+    const newlyOpen = open.filter(id => !previouslyOpen.includes(id) && (match[0] === "all" || faqItems.some(item => item.id === id && item.category === match[0])));
     revealOnFollow.current = newlyOpen.length === 1 ? newlyOpen[0] : !results && open.length === 1 ? open[0] : null;
     const closed = results?.filter(id => !open.includes(id)) ?? [];
     setRemoteResults(results);
     setCategory(match[0]);
     setQuery(""); setCollapsed(closed); setExpanded(open);
-    updateBookmark({ category: match[0], query: "", collapsed: closed, expanded: open });
+    updateBookmark({ category: match[0], query: "", sharedResults: results ?? undefined, collapsed: closed, expanded: open });
   });
   useEffect(() => {
     const follow = (event: Event) => followAnswers(event);
@@ -97,12 +98,12 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
       cancel(); window.removeEventListener("pointerdown", cancel); window.removeEventListener("wheel", cancel);
     };
   }, [expanded, collapsed, remoteResults]);
-  function changeQuery(value: string) { window.dispatchEvent(new Event("zl-demo-page-detail-edited")); setRemoteResults(null); updateBookmark({ query: value, collapsed: [] }); setCollapsed([]); setQuery(value); }
+  function changeQuery(value: string) { window.dispatchEvent(new Event("zl-demo-page-detail-edited")); setRemoteResults(null); updateBookmark({ query: value, sharedResults: undefined, collapsed: [] }); setCollapsed([]); setQuery(value); }
   function clearQuery() {
     changeQuery("");
     document.getElementById("faq-search")?.focus();
   }
-  function changeCategory(value: FaqCategory) { setRemoteResults(null); updateBookmark({ category: value }); setCategory(value); }
+  function changeCategory(value: FaqCategory) { updateBookmark({ category: value }); setCategory(value); }
   useLayoutEffect(() => {
     let first = 0, second = 0, interrupted = false;
     const timers: number[] = [];
@@ -138,13 +139,13 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
           if (field) { field.focus({ preventScroll: true }); revealBelowHeader(field); }
         });
       }
-      const destination = saved ?? (direct ? {
+      const destination: FaqReturn | null = saved ?? (direct ? {
         href: window.location.href, query: "", category: "all" as const, expanded: [direct.id], collapsed: [],
         scrollY: 0, answer: direct.id, answerTop: 0, answerLink: explicitReturn ? direct.action.href : undefined,
       } : null);
       if (!destination) return;
       const followUp = destination.answerLink && destination.answer;
-      setRemoteResults(null); setQuery(destination.query); setCategory(destination.category);
+      setRemoteResults(destination.sharedResults ?? null); setQuery(destination.query); setCategory(destination.category);
       setExpanded(followUp && !destination.expanded.includes(followUp) ? [...destination.expanded, followUp] : destination.expanded);
       setCollapsed((destination.collapsed ?? []).filter(id => id !== followUp));
       cancel(); interrupted = false;
@@ -186,7 +187,7 @@ export function FaqExplorer({ signedIn = false }: { signedIn?: boolean }) {
     const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
     if (!(anchor instanceof HTMLAnchorElement) || anchor.target && anchor.target !== "_self") return;
     const answer = anchor.closest<HTMLElement>("[data-faq-id]");
-    const saved: FaqReturn = { href: window.location.href, query, category, collapsed,
+    const saved: FaqReturn = { href: window.location.href, query, category, collapsed, sharedResults: remoteResults ?? undefined,
       expanded: Array.from(panel.current?.querySelectorAll<HTMLDetailsElement>("details[open][data-faq-id]") ?? []).map(element => element.dataset.faqId!),
       scrollY: window.scrollY, answer: answer?.dataset.faqId ?? null, answerTop: answer?.getBoundingClientRect().top ?? 0,
       answerLink: answer || anchor.closest("[data-faq-empty]") ? anchor.getAttribute("href") ?? undefined : undefined };

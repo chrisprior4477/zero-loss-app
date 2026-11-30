@@ -296,7 +296,7 @@ describe("shopping views shared between demo devices", () => {
     for (const [url, surface, detail] of [
       ["/faq", "page", "faq:wallet:1010"], ["/account/wallet", "page", "ledger:funding"],
       ["/items/ps5", "page", entrySelectionMark(3, 300)!], ["/account/orders", "page", "order:rw_123"],
-      ["/faq", "page", "faq:wallet:s:gAI="], ["/account/wallet", "page", "ledger:funding:2024-01-01:2024-01-31:"],
+      ["/faq", "page", "faq:wallet:s:gAI="], ["/faq", "page", "faq:wallet:a:gAI="], ["/account/wallet", "page", "ledger:funding:2024-01-01:2024-01-31:"],
       ["/account/wallet", "page", "ledger:all:::" + base.source],
       ["/account/wallet", "page", "deposit-list:" + base.source], ["/account/wallet", "page", "deposit-list:closed"],
       ["/", "page", "hero:3"], ["/", "page", "guide:1"], ["/how-it-works", "page", "guide:5"],

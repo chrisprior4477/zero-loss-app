@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FaqExplorer } from "./FaqExplorer";
 import { faqItems } from "@/lib/help/faq";
 import { faqReturnKey } from "@/lib/help/faq-return";
@@ -39,6 +39,24 @@ test("all questions begin collapsed and search shows matching answers without an
   fireEvent.click(screen.getByRole("button", { name: "Clear" }));
   expect(container.querySelectorAll("details")).toHaveLength(faqItems.length);
   expect(container.querySelector("details[open]")).toBeNull();
+});
+test("a guest can narrow a shared search, widen it and return to the same answer", () => {
+  const page = render(<FaqExplorer />);
+  const freeEntry = faqItems.findIndex(item => item.id === "free-entry");
+  const packed = btoa(String.fromCharCode(freeEntry | 128));
+  act(() => { window.dispatchEvent(new CustomEvent("zl-demo-follow-page-detail", { detail: "faq:all:s:" + packed })); });
+  fireEvent.click(screen.getByRole("button", { name: "Wallet & funding" }));
+  expect(screen.getByRole("heading", { name: "No matches in this topic." })).toBeTruthy();
+  expect(page.container.querySelector("[data-demo-page-detail]")?.getAttribute("data-demo-page-detail")).toBe("faq:wallet:a:" + packed);
+  page.unmount();
+  const returned = render(<FaqExplorer />);
+  fireEvent.click(screen.getByRole("button", { name: "Search all topics" }));
+  fireEvent.click(screen.getByRole("link", { name: "Read the free-entry instructions" }));
+  returned.unmount();
+  window.history.replaceState({}, "", "/faq#faq-free-entry");
+  render(<FaqExplorer />);
+  expect(screen.getByRole("status").textContent).toContain("1 answer in the shared search");
+  expect(screen.getByRole("searchbox")).toHaveProperty("value", "");
 });
 test("topics filter in place, zero results recover, and support always has a destination", () => {
   render(<FaqExplorer />);

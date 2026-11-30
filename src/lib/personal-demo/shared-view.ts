@@ -326,7 +326,7 @@ function validPageDetail(url: string, detail: string) {
     return shareUuid.test(key) || /^ent_[a-f0-9]{32}$/.test(key) ||
       /^(active|completion|prize|completed):[a-z0-9-]{1,120}$/.test(key);
   }
-  if (path === "/faq") return /^faq:(all|entries|wallet|rewards|account|support):(?:[01]{1,125}|s:[A-Za-z0-9+/]{0,128}={0,2})$/.test(detail);
+  if (path === "/faq") return /^faq:(all|entries|wallet|rewards|account|support):(?:[01]{1,125}|[sa]:[A-Za-z0-9+/]{0,128}={0,2})$/.test(detail);
   return false;
 }
 export function validGroupNotice(id: string) {

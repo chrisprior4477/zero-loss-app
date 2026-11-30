@@ -547,6 +547,18 @@ export function SharedDemoView({
       const reward = destination.searchParams.get("reward");
       if (destination.pathname === "/account/wallet" && browse && reward) rememberResultOrigin(reward, browse);
       if (target.url !== url) {
+        // A cross-page navigation can finish with the previous fragment still attached.
+        // Check the landed address even while waiting for that same navigation.
+        if (panel === "page" && location.hash !== destination.hash &&
+            (!destination.hash || navigating === target.url) &&
+            sharedDestination(location.pathname + location.search) === destination.pathname + destination.search) {
+          const oldURL = location.href;
+          const landed = new URL(oldURL);
+          landed.hash = destination.hash;
+          history.replaceState(history.state, "", landed.href);
+          window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL, newURL: landed.href }));
+          return;
+        }
         if (navigating !== target.url) {
           navigating = target.url;
           navigateStarted = Date.now();
@@ -559,12 +571,6 @@ export function SharedDemoView({
           if (location.pathname === "/account/favorites" && destination.pathname === location.pathname) {
             history.replaceState(history.state, "", target.url);
             window.dispatchEvent(new Event("zl-demo-follow-favorite"));
-          } else if (!destination.hash && location.hash && url.includes("#") && sharedDestination(location.pathname + location.search) === target.url) {
-            // Next can retain the old fragment when replacing an otherwise identical URL.
-            // That leaves every subsequent selection waiting for a navigation that never finishes.
-            const oldURL = location.href;
-            history.replaceState(history.state, "", target.url);
-            window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL, newURL: location.href }));
           } else if (panel !== "page" || destination.pathname + destination.search === location.pathname + location.search) {
             router.replace(target.url);
           } else {
