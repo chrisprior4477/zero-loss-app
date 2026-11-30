@@ -293,8 +293,13 @@ export function validSharedFilter(value: string) {
   return filterSnapshot.test(draft) && extra === undefined && (category === undefined || /^[a-z0-9-]{1,45}$/.test(category));
 }
 
+export function isPostcardView(detail: unknown) {
+  return detail === "postcard:address" || detail === "postcard:artwork" || detail === "postcard:note";
+}
+
 function validPageDetail(url: string, detail: string) {
   const path = url.split(/[?#]/)[0];
+  if (path === "/free-entry") return isPostcardView(detail);
   if (path === "/browse" && detail.startsWith("rail:grocery-")) {
     const params = new URL(url, "https://zeroloss.local").searchParams;
     return params.get("category") === "groceries" && !params.has("groceryIdea") && groceryThemes.some(theme =>

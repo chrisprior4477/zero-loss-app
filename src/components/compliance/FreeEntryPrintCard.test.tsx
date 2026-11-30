@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { FreeEntryPrintCard } from "./FreeEntryPrintCard";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 
 afterEach(cleanup);
 
@@ -33,6 +34,29 @@ test("a changed postcard stays private until the visitor clears the edits", () =
   expect(name.closest('[data-demo-postcard-draft="true"]')).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Clear print edits" }));
   expect(name.closest("[data-demo-postcard-draft]")).toBeNull();
+});
+
+test("a shared postcard follows both sides and the explanation while local print details stay private", () => {
+  const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const follow = (detail: string) => fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail }));
+  try {
+    const page = render(<PersonalDemoSession active><FreeEntryPrintCard offeringTitle="AirPods" offeringSlug="airpods-pro" /></PersonalDemoSession>);
+    expect(page.container.querySelector("[data-demo-page-detail]")?.getAttribute("data-demo-page-detail")).toBe("postcard:address");
+    follow("postcard:note");
+    expect(screen.getByRole("button", { name: "Dismiss" })).toBeTruthy();
+    follow("postcard:artwork");
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Show address and entry details" })).toBeTruthy();
+    const name = screen.getByRole("textbox", { name: "Your full legal name" });
+    fireEvent.change(name, { target: { value: "Sample Reader" } });
+    follow("postcard:address");
+    expect(page.container.querySelector("[data-demo-page-detail]")).toBeNull();
+    expect(screen.getByRole("button", { name: "Show address and entry details" })).toBeTruthy();
+    expect(name).toHaveProperty("value", "Sample Reader");
+    fireEvent.click(screen.getByRole("button", { name: "Clear print edits" }));
+    follow("postcard:address");
+    expect(screen.getByRole("button", { name: "Show artwork side of postcard" })).toBeTruthy();
+  } finally { scroll.mockRestore(); }
 });
 
 test("the letter preview keeps personal fields out of history and browser Back restores edited instructions", async () => {

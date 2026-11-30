@@ -5,6 +5,8 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { PrintSheetButton } from "./PrintSheetButton";
 import { useDialogBack } from "@/components/account/useDialogBack";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
+import { isPostcardView } from "@/lib/personal-demo/shared-view";
 
 const CODE39: Record<string, string> = {
   "0": "nnnwwnwnn", "1": "wnnwnnnnw", "2": "nnwwnnnnw", "3": "wnwwnnnnn", "4": "nnnwwnnnw", "5": "wnnwwnnnn", "6": "nnwwwnnnn", "7": "nnnwnnwnw", "8": "wnnwnnwnn", "9": "nnwwnnwnn",
@@ -38,6 +40,7 @@ type Props = { offeringTitle: string; offeringSlug: string; intro?: ReactNode; f
 type PrintDraft = { offering: string; owner: string; name: string; account: string; revision: number };
 
 export function FreeEntryPrintCard({ offeringTitle, offeringSlug, intro, footer, initialLegalName = "", initialAccountReference = "", signInHref }: Props) {
+  const personalDemo = usePersonalDemoSession();
   const [name, setName] = useState(initialLegalName);
   const [accountReference, setAccountReference] = useState(initialAccountReference);
   const nameInput = useRef<HTMLInputElement>(null);
@@ -182,6 +185,20 @@ export function FreeEntryPrintCard({ offeringTitle, offeringSlug, intro, footer,
 
   const printName = name.trim().slice(0, 80);
   const edited = name !== initialLegalName || accountReference !== initialAccountReference;
+  const sharedSide = personalDemo && !edited && !printPreview
+    ? (addressSide ? "postcard:address" : demoNoteVisible ? "postcard:note" : "postcard:artwork") : undefined;
+  useEffect(() => {
+    if (!sharedSide) return;
+    function follow(event: Event) {
+      const choice = (event as CustomEvent<string>).detail;
+      if (!isPostcardView(choice)) return;
+      setAddressSide(choice === "postcard:address");
+      setDemoNoteVisible(choice === "postcard:note");
+      if (postcard.current) revealBelowHeader(postcard.current);
+    }
+    window.addEventListener("zl-demo-follow-page-detail", follow);
+    return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
+  }, [sharedSide]);
   const blankSample = !printName || !validAccountReference;
   const printAccount = validAccountReference ? cleanAccountReference : missingPrintAccount;
   if (printPreview) return <FreeEntryPrintSheet offering={offeringSlug} title={offeringTitle}
@@ -209,7 +226,7 @@ export function FreeEntryPrintCard({ offeringTitle, offeringSlug, intro, footer,
 
     <div className="print:hidden mt-5 flex items-center justify-between gap-3 text-sm text-white/60"><span>Tap the postcard to see both sides.</span><button type="button" onClick={flipPostcard} className="rounded-full border border-cyan-300/30 px-3 py-1 font-bold text-cyan-300 transition hover:border-cyan-200 hover:bg-cyan-300/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" aria-label={flipLabel}>{addressSide ? "Show artwork" : "Show address and entry details"}</button></div>
 
-    <div onKeyDown={event => {
+    <div data-demo-page-detail={sharedSide} onKeyDown={event => {
       if (event.key !== "Escape" || !demoNoteVisible || addressSide) return;
       event.preventDefault();
       event.stopPropagation();

@@ -105,6 +105,11 @@ describe("shopping views shared between demo devices", () => {
     const source = "acde0000-0000-4000-8000-000000000001";
     const packet = { code: "0007", source, x: 0, y: 0, mark: "", surface: "page" };
     const read = (url: string, detail: string) => readViewMessage(JSON.stringify({ ...packet, url, detail }));
+    for (const detail of ["postcard:address", "postcard:artwork", "postcard:note"]) {
+      expect(read("/free-entry?offering=airpods", detail)).toMatchObject({ detail });
+      expect(read("/account/wallet", detail)).toBeNull();
+    }
+    expect(read("/free-entry", "postcard:Sample Reader")).toBeNull();
     const groups = "groups:active-ent_" + "a".repeat(32) + ",wallet-" + source;
     for (const [url, detail] of [["/account/wallet", "funding:10000"], ["/", "social:instagram"], ["/", "crew:Maya"],
       ["/account/notifications", groups], ["/account/notifications", "groups:"], ["/account/notifications", groups + "~2"],
