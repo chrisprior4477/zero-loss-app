@@ -114,7 +114,7 @@ function markerId(el: HTMLElement) {
   const key =
     el instanceof HTMLAnchorElement
       ? el.pathname + el.search
-      : el.getAttribute("aria-label") || el.id || el.textContent;
+      : el.dataset.demoNotificationList || el.getAttribute("aria-label") || el.id || el.textContent;
   if (!key) return "tap";
   let hash = 2166136261;
   for (const char of key.trim().toLowerCase().slice(0, 160))
@@ -128,15 +128,16 @@ function paint(view: DemoView) {
       : Array.from(document.querySelectorAll<HTMLElement>(targets)).find(
           (el) => el.getClientRects().length && markerId(el) === view.mark,
         );
-  if (target?.dataset.demoTicketSection && location.pathname.startsWith("/account/entries/")) {
+  const notificationList = location.pathname === "/account/notifications" ? target?.dataset.demoNotificationList : undefined;
+  if (target && (notificationList || (target.dataset.demoTicketSection && location.pathname.startsWith("/account/entries/")))) {
     let section = target;
     if (view.mark === "entryrail") section = document.getElementById("saved-entry-rail") ?? target;
     else if (target.getAttribute("aria-expanded") === "true") {
-      if (view.mark === "entrylist") section = document.getElementById(target.getAttribute("aria-controls") ?? "") ?? target;
+      if (notificationList || view.mark === "entrylist") section = document.getElementById(target.getAttribute("aria-controls") ?? "") ?? target;
       if (view.mark === "entrynext" && target.nextElementSibling instanceof HTMLElement) section = target.nextElementSibling;
     }
     revealBelowHeader(section);
-    target = section.querySelector<HTMLElement>("h2,p") ?? section;
+    target = section.querySelector<HTMLElement>("li,h2,p") ?? section;
   }
   if (target?.matches("[data-demo-photo-choice]")) {
     const gallery = target.closest<HTMLElement>("[data-demo-gallery-index]");

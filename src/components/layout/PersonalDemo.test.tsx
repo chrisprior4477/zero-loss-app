@@ -593,6 +593,28 @@ test.each(["entryrail", "entrylist", "entrynext"])("a friend's %s shortcut revea
   } finally { scroll.mockRestore(); }
 });
 
+test.each([true, false])("a friend's notification group toggle reveals the matching group after its label changes (%s)", async expanded => {
+  const url = "/account/notifications";
+  const listId = "notification-entries-playstation";
+  history.replaceState({}, "", url);
+  const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  try {
+    // This marker identifies the list across the presenter's and guest's expand/collapse labels.
+    const view: DemoView = { seq: 1, source: "other-phone", mark: "cx4fl8", url, surface: "page", x: 500, y: 500 };
+    render(<>
+      <button data-demo-notification-list={listId} aria-controls={listId} aria-expanded={expanded}>{expanded ? "Collapse" : "See all 2"}</button>
+      <ol id={listId} hidden={!expanded}><li>Second entry</li></ol>
+      <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={vi.fn()} view={view} />
+    </>);
+    const toggle = screen.getByRole("button");
+    vi.spyOn(toggle, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    vi.spyOn(expanded ? screen.getByRole("list") : toggle, "getBoundingClientRect").mockReturnValue({ top: 1700, bottom: 1850 } as DOMRect);
+    await waitFor(() => expect(scroll).toHaveBeenCalled());
+    expect(toggle.getAttribute("aria-expanded")).toBe(String(expanded));
+    expect(document.activeElement).toBe(document.body);
+  } finally { scroll.mockRestore(); }
+});
+
 test("a signed-in recipient can copy an explicit invitation without switching accounts", async () => {
   const fetchDemo = vi.fn();
   const writeText = vi.fn().mockResolvedValue(undefined);

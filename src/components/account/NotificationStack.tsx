@@ -58,7 +58,7 @@ export function NotificationStack({ group, read, categoryLabel, onOpen, destinat
       </div>
       <div className={styles.bottom}>
         <div className={styles.details}><strong>{categoryLabel}</strong>{!allRead ? <span className={styles.unreadBadge}>Unread</span> : null}<span>{latestEntry.meta}</span></div>
-        {stacked ? <button type="button" className={`${styles.rowAction}${purchaseStack ? ` ${styles.purchaseToggle}` : expanded ? "" : " zl-see-all"}`} aria-expanded={expanded} aria-controls={entriesId} aria-label={purchaseStack ? `${purchaseToggleLabel} for ${purchaseTitle}` : expanded ? `Collapse entries for ${title}` : `See all ${count} entries for ${title}`} onClick={() => setExpanded(!expanded)}>
+        {stacked ? <button type="button" data-demo-notification-list={entriesId} className={`${styles.rowAction}${purchaseStack ? ` ${styles.purchaseToggle}` : expanded ? "" : " zl-see-all"}`} aria-expanded={expanded} aria-controls={entriesId} aria-label={purchaseStack ? `${purchaseToggleLabel} for ${purchaseTitle}` : expanded ? `Collapse entries for ${title}` : `See all ${count} entries for ${title}`} onClick={() => setExpanded(!expanded)}>
           {purchaseStack ? purchaseToggleLabel : expanded ? "Collapse" : `See all ${count}`}<AccountIcon name={expanded ? "chevron" : "arrow"} className={expanded ? styles.collapseIcon : undefined} />
         </button> : <Link id={`notification-link-${encodeURIComponent(notification.id)}`} href={destination?.(notification) ?? notification.href} className={styles.rowAction} onClick={event => onOpen(event, notification)}>{openEntry ? "See entry" : notification.action}<AccountIcon name="arrow" /></Link>}
       </div>
