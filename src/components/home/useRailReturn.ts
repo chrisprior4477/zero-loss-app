@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, type RefObject } from "react";
 import { revealBelowHeader } from "@/lib/account/landing-position";
+import { clearPageChoice } from "@/lib/personal-demo/page-choice";
 
 const stateKey = "zeroLossShoppingRows";
 type Position = { left: number; anchor: string | null; inset: number; focusHref?: string };
@@ -25,14 +26,52 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
     let saving: ReturnType<typeof setTimeout> | undefined;
     let frame = 0;
     let restoring = false;
+    // Marketplace has its own multi-card column handling. The other shopping
+    // rows each show one category, product or reward brand per card.
+    const sharesCards = ["categories", "ending-soon", "popular-rewards", "dollar-choice", "everyday-upgrade"].includes(id);
+    let choosingCard = false;
     let focusHref: string | undefined;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const children = () => Array.from(track.children).filter((child): child is HTMLElement => child instanceof HTMLElement);
     const links = (child: HTMLElement) => child.matches("a[href]") ? [child] : Array.from(child.querySelectorAll("a[href]"));
+    const cardKey = (child: HTMLElement) => {
+      const link = links(child)[0] as HTMLAnchorElement | undefined;
+      if (!link) return null;
+      if (id === "categories" && link.pathname === "/browse") {
+        const params = new URLSearchParams(link.search);
+        return params.get("category") ?? params.get("sort") ?? "all";
+      }
+      return /^\/(?:items|rewards)\/([a-z0-9-]+)$/.exec(link.pathname)?.[1] ?? null;
+    };
+    const insetLeft = () => parseFloat(getComputedStyle(track).paddingLeft) || 0;
+    function followCard(event: Event) {
+      const detail = (event as CustomEvent<string>).detail;
+      if (!track || !detail?.startsWith("rail:" + id + ":")) return;
+      const key = detail.split(":")[2];
+      const card = children().find(child => cardKey(child) === key);
+      if (!card) return;
+      stopRestoring();
+      choosingCard = false;
+      clearPageChoice();
+      track.dataset.demoChosenDetail = detail;
+      track.scrollLeft += card.getBoundingClientRect().left - track.getBoundingClientRect().left - insetLeft();
+      revealBelowHeader(card);
+    }
     function save() {
       clearTimeout(saving);
       if (restoring || !track || !track.clientWidth || path !== window.location.pathname + window.location.search) return;
       const bounds = track.getBoundingClientRect();
+      if (choosingCard) {
+        choosingCard = false;
+        const leadingEdge = bounds.left + insetLeft();
+        const card = children().find(child => child.getBoundingClientRect().right > leadingEdge + 1);
+        const key = card && cardKey(card);
+        if (key) {
+          clearPageChoice();
+          track.dataset.demoChosenDetail = "rail:" + id + ":" + key;
+          window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
+        }
+      }
       const first = children().find(child => child.getBoundingClientRect().right > bounds.left);
       const position: Position = { left: track.scrollLeft, anchor: first ? links(first)[0]?.getAttribute("href") ?? null : null, inset: first ? first.getBoundingClientRect().left - bounds.left : 0, focusHref };
       try {
@@ -43,6 +82,10 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
       restoring = false;
       cancelAnimationFrame(frame);
       timers.splice(0).forEach(clearTimeout);
+    }
+    function gesture(event: Event) {
+      stopRestoring();
+      choosingCard = sharesCards && event.target instanceof Node && Boolean(track?.parentElement?.contains(event.target));
     }
     function restore() {
       stopRestoring();
@@ -110,6 +153,7 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
       saving = setTimeout(save, 150);
     }
     function onClick(event: MouseEvent) {
+      choosingCard = false;
       if (id === "ending-soon" && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
         const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
         const href = link?.getAttribute("href");
@@ -124,7 +168,8 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
     window.addEventListener("popstate", restore);
     window.addEventListener("pageshow", restore);
     window.addEventListener("pagehide", save);
-    for (const event of ["pointerdown", "touchstart", "wheel", "keydown"]) window.addEventListener(event, stopRestoring, { passive: true });
+    if (sharesCards) window.addEventListener("zl-demo-follow-page-detail", followCard);
+    for (const event of ["pointerdown", "touchstart", "wheel", "keydown"]) window.addEventListener(event, gesture, { passive: true });
     return () => {
       clearTimeout(saving);
       stopRestoring();
@@ -133,7 +178,8 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
       window.removeEventListener("popstate", restore);
       window.removeEventListener("pageshow", restore);
       window.removeEventListener("pagehide", save);
-      for (const event of ["pointerdown", "touchstart", "wheel", "keydown"]) window.removeEventListener(event, stopRestoring);
+      if (sharesCards) window.removeEventListener("zl-demo-follow-page-detail", followCard);
+      for (const event of ["pointerdown", "touchstart", "wheel", "keydown"]) window.removeEventListener(event, gesture);
     };
   }, [ref, id]);
 }

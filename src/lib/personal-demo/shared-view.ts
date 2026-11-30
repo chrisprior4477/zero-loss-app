@@ -3,6 +3,7 @@ import { productBrowseReturnPath } from "../catalog/product-return";
 import { shareUuid } from "../sharing/saved-shares";
 import { readLedgerView } from "./ledger-view";
 import { bundleViewPattern } from "./bundle-view";
+import { getPopularRewardBrand } from "../catalog/popular-rewards";
 import { validPurchaseDetail } from "./purchase-view";
 import { catalogSearchTooLong, invalidCatalogSearch } from "../catalog/search-text";
 import { validRetailerView } from "./retailer-view";
@@ -188,6 +189,8 @@ export function sharedDestination(input: string): string | null {
       result.searchParams.set(key, value);
     if (key === "share" && url.pathname === "/account/favorites" && url.searchParams.get("tab") === "shared" && shareUuid.test(value))
       result.searchParams.set(key, value);
+    if (url.pathname === "/" && url.hash === "#popular-rewards" && key === "reward-brand" && getPopularRewardBrand(value))
+      result.searchParams.set(key, value);
     if (url.pathname === "/" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) &&
         ((key === "choice-prize" && url.hash === "#dollar-choice-title") ||
          (key === "marketplace-prize" && url.hash === "#marketplace-mosaic-title") ||
@@ -276,6 +279,7 @@ function validPageDetail(url: string, detail: string) {
   const path = url.split(/[?#]/)[0];
   if (path.startsWith("/account/purchase-options/")) return validPurchaseDetail(detail.replace(/:info$/, ""));
   if (path === "/") return bundleViewPattern.test(detail) || /^marketplace:[a-z0-9-]{1,120}$/.test(detail) ||
+    /^rail:(categories|ending-soon|popular-rewards|dollar-choice|everyday-upgrade):[a-z0-9-]{1,120}$/.test(detail) ||
     /^social:(x|instagram|tiktok|facebook)$/.test(detail) || /^crew:(?:discovery:)?(closed|Maya|Daniel|Ari|Leo|Claire|Marcus|Mateo|Nora|Samir|Jules|Tessa|Andre|Sofia|Owen)$/.test(detail);
   if (path.startsWith("/items/")) {
     if (/^photo:\d{1,3}$/.test(detail)) return true;

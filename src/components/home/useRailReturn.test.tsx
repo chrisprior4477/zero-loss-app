@@ -27,6 +27,32 @@ test("an explicit retailer return opens that retailer without a history bookmark
   expect(screen.getByTestId("popular-rewards").scrollLeft).toBe(1496);
 });
 
+test("a deliberate prize-row scroll follows the same product on a narrower display without sending it back", () => {
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const host = render(<Rail id="dollar-choice" />);
+  const track = screen.getByTestId("dollar-choice");
+  fireEvent.pointerDown(track);
+  track.scrollLeft = 930;
+  fireEvent.scroll(track);
+  act(() => vi.advanceTimersByTime(200));
+  expect(track.dataset.demoChosenDetail).toBe("rail:dollar-choice:product-3");
+  host.unmount();
+  window.history.replaceState(null, "", "/");
+  render(<Rail id="dollar-choice" width={160} />);
+  const friend = screen.getByTestId("dollar-choice");
+  const edited = vi.fn();
+  window.addEventListener("zl-demo-page-detail-edited", edited);
+  try {
+    fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail: "rail:dollar-choice:product-3" }));
+    expect(friend.scrollLeft).toBe(480);
+    fireEvent.scroll(friend);
+    act(() => vi.advanceTimersByTime(200));
+    expect(edited).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener("zl-demo-page-detail-edited", edited);
+  }
+});
+
 test("product navigation and remount restore the row while preserving Next history state", () => {
   const view = render(<Rail />);
   const track = screen.getByTestId("marketplace");

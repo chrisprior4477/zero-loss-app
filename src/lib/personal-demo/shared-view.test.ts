@@ -5,6 +5,11 @@ import { readLedgerView } from "./ledger-view";
 import { retailerView } from "./retailer-view";
 
 describe("shopping views shared between demo devices", () => {
+  it("carries a recognized Popular Rewards brand only on its homepage row", () => {
+    expect(sharedDestination("/?reward-brand=nintendo#popular-rewards")).toBe("/?reward-brand=nintendo#popular-rewards");
+    expect(sharedDestination("/?reward-brand=not-in-directory#popular-rewards")).toBe("/#popular-rewards");
+    expect(sharedDestination("/?reward-brand=nintendo#ending-soon")).toBe("/#ending-soon");
+  });
   it("keeps the exact public homepage selection and omits a visitor's Crew search", () => {
     for (const from of ["/?activity-prize=ps5#marketplace-activity", "/?social-post=social-instagram-1#social-activity-title",
         "/?crew-person=Maya&crew-prize=ps5&crew-panel=discovery#find-your-crew-heading"]) {
