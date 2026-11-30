@@ -360,3 +360,21 @@ test("a return hint cannot reopen a missing or unrelated order", async () => {
   await new Promise(resolve => window.setTimeout(resolve, 20));
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+test.each([true, false])("a shared support return opens the exact order while its anchor lands (same order: %s)", async sameOrder => {
+  vi.stubGlobal("requestAnimationFrame", (callback: () => void) => window.setTimeout(callback, 0));
+  vi.stubGlobal("cancelAnimationFrame", window.clearTimeout);
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const order = record(2);
+  const path = "/account/orders?details=1&order=";
+  history.replaceState({}, "", path + order.orderNumber);
+  render(<OrderTicketGallery orders={[order]} exactSelection initialDetailsId={order.rewardId} />);
+  const destination = sameOrder ? order : record(3);
+  history.replaceState({}, "", path + destination.orderNumber + "#order-" + destination.orderNumber);
+  if (sameOrder) {
+    await waitFor(() => expect(within(screen.getByRole("dialog")).getByText("Reward 2 · Retailer")).toBeTruthy());
+  } else {
+    await new Promise(resolve => window.setTimeout(resolve, 20));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  }
+});

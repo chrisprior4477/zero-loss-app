@@ -281,12 +281,14 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
         && Number.isFinite(saved.scrollY) && saved.scrollY >= 0;
       const anchorId = hasSaved ? saved.anchor : initialDetailsId ?? initialAnchorId;
       if (!anchorId || !ticketIds.includes(anchorId)) return;
-      const href = window.location.href;
+      const route = window.location.pathname + window.location.search;
       setPageAnchor(anchorId);
       setOpened(null);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        if (window.location.href !== href) return;
+        // The router can attach the selected order's anchor one frame after
+        // mounting its details. The path and query identify the actual order.
+        if (window.location.pathname + window.location.search !== route) return;
         if (rail.current) {
           const index = ticketIds.indexOf(anchorId);
           const pageSize = isPhone() ? 2 : 6;
