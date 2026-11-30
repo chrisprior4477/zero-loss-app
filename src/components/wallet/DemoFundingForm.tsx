@@ -41,7 +41,7 @@ import { WalletCardEditor, walletBalanceHref, revealWalletSection, fundingCardEd
 import paymentStyles from "./wallet-payments.module.css";
 import { formatOfferDeadline } from "@/lib/account/timezone";
 import { fundedProductEntryHref } from "@/lib/entries/return-intent";
-import { depositRecoveryHref, type FundingContinuation } from "@/lib/wallet/funding-navigation";
+import { depositRecoveryHref, withDepositWeek, type FundingContinuation } from "@/lib/wallet/funding-navigation";
 import { DepositCreditedToast } from "./DepositCreditedToast";
 
 type ContinueDestination = FundingContinuation;
@@ -1033,8 +1033,8 @@ export function DemoFundingRequests({ walletId, requests, sharedWeek, focusReque
           }
         }}>
           <summary><DepositReceiptDate request={request} timeZone={timeZone} /><span className="sr-only"> · Request number</span></summary>
-          <p>Request {request.id}</p><div className="flex flex-wrap items-center gap-x-3 gap-y-1 [&_a]:inline-flex [&_a]:min-h-6 [&_a]:items-center"><DepositCreditLink request={request} fromDeposits timeZone={timeZone} />
-          {request.reconciliation === "reconciled" && <p><Link href={depositRecoveryHref(request.idempotencyKey, true)} data-deposit-receipt data-history-return onNavigate={() => {
+          <p>Request {request.id}</p><div className="flex flex-wrap items-center gap-x-3 gap-y-1 [&_a]:inline-flex [&_a]:min-h-6 [&_a]:items-center"><DepositCreditLink request={request} week={week ? sharedWeek : undefined} fromDeposits timeZone={timeZone} />
+          {request.reconciliation === "reconciled" && <p><Link href={withDepositWeek(depositRecoveryHref(request.idempotencyKey, true), week ? sharedWeek : undefined)} data-deposit-receipt data-history-return onNavigate={() => {
             remember(batches.start, batches.size, allDeposits, request.id, end);
           }} aria-label={"View deposit receipt for " + depositReceiptLabel(request, timeZone, locale)} className="font-bold underline">View deposit receipt</Link></p>}</div>
         </details>

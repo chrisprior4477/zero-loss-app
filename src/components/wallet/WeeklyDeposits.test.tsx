@@ -28,3 +28,11 @@ test("a hidden archive or missing bookmark does not show an unrelated latest rec
   expect(screen.getByText("This deposit receipt is unavailable.")).toBeTruthy();
   expect(screen.queryByText("View $24 receipt")).toBeNull();
 });
+
+test("the selected week's receipt links to its credit with the same week", () => {
+  const paid = { ...request("current", 2400), ledgerId: "11111111-1111-4111-8111-111111111111" };
+  render(<WeeklyDeposits personalDemo sharedWeek="2026-11-16" requests={[paid]} asOf="2026-11-20T12:00:00Z" />);
+  const href = document.querySelector("details[data-demo-weekly-receipt] a[data-deposit-credit]")?.getAttribute("href");
+  expect(href).toContain("transaction=" + paid.ledgerId);
+  expect(href).toContain("depositWeek=2026-11-16");
+});

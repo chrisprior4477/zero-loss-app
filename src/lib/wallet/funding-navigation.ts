@@ -98,6 +98,13 @@ export function purchaseDepositRecoveryHref(slug: string, entryId: string | unde
   return href.replace("#add-funds", `&deposit=${requestKey}#purchase-deposit`);
 }
 
+export function withDepositWeek(href: string, week?: string | null): string {
+  if (!week || !/^\d{4}-\d{2}-\d{2}$/.test(week) || new Date(week + "T00:00:00Z").getUTCDay() !== 1) return href;
+  const url = new URL(href, "https://navigation.invalid");
+  url.searchParams.set("depositWeek", week);
+  return url.pathname + url.search + url.hash;
+}
+
 export function depositRecoveryHref(requestKey: string, fromDeposits = false, fromLedger = false, checkoutReturn?: unknown, entryReturn?: unknown): string {
   const entryFunding = entryFundingReturnPath(entryReturn);
   if (entryFunding && depositRequestKeyPattern.test(requestKey)) return entryFunding.replace("#add-funds", `&deposit=${encodeURIComponent(requestKey)}#purchase-deposit`);

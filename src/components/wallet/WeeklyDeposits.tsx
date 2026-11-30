@@ -12,6 +12,7 @@ import { demoCardFixture } from "@/lib/payments/demo-card";
 import type { DemoFundingRequest } from "@/lib/payments/demo-provider";
 import { getDepositWeeks, formatDepositTotal } from "@/lib/payments/deposit-weeks";
 import { formatUsdFromCents } from "@/lib/wallet/money";
+import { withDepositWeek } from "@/lib/wallet/funding-navigation";
 import { walletSupportReturnHref } from "@/lib/wallet/ledger-return";
 import styles from "./wallet-overview.module.css";
 
@@ -26,20 +27,20 @@ export function depositReceiptLabel(request: DemoFundingRequest, timeZone?: stri
   return formatUsdFromCents(request.amount) + ", " + formatOfferDeadline(request.postedAt ?? request.created_at, timeZone, locale) + ", deposit request reference ending " + request.id.slice(-8).toUpperCase();
 }
 
-export function DepositCreditLink({ request, restoreLedgerView = false, fromDeposits = false, fromWeek = false, timeZone }: { request: DemoFundingRequest; timeZone?: string; restoreLedgerView?: boolean; fromDeposits?: boolean | "receipt"; fromWeek?: boolean }) {
+export function DepositCreditLink({ request, restoreLedgerView = false, fromDeposits = false, fromWeek = false, timeZone, week }: { week?: string; request: DemoFundingRequest; timeZone?: string; restoreLedgerView?: boolean; fromDeposits?: boolean | "receipt"; fromWeek?: boolean }) {
   const locale = useAccountLocale();
   const id = request.ledgerId;
   if (request.reconciliation !== "reconciled" || !id || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) return null;
   const transaction = walletSupportReturnHref(id, restoreLedgerView, fromDeposits);
   const href = fromWeek ? transaction.replace("#", `&weeklyDeposit=${encodeURIComponent(request.idempotencyKey)}#`) : transaction;
-  return <Link href={href} data-deposit-credit={Boolean(fromDeposits || fromWeek) || undefined} onNavigate={fromWeek ? () => {
+  return <Link href={withDepositWeek(href, week)} data-deposit-credit={Boolean(fromDeposits || fromWeek) || undefined} onNavigate={fromWeek ? () => {
     window.history.replaceState({ ...window.history.state, weeklyDepositReceipt: request.idempotencyKey }, "");
   } : undefined} aria-label={"View wallet credit for " + formatUsdFromCents(request.amount) + ", " + formatOfferDeadline(request.postedAt ?? request.created_at, timeZone, locale) + ", wallet transaction reference ending " + id.slice(-8).toUpperCase()} className="font-bold underline">View wallet credit →</Link>;
 }
 
-function ReceiptDetails({ request, timeZone, open, onClose }: { request: DemoFundingRequest; timeZone?: string; open?: boolean; onClose?: () => void }) {
+function ReceiptDetails({ request, timeZone, open, onClose, week }: { week?: string; request: DemoFundingRequest; timeZone?: string; open?: boolean; onClose?: () => void }) {
   return <details data-demo-weekly-receipt={request.idempotencyKey} open={open} className={styles.weekReceipt} onToggle={event => { if (!event.currentTarget.open) onClose?.(); }}><summary><DepositReceiptDate request={request} timeZone={timeZone} /> · <strong>{formatUsdFromCents(request.amount)}</strong></summary>
-    <p>Payment &amp; credit matched</p><p>Request {request.id}</p><DepositCreditLink request={request} fromWeek timeZone={timeZone} /></details>;
+    <p>Payment &amp; credit matched</p><p>Request {request.id}</p><DepositCreditLink request={request} fromWeek week={week} timeZone={timeZone} /></details>;
 }
 
 type ChartProps = { sharedWeek?: string; personalDemo?: boolean; requests: DemoFundingRequest[] | null; hiddenIds?: string[]; hideArchived?: boolean; asOf: string; timeZone?: string; restoreReceipt?: string };
@@ -142,7 +143,7 @@ function DepositChart({ requests, hiddenIds, hideArchived, asOf, timeZone, resto
             onClick={() => selectWeek(week.start)}>
             <span>{week.label}</span><span className={styles.barTrack} aria-hidden="true"><i style={{ width: `${100 * Number(week.cents) / largest}%` }} /></span><b>{formatDepositTotal(week.cents)}</b>
           </button>
-          {openWeek === week.start && <div className={styles.weekDetails}>{week.receipts.map(request => <ReceiptDetails key={request.id} request={request} timeZone={timeZone} open={restoredReceipt === request.idempotencyKey ? true : undefined} onClose={restoredReceipt === request.idempotencyKey ? dismissRestoredReceipt : undefined} />)}</div>}
+          {openWeek === week.start && <div className={styles.weekDetails}>{week.receipts.map(request => <ReceiptDetails week={personalDemo ? new Date(week.start).toISOString().slice(0, 10) : undefined} key={request.id} request={request} timeZone={timeZone} open={restoredReceipt === request.idempotencyKey ? true : undefined} onClose={restoredReceipt === request.idempotencyKey ? dismissRestoredReceipt : undefined} />)}</div>}
         </div>)}
       </div>
       <p className={styles.weekHint}>{total ? "Select a week to see its deposits." : "No posted deposits in the last four weeks."}</p>
