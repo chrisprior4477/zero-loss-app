@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { type PolicyPageQuery } from "@/lib/auth/registration-policy";
 import { HelpLandingScroll } from "@/components/help/HelpLandingScroll";
 import Link from "next/link";
 import { LegalPage, LegalSection, ReviewNotice, legalCopy } from "@/components/legal/LegalPage";
@@ -9,9 +10,10 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function PrivacyPage() {
+export default async function PrivacyPage({ searchParams }: PolicyPageQuery) {
+  const fromSignup = (await searchParams).from === "signup";
   return (
-    <LegalPage current="/privacy" title="Privacy Policy" description="What the current preview collects and uses, where it is stored, and the choices available to you.">
+    <LegalPage fromSignup={fromSignup} current="/privacy" title="Privacy Policy" description="What the current preview collects and uses, where it is stored, and the choices available to you.">
       <HelpLandingScroll target="" focusAnchor="choices" focusAnchorPrefix="choices" />
       <ReviewNotice />
       <article className="mt-5 max-w-4xl">

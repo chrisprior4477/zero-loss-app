@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { type PolicyPageQuery } from "@/lib/auth/registration-policy";
 import Link from "next/link";
 import { LegalPage, LegalSection, ReviewNotice, legalCopy } from "@/components/legal/LegalPage";
 
@@ -8,9 +9,10 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function ResponsibleParticipationPage() {
+export default async function ResponsibleParticipationPage({ searchParams }: PolicyPageQuery) {
+  const fromSignup = (await searchParams).from === "signup";
   return (
-    <LegalPage current="/responsible-participation" title="Responsible Play" description="This should stay enjoyable and within your control. If it does not, stop and reach out — you do not have to handle it alone.">
+    <LegalPage fromSignup={fromSignup} current="/responsible-participation" title="Responsible Play" description="This should stay enjoyable and within your control. If it does not, stop and reach out — you do not have to handle it alone.">
       <ReviewNotice />
       <div className="mt-8 grid max-w-4xl gap-4 sm:grid-cols-2">
         <div className="rounded-2xl border border-[#31e800]/40 bg-[#123e27] p-5">

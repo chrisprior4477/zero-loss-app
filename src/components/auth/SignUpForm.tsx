@@ -4,6 +4,8 @@ import Link from "next/link";
 import { authNavigationHref, signInReturnPath } from "@/lib/auth/entry-return";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { takeAuthForm } from "./form-history-handoff";
+import { policyHref } from "@/lib/auth/registration-policy";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { takeSignupEmail } from "./signup-email-handoff";
 import { formText, recoverAuthForm } from "./recover-auth-form";
 import {
@@ -37,6 +39,7 @@ const signUp = recoverAuthForm<AuthActionState>(signUpAction, data => ({
 }));
 
 export function SignUpForm({ idPrefix = "", compact = false, returnTo = null }: { idPrefix?: string; compact?: boolean; returnTo?: string | null } = {}) {
+  const personalDemo = usePersonalDemoSession();
   const safeReturnTo = signInReturnPath(returnTo);
   const [state, formAction, pending] = useActionState(
     signUp,
@@ -353,7 +356,7 @@ export function SignUpForm({ idPrefix = "", compact = false, returnTo = null }: 
         <span>
           I agree to the{" "}
           <Link
-            href="/terms"
+            href={policyHref("/terms", personalDemo)}
             target="_blank"
             rel="noopener noreferrer"
             className="text-[var(--foreground)] underline-offset-2 hover:underline"
@@ -362,7 +365,7 @@ export function SignUpForm({ idPrefix = "", compact = false, returnTo = null }: 
           </Link>{" "}
           and{" "}
           <Link
-            href="/privacy"
+            href={policyHref("/privacy", personalDemo)}
             target="_blank"
             rel="noopener noreferrer"
             className="text-[var(--foreground)] underline-offset-2 hover:underline"

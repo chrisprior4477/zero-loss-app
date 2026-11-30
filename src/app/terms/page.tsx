@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { type PolicyPageQuery } from "@/lib/auth/registration-policy";
 import Link from "next/link";
 import { LegalPage, LegalSection, ReviewNotice, legalCopy } from "@/components/legal/LegalPage";
 import { AccountSettingsLandingScroll } from "@/components/account/AccountSettingsLandingScroll";
@@ -9,9 +10,10 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function TermsPage() {
+export default async function TermsPage({ searchParams }: PolicyPageQuery) {
+  const fromSignup = (await searchParams).from === "signup";
   return (
-    <LegalPage current="/terms" title="Terms of Service" description="A plain-language draft for the current Zero Loss preview. These terms do not replace approved Official Rules for any future live promotion.">
+    <LegalPage fromSignup={fromSignup} current="/terms" title="Terms of Service" description="A plain-language draft for the current Zero Loss preview. These terms do not replace approved Official Rules for any future live promotion.">
       <AccountSettingsLandingScroll target="free-entry" focusTarget="free-entry-heading" allScreens restrictToTargetHash settleAfterNavigation />
       <ReviewNotice />
       <article className="mt-5 max-w-4xl">

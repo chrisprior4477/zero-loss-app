@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { policyHref } from "@/lib/auth/registration-policy";
 
 const legalLinks = [
   { href: "/legal", label: "Overview" },
@@ -15,10 +16,11 @@ export const legalCopy = {
   link: "font-bold text-cyan-300 underline decoration-cyan-300/40 underline-offset-4 hover:text-white",
 };
 
-export function LegalPage({ title, description, current, children }: {
+export function LegalPage({ title, description, current, fromSignup, children }: {
   title: string;
   description: string;
   current: string;
+  fromSignup: boolean;
   children: ReactNode;
 }) {
   return (
@@ -30,7 +32,7 @@ export function LegalPage({ title, description, current, children }: {
       </header>
       <nav aria-label="Legal pages" className="mt-8 flex flex-wrap gap-2 border-b border-white/15 pb-5">
         {legalLinks.map((link) => (
-          <Link key={link.href} href={link.href} aria-current={current === link.href ? "page" : undefined}
+          <Link key={link.href} href={policyHref(link.href, fromSignup)} aria-current={current === link.href ? "page" : undefined}
             className={`inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 ${current === link.href ? "border-[#31e800] bg-[#31e800] text-[#00132e]" : "border-cyan-300/25 bg-[#082e52] text-cyan-100 hover:border-cyan-300"}`}>
             {link.label}
           </Link>
