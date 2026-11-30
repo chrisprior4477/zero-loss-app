@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FOLLOW_ENTRY_SELECTION, entrySelectionMark } from "@/lib/personal-demo/shared-view";
 import { EntryPageActions } from "./EntryPageActions";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { HeaderAccountMetrics } from "@/components/layout/HeaderAccountMetrics";
 import { ENTRY_REQUEST_EVENT, type EntryRequest } from "@/lib/entries/request";
 
@@ -45,6 +46,40 @@ test("a followed quantity updates a saved ticket without approving or charging i
   send(3, 1);
   expect(screen.getByRole("button", { name: "Add 2 more entries to PlayStation 5" })).toBeTruthy();
   expect(createPreviewEntry).not.toHaveBeenCalled();
+});
+
+test.each(["deselect", "send"])("a demo's unsent Crew selection returns only on its own ticket until the visitor chooses to %s", async finish => {
+  const ticket = (ownerId: string, entryId = props.entryId) => (
+    <PersonalDemoSession active><EntryPageActions {...props} ownerId={ownerId} entryId={entryId} /></PersonalDemoSession>
+  );
+  const owner = "crew-draft-wallet";
+  const key = `zero-loss-entry-crew-return:${owner}:${props.entryId}`;
+  try {
+    const page = render(ticket(owner));
+    fireEvent.click(screen.getByRole("button", { name: "Notify Jordan" }));
+    expect(JSON.parse(sessionStorage.getItem(key)!)).toMatchObject({ recipients: [props.crew[0].id] });
+    page.rerender(ticket("other-wallet"));
+    expect(screen.getByRole("button", { name: "Notify Jordan" })).toBeTruthy();
+    page.rerender(ticket(owner, "ent_" + "2".repeat(32)));
+    expect(screen.getByRole("button", { name: "Notify Jordan" })).toBeTruthy();
+    page.rerender(ticket(owner));
+    const selected = await screen.findByRole("button", { name: "Remove Jordan" });
+    expect(sharePrizeWithCrew).not.toHaveBeenCalled();
+    if (finish === "deselect") fireEvent.click(selected);
+    else {
+      sharePrizeWithCrew.mockResolvedValueOnce({ ok: false, message: "Try again." });
+      fireEvent.click(screen.getByRole("button", { name: "Send to My Crew" }));
+      await screen.findByText("Try again.");
+      expect(sessionStorage.getItem(key)).not.toBeNull();
+      sharePrizeWithCrew.mockResolvedValueOnce({ ok: true, message: "Share request saved." });
+      fireEvent.click(screen.getByRole("button", { name: "Send to My Crew" }));
+      await waitFor(() => expect(sessionStorage.getItem(key)).toBeNull());
+    }
+    expect(sessionStorage.getItem(key)).toBeNull();
+    page.unmount();
+    render(ticket(owner));
+    expect(screen.getByRole("button", { name: "Send to My Crew" })).toHaveProperty("disabled", true);
+  } finally { sessionStorage.removeItem(key); }
 });
 
 test("a newer request head clears prior approval and supplies the new reference", async () => {

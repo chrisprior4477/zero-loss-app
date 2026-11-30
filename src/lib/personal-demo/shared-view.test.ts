@@ -16,6 +16,8 @@ describe("shopping views shared between demo devices", () => {
   it("keeps followers in Payment methods while the presenter edits their own card", () => {
     const href = "/account/wallet?landing=balance&view=history";
     expect(sharedDestination(href + "#wallet-edit-card/demo_card_4242")).toBe(href + "#payment-methods");
+    expect(sharedDestination(href + "#funding-card-editor")).toBeNull();
+    expect(sharedDestination(href + "#add-card")).toBe(href + "#add-card");
     expect(sharedDestination("/browse#wallet-edit-card/demo_card_4242")).toBe("/browse");
   });
   it("keeps the selected purchased card on a shared return to My Activity", () => {

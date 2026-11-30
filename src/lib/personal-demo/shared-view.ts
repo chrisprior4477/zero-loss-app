@@ -160,6 +160,8 @@ export function sharedDestination(input: string): string | null {
   if (!pages.test(url.pathname)) return null;
   const result = new URL(url.pathname, origin);
   const wallet = url.pathname === "/account/wallet";
+  // This editor needs the funding draft from the tab that opened it.
+  if (wallet && url.hash === "#funding-card-editor") return null;
   const entryFunding = wallet && url.searchParams.get("review") === "entry" &&
     /^ent_[a-f0-9]{32}$/.test(url.searchParams.get("entry") ?? "") && shareUuid.test(url.searchParams.get("entryTransaction") ?? "");
   for (const [key, value] of url.searchParams) {

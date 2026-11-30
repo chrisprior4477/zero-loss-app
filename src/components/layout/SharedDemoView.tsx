@@ -276,7 +276,7 @@ export function SharedDemoView({
     let conflict: DemoView | null = null;
     let editedFundingDetail: string | undefined;
     let editedTicketQuantity: string | null = null;
-    let privateQuotePath: string | null = null;
+    let privateReviewPath: string | null = null;
     let target: DemoView | null = null,
       navigating = "",
       navigateStarted = 0;
@@ -600,17 +600,18 @@ export function SharedDemoView({
         panel = surface(),
         state = latest.current;
       if (state.view) confirmPublishedView?.(state.view);
-      // A reader can revisit their own checkout with Forward while their friend
-      // shops elsewhere. Keep the room's last public view until this review closes.
-      if (location.hash === "#additional-entry-checkout" && document.querySelector("[data-demo-private-entry-quote]")) {
-        privateQuotePath = location.pathname;
+      // A tab can revisit its own card editor or checkout while a friend shops
+      // elsewhere. Keep the room on its last public screen until this review closes.
+      if ((location.pathname === "/account/wallet" && location.hash === "#funding-card-editor") ||
+          (location.hash === "#additional-entry-checkout" && document.querySelector("[data-demo-private-entry-quote]"))) {
+        privateReviewPath = location.pathname;
         localIntent = false;
         pendingTap = lastPulse = null;
         stopWaiting();
         return;
       }
-      const closedPrivateQuote = privateQuotePath === location.pathname;
-      privateQuotePath = null;
+      const closedPrivateReview = privateReviewPath === location.pathname;
+      privateReviewPath = null;
       if (!url) {
         soloPage.current = null;
         editedTicketQuantity = null;
@@ -622,7 +623,7 @@ export function SharedDemoView({
         return;
       }
       const remote = conflict && conflict.seq > (state.view?.seq ?? 0) ? conflict : state.view;
-      if (closedPrivateQuote && !editedTicketQuantity && !leavingFor) {
+      if (closedPrivateReview && !editedTicketQuantity && !leavingFor) {
         localIntent = false;
         pendingTap = lastPulse = null;
         if (state.following && remote?.url === url && remote.surface === panel) target = remote;

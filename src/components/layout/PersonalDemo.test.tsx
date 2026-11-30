@@ -546,13 +546,14 @@ test("a followed postcard dismissal leaves the next browser Forward free to reop
   }
 });
 
-test("a private additional-entry review can reopen and close while a friend continues shopping", async () => {
-  const url = "/account/entries/ent_" + "1".repeat(32) + "?filter=active#entry-details-intro";
-  const review = url.split("?")[0] + "?quantity=3&review=entry#additional-entry-checkout";
+test.each(["saved ticket", "funding card"])("a private %s review can reopen and close while a friend continues shopping", async kind => {
+  const savedTicket = kind === "saved ticket";
+  const url = savedTicket ? "/account/entries/ent_" + "1".repeat(32) + "?filter=active#entry-details-intro" : "/account/wallet?view=history#add-card";
+  const review = savedTicket ? url.split("?")[0] + "?quantity=3&review=entry#additional-entry-checkout" : "/account/wallet?view=history#funding-card-editor";
   const first: DemoView = { seq: 8, source: "friend", surface: "page", url, mark: "", x: 500, y: 500 };
   const send = vi.fn();
   const page = (privateReview: boolean, view: DemoView) => <>
-    {privateReview && <div data-demo-review data-demo-private-entry-quote />}
+    {privateReview && savedTicket && <div data-demo-review data-demo-private-entry-quote />}
     <SharedDemoView code="4827" canLeadInitially={false} followExistingView following onShortfall={() => {}} paused={false} send={send} view={view} />
   </>;
   vi.useFakeTimers();

@@ -10,6 +10,7 @@ import { productHrefWithBrowseReturn } from "@/lib/catalog/product-return";
 import { useRouter } from "next/navigation";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { checkSavedPreviewEntry, confirmPendingEntryRequest, createPreviewEntry, resolvePendingEntryRequest, type PreviewEntryActionState } from "@/lib/entries/actions";
 import { ENTRY_REQUEST_CREATED_EVENT, ENTRY_REQUEST_EVENT, ENTRY_REQUEST_ROUTED_EVENT, undoEntryLabel, type EntryRequest } from "@/lib/entries/request";
 import type { EntryRequestHead } from "@/lib/entries/request-head";
@@ -31,6 +32,14 @@ import styles from "./entry-page.module.css";
 
 type CrewMember = { id: string; name: string; avatarUrl: string | null };
 const crewDraftKey = "zero-loss-entry-crew-return";
+
+function saveCrewDraft(key: string, ownerId: string | undefined, entryId: string | undefined, recipients: string[]) {
+  if (!ownerId || !entryId) return;
+  try {
+    if (!recipients.length) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, JSON.stringify({ ownerId, entryId, recipients, expires: Date.now() + 30 * 60_000 }));
+  } catch { /* Browsers may disable tab storage. */ }
+}
 
 function shortPrizeName(slug: string, title: string) {
   if (slug === "playstation-5-slim") return "PlayStation 5";
@@ -59,6 +68,8 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
 }) {
   const router = useRouter();
   const crewReturnEntry = useSelectedEntryTicket()?.selected ?? entryId;
+  const personalDemo = usePersonalDemoSession();
+  const crewSelectionKey = personalDemo && ownerId && crewReturnEntry ? `${crewDraftKey}:${ownerId}:${crewReturnEntry}` : crewDraftKey;
   const [nextOpen, setNextOpen] = useState(false);
   const [localReview, setLocalReview] = useState(false);
   useEffect(() => {
@@ -101,6 +112,17 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
   const [crewSharePending, setCrewSharePending] = useState(false);
   const [crewShareMessage, setCrewShareMessage] = useState("");
   const [crewShareError, setCrewShareError] = useState(false);
+  const [activeCrewKey, setActiveCrewKey] = useState(crewSelectionKey);
+  const crewShareRequest = useRef<symbol | null>(null);
+  useLayoutEffect(() => () => { crewShareRequest.current = null; }, [crewSelectionKey]);
+  if (activeCrewKey !== crewSelectionKey) {
+    setActiveCrewKey(crewSelectionKey);
+    setSelectedCrew([]);
+    setDemoAlertPrepared(false);
+    setCrewShareMessage("");
+    setCrewShareError(false);
+    setCrewSharePending(false);
+  }
   const maxQuantity = isEntryQuantity(remaining) ? remaining : 0;
   const quantityAvailable = isEntryQuantity(quantity) && quantity <= maxQuantity;
   const totalCents = quantity * (entryPriceCents ?? 0);
@@ -303,44 +325,54 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
     if (!ownerId || !crewReturnEntry) return;
     const frame = requestAnimationFrame(() => {
       try {
-        const saved = JSON.parse(sessionStorage.getItem(crewDraftKey) ?? "null");
+        const current = sessionStorage.getItem(crewSelectionKey);
+        const stored = current ?? sessionStorage.getItem(crewDraftKey);
+        if (!stored) return;
+        const saved = JSON.parse(stored);
         if (saved?.ownerId !== ownerId || saved.entryId !== crewReturnEntry) return;
-        sessionStorage.removeItem(crewDraftKey);
         if (saved.expires > Date.now() && Array.isArray(saved.recipients) && saved.recipients.every((id: unknown) => typeof id === "string")) {
           setSelectedCrew(saved.recipients);
-        }
+          if (!current) sessionStorage.setItem(crewSelectionKey, stored);
+        } else sessionStorage.removeItem(crewSelectionKey);
+        if (!current || crewSelectionKey === crewDraftKey) sessionStorage.removeItem(crewDraftKey);
       } catch { /* Crew can still be selected directly. */ }
     });
     return () => cancelAnimationFrame(frame);
-  }, [ownerId, crewReturnEntry]);
+  }, [ownerId, crewReturnEntry, crewSelectionKey]);
 
-  function rememberCrewSelection() {
-    if (!ownerId || !crewReturnEntry || !selectedCrew.length || demoAlertPrepared || crewSharePending) return;
-    try {
-      sessionStorage.setItem(crewDraftKey, JSON.stringify({ ownerId, entryId: crewReturnEntry, recipients: selectedCrew, expires: Date.now() + 30 * 60_000 }));
-    } catch { /* Browsers may disable tab storage. */ }
+  function chooseCrew(recipients: string[]) {
+    setSelectedCrew(recipients);
+    setDemoAlertPrepared(false);
+    setCrewShareMessage("");
+    if (personalDemo) saveCrewDraft(crewSelectionKey, ownerId, crewReturnEntry, recipients);
   }
 
   async function sendCrewShare() {
     if (!selectedCrew.length) return;
     const realRecipientIds = selectedCrew.filter(id => !id.startsWith("sample:"));
     if (!realRecipientIds.length) {
+      if (personalDemo) saveCrewDraft(crewSelectionKey, ownerId, crewReturnEntry, []);
       setDemoAlertPrepared(true);
       setCrewShareMessage("No emails or messages were actually delivered.");
       return;
     }
     setCrewSharePending(true);
     setCrewShareError(false);
+    const request = Symbol();
+    crewShareRequest.current = request;
     try {
       const result = await sharePrizeWithCrew(slug, realRecipientIds);
+      if (result.ok && personalDemo) saveCrewDraft(crewSelectionKey, ownerId, crewReturnEntry, []);
+      if (crewShareRequest.current !== request) return;
       setCrewShareMessage(result.message + (selectedCrew.length > realRecipientIds.length ? " Sample profiles were not emailed." : ""));
       setCrewShareError(!result.ok);
       setDemoAlertPrepared(result.ok);
     } catch {
+      if (crewShareRequest.current !== request) return;
       setCrewShareError(true);
       setCrewShareMessage("We couldn’t confirm the Crew share. Refresh and check before trying again.");
     } finally {
-      setCrewSharePending(false);
+      if (crewShareRequest.current === request) setCrewSharePending(false);
     }
   }
 
@@ -532,11 +564,13 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
               return <div className={styles.crewCard} key={member.id}>
                 <div className={styles.crewAvatar}>{member.avatarUrl ? <Image src={member.avatarUrl} alt="" fill sizes="72px" unoptimized={member.avatarUrl.startsWith("http")} /> : <span aria-hidden="true">{member.name.charAt(0).toUpperCase()}</span>}</div>
                 <strong>{member.name}</strong>
-                <button type="button" className={`${styles.notifyButton} ${selected ? styles.notifySelected : ""}`} disabled={crewSharePending} aria-pressed={selected} aria-label={`${selected ? "Remove" : "Notify"} ${member.name}`} onClick={() => { setSelectedCrew(current => selected ? current.filter(id => id !== member.id) : [...current, member.id]); setDemoAlertPrepared(false); setCrewShareMessage(""); }}>{selected ? "Selected ✓" : "Notify"}</button>
+                <button type="button" className={`${styles.notifyButton} ${selected ? styles.notifySelected : ""}`} disabled={crewSharePending} aria-pressed={selected} aria-label={`${selected ? "Remove" : "Notify"} ${member.name}`} onClick={() => chooseCrew(selected ? selectedCrew.filter(id => id !== member.id) : [...selectedCrew, member.id])}>{selected ? "Selected ✓" : "Notify"}</button>
                 <small>{member.sample ? "Sample preview" : "Connected Crew"}</small>
               </div>;
             })}
-            <Link href={`/account/crew?${new URLSearchParams({ tab: "add", ...(crewReturnEntry ? { entry: crewReturnEntry, ...Object.fromEntries(ticketQuery) } : {}) })}#crew-intro`} onNavigate={rememberCrewSelection} data-history-return className={styles.addCrewCard}><span aria-hidden="true">＋</span><strong>Add to your Crew</strong></Link>
+            <Link href={`/account/crew?${new URLSearchParams({ tab: "add", ...(crewReturnEntry ? { entry: crewReturnEntry, ...Object.fromEntries(ticketQuery) } : {}) })}#crew-intro`} onNavigate={() => {
+              if (selectedCrew.length && !demoAlertPrepared && !crewSharePending) saveCrewDraft(crewSelectionKey, ownerId, crewReturnEntry, selectedCrew);
+            }} data-history-return className={styles.addCrewCard}><span aria-hidden="true">＋</span><strong>Add to your Crew</strong></Link>
           </div>
           <button type="button" className={styles.railArrow} aria-label="Scroll Crew right" disabled={crewEdges.end} hidden={crewEdges.start && crewEdges.end} onClick={() => crewRail.current?.scrollBy({ left: 220, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" })}>›</button>
         </div>
