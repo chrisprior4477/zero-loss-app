@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SavedProductShare } from "@/lib/sharing/saved-shares";
 import { PRODUCT_SHARE_EVENT } from "@/lib/sharing/product-share";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 const mocks = vi.hoisted(() => ({ toggle: vi.fn(), state: vi.fn(), readState: vi.fn(), alert: vi.fn(), slugs: ["nike-court-shot-shoes"] }));
 vi.mock("./FavoritesProvider", () => ({ useFavorites: () => ({ slugs: mocks.slugs, available: true, isSignedIn: true, busySlugs: [], toggle: mocks.toggle }) }));
 vi.mock("./FavoritesLandingScroll", () => ({ FavoritesLandingScroll: () => null }));
@@ -21,6 +22,16 @@ beforeEach(() => {
   mocks.state.mockImplementation(async (_id, state) => ({ ok: true, viewedAt: "2026-10-25", declinedAt: state === "declined" ? "2026-10-25" : null, message: state === "declined" ? "Declined. This item stays in Shared with You." : "" }));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState({}, "", "/"); });
+test.each([true, false])("a guest verifies the decision on a followed declined receipt before offering Undo (%s)", async declined => {
+  window.history.replaceState({}, "", `/account/favorites?tab=shared&share=${share.id}&view=declined`);
+  mocks.readState.mockResolvedValue({ ...share, declinedAt: declined ? "2026-11-30" : null });
+  render(<PersonalDemoSession active><FavoritesView accountId="room" availability={null} initialAlerts={{}} emailEnabled
+    initialTab="shared" initialShareId={share.id} initialShares={[share]} /></PersonalDemoSession>);
+  await waitFor(() => expect(mocks.readState).toHaveBeenCalledWith(share.id));
+  expect(await screen.findByRole("button", { name: declined ? "Undo decline" : "Decline this share" })).toBeTruthy();
+  expect(mocks.state.mock.calls.every(([, action]) => action === "viewed")).toBe(true);
+});
+
 test.each(["Back to list", "← Shared with You"])("a direct declined share returns to Declined through %s", name => {
   window.history.replaceState({}, "", `/account/favorites?tab=shared&share=${share.id}`);
   show({ initialTab: "shared", initialShareId: share.id, initialShares: [{ ...share, declinedAt: "2026-10-26" }] });

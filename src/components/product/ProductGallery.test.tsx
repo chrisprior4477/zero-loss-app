@@ -17,7 +17,7 @@ const props = { title: "PlayStation", slug: "playstation-5-slim", gallery: [{ sr
 test("a visitor's chosen photo and open product details survive creation of their first demo", async () => {
   history.replaceState({}, "", "/items/playstation-5-slim");
   const show = (active: boolean) => <PersonalDemoSession key={String(active)} active={active}>
-    {active ? null : <div data-demo-wallet-starting />}
+    {active ? null : <main data-first-demo-visit />}
     <ProductGallery {...props} compact productInfo={<p>Product information.</p>} />
   </PersonalDemoSession>;
   try {

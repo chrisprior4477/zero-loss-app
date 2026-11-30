@@ -5,7 +5,7 @@ type Choice = "photo" | "extra-entries" | "crew-note" | "crew-options" | `info:$
 let pending: { href: string; expires: number; choices: Map<Choice, number> } | undefined;
 
 export function rememberFirstProductChoice(key: Choice, value: number | null) {
-  if (!location.pathname.startsWith("/items/") || !document.querySelector("[data-demo-wallet-starting]")) return;
+  if (!location.pathname.startsWith("/items/") || !document.querySelector("[data-first-demo-visit]")) return;
   if (!pending || pending.href !== location.href || pending.expires < Date.now()) {
     pending = { href: location.href, expires: 0, choices: new Map() };
   }

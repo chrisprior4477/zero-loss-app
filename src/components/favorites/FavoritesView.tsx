@@ -168,19 +168,24 @@ export function FavoritesView({ accountId, availability, hiddenSlugs, notificati
   useEffect(() => {
     if (!accountId || !initialShares || shareBusy) return;
     let active = true;
+    const address = new URLSearchParams(window.location.search);
     for (const share of initialShares) {
       const localDecision = shareOverrides[share.id]?.declinedAt;
-      if (localDecision === undefined || localDecision === share.declinedAt) continue;
-      // Another visitor can undo a decline before this screen sees its own first save.
-      // Verify a conflicting list against the receipt rather than keeping the local choice indefinitely.
+      const displayed = localDecision === undefined ? share.declinedAt : localDecision;
+      const listConflict = localDecision !== undefined && localDecision !== share.declinedAt;
+      const detailConflict = personalDemo && selection?.shareId === share.id && address.get("share") === share.id &&
+        (address.get("view") === "declined") !== Boolean(displayed);
+      if (!listConflict && !detailConflict) continue;
+      // A peer can open the declined receipt before this screen receives the changed list.
+      // Use the actual wallet decision even if the shared address is itself outdated.
       void readReceivedProductState(share.id).then(latest => {
-        if (!active || !latest || latest.declinedAt === localDecision) return;
+        if (!active || !latest || latest.declinedAt === displayed) return;
         setShareOverrides(current => current[share.id]?.declinedAt === localDecision
           ? { ...current, [share.id]: { ...current[share.id], declinedAt: latest.declinedAt } } : current);
       }).catch(() => { /* Keep the confirmed decision until the next list can verify it. */ });
     }
     return () => { active = false; };
-  }, [accountId, initialShares, shareBusy, shareOverrides]);
+  }, [accountId, initialShares, personalDemo, selection?.shareId, sharedView, shareBusy, shareOverrides]);
 
   useEffect(() => {
     if (initialShares === null) return;
