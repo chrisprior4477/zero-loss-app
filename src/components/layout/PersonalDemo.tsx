@@ -202,6 +202,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const invitationPanel = useRef<"join" | "invite-ended">("join");
   const invite = useRef(""),
     pendingRefresh = useRef(false);
+  const retriedAccountPage = useRef<string | null>(null);
   const authPage = /^\/(login|signup|auth|reset-password|forgot-password)(\/|$)/.test(pathname);
   const showTip = useCallback((manual = false) => {
     tipSeen.current = true;
@@ -340,6 +341,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       )
         pendingRefresh.current = true;
       else if (!previous && (data.guest || data.paired || data.guests > 0)) pendingRefresh.current = true;
+      // A shared room can recover while one phone still shows a failed
+      // account read. Retry that read once, without replaying any action.
+      const failedPage = (data.guest || data.paired || data.guests > 0) && document.querySelector("[data-account-session-retry]")
+        ? data.code + location.pathname + location.search : null;
+      if (failedPage && failedPage !== retriedAccountPage.current && !walletChanged) pendingRefresh.current = true;
+      retriedAccountPage.current = failedPage;
       if (pendingRefresh.current && !isAccountRefreshHeld()) {
         pendingRefresh.current = false;
         router.refresh();

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
+import Link from "next/link";
 import { PersonalDemo } from "./PersonalDemo";
 import { SharedDemoView } from "./SharedDemoView";
 import type { DemoView } from "@/lib/personal-demo/shared-view";
@@ -33,6 +34,31 @@ test("a recovered connection clears its error and a paired owner's completed sha
   await screen.findByText("Guest sharing ended.");
   expect(screen.queryByRole("button", { name: "End sharing" })).toBeNull();
   expect(screen.getByRole("button", { name: /Share my demo with a friend/ })).toBeTruthy();
+});
+
+test.each([true, false])("a healthy room read retries a stranded account screen only when shared (%s)", async guest => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const data = { code: "4827", guest, guests: guest ? 1 : 0, paired: false, sharing: guest, balance: 600, view: null };
+  const read = vi.fn().mockImplementation(async () => Response.json(data));
+  vi.stubGlobal("fetch", read);
+  const page = (failed: boolean) => <>{failed && <section data-account-session-retry />}<PersonalDemo hasDemoAccount /></>;
+  const mounted = render(page(false));
+  await screen.findByText("4827");
+  router.refresh.mockClear();
+  mounted.rerender(page(true));
+  async function foreground() {
+    const count = read.mock.calls.length;
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(read.mock.calls.length).toBeGreaterThan(count));
+  }
+  await foreground();
+  await foreground();
+  expect(router.refresh).toHaveBeenCalledTimes(guest ? 1 : 0);
+  mounted.rerender(page(false));
+  await foreground();
+  mounted.rerender(page(true));
+  await foreground();
+  expect(router.refresh).toHaveBeenCalledTimes(guest ? 2 : 0);
 });
 
 test("a guest leaves the previous grocery card when the presenter reopens the same category", async () => {
@@ -92,6 +118,30 @@ test("Back immediately after a followed menu closes and a new prize opens is sha
   await waitFor(() => expect(location.search).toContain("share="));
   history.back();
   await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ url: list, surface: "page" })));
+});
+
+test.each([false, true])("a private return retries a missed presenter change once unless the visitor leaves again (%s)", async cancel => {
+  history.replaceState({}, "", "/support#report-problem");
+  const previous: DemoView = { seq: 5, source: "other-browser", surface: "page", url: "/account/orders", mark: "", x: 500, y: 500 };
+  let finish!: (view: DemoView) => void;
+  const send = vi.fn().mockImplementationOnce(() => new Promise<DemoView>(resolve => { finish = resolve; }))
+    .mockResolvedValue({ ...previous, seq: 7 });
+  const capture = vi.spyOn(document, "addEventListener");
+  try {
+    render(<><Link href="/account/orders?details=1&order=ord_second" data-demo-return-order-reward="342f4ee4-f69b-4e27-910d-d65fae418805">Back to this order</Link>
+      <SharedDemoView code="4827" canLeadInitially={false} followExistingView following onShortfall={() => {}} paused={false} send={send} view={previous} /></>);
+    const click = capture.mock.calls.find(([type, , options]) => type === "click" && options === true)?.[1];
+    if (typeof click !== "function") throw new Error("Missing shared navigation listener");
+    click.call(document, { target: screen.getByRole("link"), isTrusted: true, button: 0 } as unknown as MouseEvent);
+    expect(send).toHaveBeenCalledTimes(1);
+    if (cancel) window.dispatchEvent(new PopStateEvent("popstate"));
+    finish({ ...previous, seq: 6 });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(send).toHaveBeenCalledTimes(cancel ? 1 : 2);
+    if (!cancel) expect(send.mock.calls[1][0]).toEqual({ ...send.mock.calls[0][0], baseSeq: 6, detail: "order:342f4ee4-f69b-4e27-910d-d65fae418805" });
+  } finally {
+    capture.mockRestore();
+  }
 });
 
 test("a signed-in recipient can copy an explicit invitation without switching accounts", async () => {

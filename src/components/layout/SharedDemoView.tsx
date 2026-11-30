@@ -219,6 +219,7 @@ export function SharedDemoView({
       pulseTime = 0;
     let editingField: Element | null = null;
     let leavingFor: string | null = null;
+    let privateReturn: ViewMessage | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const handoffKey = "zl-shared-navigation-" + code;
 
@@ -231,9 +232,16 @@ export function SharedDemoView({
         const saved = await send(payload);
         if (saved) {
           if (saved.source === source) seen = Math.max(seen, saved.seq);
-          else conflict = saved;
+          else if (privateReturn === payload && live && latest.current.following && !latest.current.paused &&
+              (!here() || here() === payload.url) && !queued) {
+            // The shopping view can advance while this person is on a private
+            // page. Retry their explicit return once against that newer view.
+            seen = Math.max(seen, saved.seq);
+            queued = { ...payload, baseSeq: seen };
+          } else conflict = saved;
           lastSharedAt = Date.now();
         }
+        if (privateReturn === payload) privateReturn = null;
       } catch {
         // Keep the newest unsent view during a brief connection loss.
         if (live && !queued) queued = payload;
@@ -247,8 +255,9 @@ export function SharedDemoView({
       sending = false;
       if (live && queued) void flush();
     }
-    function publish(url: string, panel: Surface, pulse: typeof pendingTap, detail = url === here() ? surfaceDetail(panel) : undefined) {
+    function publish(url: string, panel: Surface, pulse: typeof pendingTap, detail = url === here() ? surfaceDetail(panel) : undefined, fromPrivatePage = false) {
       queued = { source, code, url, baseSeq: seen, surface: panel, detail, ...(pulse ?? { mark: "", x: 500, y: 500 }) };
+      if (fromPrivatePage) privateReturn = queued;
       if (packedEdits && queued.detail?.startsWith("pc1:") && !queued.mark.startsWith("buy")) queued.mark = "choices";
       packedEdits = false;
       void flush();
@@ -262,6 +271,7 @@ export function SharedDemoView({
         return;
       const el = event.target.closest<HTMLElement>(targets);
       if (!el) return;
+      privateReturn = null;
       if (el.closest('[data-demo-page-detail],#transactions,#payment-deposits,#dollar-wall-title')) clearPageChoice();
       const href = el instanceof HTMLAnchorElement && el.origin === location.origin && (!el.target || el.target === "_self")
         ? sharedDestination(el.pathname + el.search + el.hash) : null;
@@ -279,7 +289,7 @@ export function SharedDemoView({
         const destination = new URL(href, location.origin);
         const reward = destination.pathname === "/account/orders" && destination.searchParams.get("details") === "1"
           ? destination.searchParams.get("rewardId") ?? el.dataset.demoReturnOrderReward : null;
-        publish(href, "page", null, reward ? "order:" + reward : undefined);
+        publish(href, "page", null, reward ? "order:" + reward : undefined, !here());
         return;
       }
       const receipt = el.closest<HTMLDetailsElement>("details[data-demo-weekly-receipt],details[data-demo-deposit-row]");
@@ -389,6 +399,7 @@ export function SharedDemoView({
       }
       mirroredClose = null;
       localIntent = true;
+      privateReturn = null;
       target = null;
       navigating = "";
       stopWaiting();
