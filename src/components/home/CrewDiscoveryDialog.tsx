@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { inviteToCrew, inviteToCrewById, inviteToCrewByPhone, searchCrewByName, type CrewSearchPerson } from "@/lib/crew/actions";
 import { addSampleCrewPreview, sampleCrewPeople, useSampleCrewPreviews, type SampleCrewName } from "@/lib/crew/sample-preview";
+import { showPageChoice } from "@/lib/personal-demo/page-choice";
 import { SharedPicksConcept } from "./SharedPicksConcept";
 import base from "./CrewAndWinnerPreview.module.css";
 import styles from "./CrewDiscoveryDialog.module.css";
@@ -31,6 +32,24 @@ export function CrewDiscoveryPanel({ onClose, outerPanelRef }: { onClose: () => 
   const [searching, setSearching] = useState(false);
   const searchVersion = useRef(0);
   const [selected, setSelected] = useState<SampleCrewName | null>(null);
+  function chooseSample(name: SampleCrewName) {
+    const next = selected === name ? null : name;
+    setSelected(next);
+    showPageChoice("find-your-crew-heading", "crew:discovery:" + (next ?? "closed"), true);
+  }
+  useEffect(() => {
+    function follow(event: Event) {
+      const detail = (event as CustomEvent<string>).detail;
+      if (!detail.startsWith("crew:discovery:")) return;
+      const sample = sampleCrewPeople.find(person => detail === "crew:discovery:" + person.name);
+      if (!sample && detail !== "crew:discovery:closed") return;
+      if (sample) setNameFilter("");
+      setSelected(sample?.name ?? null);
+      showPageChoice("find-your-crew-heading", detail, false);
+    }
+    window.addEventListener("zl-demo-follow-page-detail", follow);
+    return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
+  }, []);
   const stageRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
   const tabRef = useRef<HTMLDivElement>(null);
@@ -243,10 +262,10 @@ export function CrewDiscoveryPanel({ onClose, outerPanelRef }: { onClose: () => 
       {samples.length ? <div className={styles.stage} ref={stageRef}>
         <div ref={railRef} className={styles.rail} aria-label="Fictional sample Crew profiles" onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={stopDrag} onPointerCancel={() => { drag.current.active = false; drag.current.moved = false; if (railRef.current) { railRef.current.style.scrollBehavior = ""; railRef.current.style.scrollSnapType = ""; } }} onClickCapture={preventDraggedClick} onDragStart={(event) => event.preventDefault()}>
           {samples.map((person) => <div key={person.name} ref={selected === person.name ? tabRef : undefined} className={`${styles.person} ${selected === person.name ? styles.selected : ""}`}>
-            <button type="button" className={styles.avatar} aria-label={`See ${person.name}'s sample prizes`} aria-expanded={selected === person.name} onClick={() => setSelected(selected === person.name ? null : person.name)}><Image src={person.photo} alt={`Fictional profile of ${person.name}`} fill sizes="88px" draggable={false} /></button>
-            <button type="button" className={styles.name} aria-expanded={selected === person.name} onClick={() => setSelected(selected === person.name ? null : person.name)}>{person.name}</button>
+            <button type="button" className={styles.avatar} aria-label={`See ${person.name}'s sample prizes`} aria-expanded={selected === person.name} onClick={() => chooseSample(person.name)}><Image src={person.photo} alt={`Fictional profile of ${person.name}`} fill sizes="88px" draggable={false} /></button>
+            <button type="button" className={styles.name} aria-expanded={selected === person.name} onClick={() => chooseSample(person.name)}>{person.name}</button>
             <button type="button" className={`${styles.add} ${previewRequests.includes(person.name) ? styles.added : ""}`} onClick={() => { addSampleCrewPreview(person.name); setMessage(`${person.name} was added to your sample Crew. No invitation was sent.`); }}>{previewRequests.includes(person.name) ? "Preview added" : "Add to Crew"}</button>
-            <button type="button" className={styles.prizes} aria-expanded={selected === person.name} onClick={() => setSelected(selected === person.name ? null : person.name)}>{selected === person.name ? "Hide prizes ↑" : "See prizes ↓"}</button>
+            <button type="button" className={styles.prizes} aria-expanded={selected === person.name} onClick={() => chooseSample(person.name)}>{selected === person.name ? "Hide prizes ↑" : "See prizes ↓"}</button>
           </div>)}
         </div>
         {selected ? <SharedPicksConcept key={selected} person={selected} discovery search={nameFilter} onClose={() => setSelected(null)} accent="orange" connectedOutline panelRef={panelRef} /> : null}

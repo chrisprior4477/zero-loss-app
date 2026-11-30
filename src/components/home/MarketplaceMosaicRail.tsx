@@ -1,4 +1,5 @@
 "use client";
+import { clearPageChoice } from "@/lib/personal-demo/page-choice";
 
 import { useHorizontalScrollEdges } from "@/components/layout/useHorizontalCategoryScroll";
 
@@ -137,6 +138,7 @@ export function MarketplaceMosaicRail() {
         const first = columns().find(column => column.getBoundingClientRect().right > left + 1);
         const slug = first && product(first);
         if (slug) {
+          clearPageChoice();
           track.dataset.demoMarketplace = slug;
           window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
         }

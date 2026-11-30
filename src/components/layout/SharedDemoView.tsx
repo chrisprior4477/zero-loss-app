@@ -22,6 +22,7 @@ import {
 } from "@/lib/personal-demo/shared-view";
 import { rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import { PRODUCT_SHARE_EVENT } from "@/lib/sharing/product-share";
+import { clearPageChoice } from "@/lib/personal-demo/page-choice";
 import styles from "./personal-demo.module.css";
 
 // Only these read-only disclosures can open on the other screen. Every
@@ -61,6 +62,8 @@ function surfaceDetail(panel: Surface) {
     return value && visible('button[data-demo-offer-details][aria-expanded="true"]') ? value + ":info" : value;
   }
   if (panel === "page") {
+    const chosen = visible("[data-demo-chosen-detail]")?.dataset.demoChosenDetail;
+    if (chosen) return chosen;
     if (location.pathname.startsWith("/account/entries/")) {
       const rail = visible("[data-demo-ticket-list]");
       const quantity = visible("[data-demo-additional-quantity]")?.dataset.demoAdditionalQuantity;
@@ -87,7 +90,7 @@ function surfaceDetail(panel: Surface) {
   if (panel === "categories") return visible("dialog[open] [data-demo-category-preview]")?.dataset.demoCategoryPreview;
 }
 function localReview() {
-  return Boolean(document.querySelector('dialog[open][aria-labelledby="confirm-funding-title"],dialog[open][data-demo-private-share],[data-demo-review],[data-demo-card-draft="true"]'));
+  return Boolean(document.querySelector('dialog[open][aria-labelledby="confirm-funding-title"],dialog[open][data-demo-private-share],dialog[open][data-demo-private-identity],[data-demo-review],[data-demo-card-draft="true"]'));
 }
 function here() {
   return sharedDestination(location.pathname + location.search + location.hash);
@@ -244,6 +247,7 @@ export function SharedDemoView({
         return;
       const el = event.target.closest<HTMLElement>(targets);
       if (!el) return;
+      if (el.closest('[data-demo-page-detail],#transactions,#dollar-wall-title')) clearPageChoice();
       const href = el instanceof HTMLAnchorElement && el.origin === location.origin && (!el.target || el.target === "_self")
         ? sharedDestination(el.pathname + el.search + el.hash) : null;
       // A confirmed exit from a private notice takes precedence over a view
@@ -482,6 +486,14 @@ export function SharedDemoView({
           target = remote;
           // Mobile has the same deposit in Payment deposits, without the weekly chart.
           const address = new URL(remote.url, location.origin);
+          if (address.pathname === "/account/wallet" && (address.searchParams.has("depositWeek") || address.hash === "#weekly-deposit-heading") &&
+              !address.searchParams.has("weeklyDeposit") && !address.searchParams.has("transaction")) {
+            const desktop = window.matchMedia("(min-width: 1024px)").matches;
+            if (!desktop) address.searchParams.set("panel", "deposits");
+            address.hash = desktop ? "weekly-deposit-heading" : "payment-deposits";
+            const mapped = sharedDestination(address.pathname + address.search + address.hash);
+            if (mapped) target = { ...remote, url: mapped };
+          }
           const week = address.searchParams.get("weeklyDeposit");
           if (week && address.pathname === "/account/wallet" && address.hash === "#weekly-deposit-heading" &&
               !window.matchMedia("(min-width: 1024px)").matches && !address.searchParams.has("transaction")) {
@@ -501,7 +513,7 @@ export function SharedDemoView({
       if (
         !target ||
         !state.following ||
-        state.paused || (reviewing && (!sameCheckout || Boolean(document.querySelector("dialog[open][data-demo-private-share]")))) ||
+        state.paused || (reviewing && (!sameCheckout || Boolean(document.querySelector("dialog[open]:is([data-demo-private-share],[data-demo-private-identity])")))) ||
         (editingField && editingField === document.activeElement) ||
         (isAccountRefreshHeld() && !sameCheckout)
       ) {
@@ -549,6 +561,7 @@ export function SharedDemoView({
         if (!delivered && Date.now() - waitingSince < 8000) return;
       }
       if (target.surface === "page" && target.detail && !purchaseSnapshot && detail !== target.detail && panel === "page") {
+        if (!/^(?:social|crew|funding):/.test(target.detail)) clearPageChoice();
         if (target.detail.startsWith("bundle:")) visible("[data-demo-marketplace]")?.removeAttribute("data-demo-marketplace");
         const parts = target.url.startsWith("/items/") || target.url.startsWith("/account/entries/") ? target.detail.split("~") : [target.detail];
         for (const part of parts) {

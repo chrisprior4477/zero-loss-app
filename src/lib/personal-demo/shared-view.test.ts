@@ -1,10 +1,53 @@
 import { describe, expect, it } from "vitest";
-import { entrySelectionMark, readEntrySelectionMark, readViewMessage, sharedDestination } from "./shared-view";
+import { detachedProductPath, entrySelectionMark, readEntrySelectionMark, readViewMessage, sharedDestination } from "./shared-view";
 import { purchaseDetail, matchingPurchaseChoice, purchaseReviewDetail } from "./purchase-view";
 import { readLedgerView } from "./ledger-view";
 import { retailerView } from "./retailer-view";
 
 describe("shopping views shared between demo devices", () => {
+  it("keeps the exact public homepage selection and omits a visitor's Crew search", () => {
+    for (const from of ["/?activity-prize=ps5#marketplace-activity", "/?social-post=social-instagram-1#social-activity-title",
+        "/?crew-person=Maya&crew-prize=ps5&crew-panel=discovery#find-your-crew-heading"]) {
+      const url = "/items/ps5?" + new URLSearchParams({ from });
+      expect(sharedDestination(url)).toBe(url);
+      expect(sharedDestination(from)).toBe(from);
+    }
+    expect(sharedDestination("/?crew-person=Maya&crew-prize=ps5&crew-panel=discovery&crew-search=personal#find-your-crew-heading"))
+      .toBe("/?crew-person=Maya&crew-prize=ps5&crew-panel=discovery#find-your-crew-heading");
+  });
+  it("preserves a favorite on both checkout detours and detaches wallet-specific returns when leaving", () => {
+    const from = "/account/favorites?item=ps5&watch=1";
+    for (const [path, key] of [["/free-entry", "from"], ["/account/wallet", "browse"]]) {
+      const url = path + "?" + new URLSearchParams({ [key]: from });
+      expect(sharedDestination(url)).toBe(url);
+    }
+    expect(detachedProductPath("/items/ps5?" + new URLSearchParams({ from, transaction: "old", notice: "old", walletView: "1" }))).toBe("/items/ps5");
+    const browse = "/items/ps5?" + new URLSearchParams({ from: "/browse?q=Sony", quantity: "2" });
+    expect(detachedProductPath(browse + "&transaction=old")).toBe(browse);
+  });
+  it("carries the expired prize and the selected expired entry only on their corresponding screens", () => {
+    const id = "ent_" + "1".repeat(32);
+    const declined = "/account/declined-offers?from=expired-rewards&rewardPrize=netflix-25";
+    expect(sharedDestination(declined)).toBe(declined);
+    for (const key of ["expiredEntry", "expiredFocus"]) {
+      expect(sharedDestination("/account/wallet?rewards=expired&" + key + "=" + id)).toContain(key + "=" + id);
+      expect(sharedDestination("/browse?" + key + "=" + id)).toBe("/browse");
+    }
+  });
+  it("accepts committed shared selections only for the corresponding screen", () => {
+    const source = "acde0000-0000-4000-8000-000000000001";
+    const packet = { code: "0007", source, x: 0, y: 0, mark: "", surface: "page" };
+    const read = (url: string, detail: string) => readViewMessage(JSON.stringify({ ...packet, url, detail }));
+    const groups = "groups:active-ent_" + "a".repeat(32) + ",wallet-" + source;
+    for (const [url, detail] of [["/account/wallet", "funding:10000"], ["/", "social:instagram"], ["/", "crew:Maya"],
+      ["/account/notifications", groups], ["/account/notifications", "groups:"]]) {
+      expect(read(url, detail)).not.toBeNull();
+      expect(read("/browse", detail)).toBeNull();
+    }
+    expect(read("/account/wallet", "funding:1050")).toBeNull();
+    expect(read("/", "crew:Private contact")).toBeNull();
+    expect(read("/account/notifications", groups + ",bad")).toBeNull();
+  });
   it("follows the same free-entry instructions without sending form data or opening a printable insert", () => {
     const instructions = "/free-entry?offering=playstation-5-slim&quantity=2";
     expect(sharedDestination(instructions + "&name=Alex&ref=DEMO-123&share=private#free-entry-intro")).toBe(instructions + "#free-entry-intro");

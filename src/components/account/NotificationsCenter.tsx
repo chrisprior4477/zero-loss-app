@@ -22,6 +22,7 @@ import { CrewWinEmailPreference } from "./CrewWinEmailPreference";
 import { InAppAlertPreferences } from "./InAppAlertPreferences";
 import { NotificationStack } from "./NotificationStack";
 import { groupNotifications, type NotificationGroup } from "@/lib/account/notification-groups";
+import { validGroupNotice } from "@/lib/personal-demo/shared-view";
 import { notificationDestination, notificationFilter, notificationHref, notificationReturnKey, readNotificationReturn, validNotice, type NotificationReturn } from "@/lib/account/notification-return";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/account/notification-events";
 import stripStyles from "./account-status-strip.module.css";
@@ -82,7 +83,6 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
   const focusedReturn = useRef<string | undefined>(undefined);
   const noticeFallback = useRef<HTMLDivElement>(null);
   const [expandedGroups, setExpandedGroups] = useState<string[]>([]);
-  const [lastGroupNotice, setLastGroupNotice] = useState<string>();
   const [savedPreferenceOverrides, setSavedPreferenceOverrides] = useState<Partial<Record<NotificationPreferenceKey, { enabled: boolean; savedAt?: number }>>>({});
   const alertPreferences = useMemo(() => ({
     ...initialAlertPreferences,
@@ -346,26 +346,37 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
     setFocusedNotice(undefined);
   }
 
-  function setGroupOpen(group: NotificationGroup, open: boolean, noticeId: string) {
+  function setGroupOpen(group: NotificationGroup, open: boolean) {
     if (!open && group.notifications.some(item => item.id === focusedNotice)) clearExactNotice();
     const next = expandedGroups.filter(key => key !== group.key);
     if (open) next.push(group.key);
     updateBookmark({ expandedGroups: next });
     setExpandedGroups(next);
-    setLastGroupNotice(noticeId);
   }
-  const selectedGroup = lastGroupNotice && groups.find(group => group.notifications.length > 1 &&
-    group.notifications.some(item => item.id === lastGroupNotice));
-  const groupDetail = selectedGroup ? "group:" + (expandedGroups.includes(selectedGroup.key) ||
-    selectedGroup.notifications.some(item => item.id === focusedNotice) ? "1:" : "0:") + lastGroupNotice : undefined;
+  const shareableGroups = groups.filter(group => group.notifications.length > 1 && validGroupNotice(group.notifications[0].id));
+  const groupDetail = "groups:" + shareableGroups.filter(group => expandedGroups.includes(group.key) ||
+    group.notifications.some(item => item.id === focusedNotice)).map(group => group.notifications[0].id).sort().join(",");
   const followGroup = useEffectEvent((event: Event) => {
     const detail = (event as CustomEvent<string>).detail;
-    if (!personalDemo || !detail?.startsWith("group:") || detail === groupDetail) return;
+    if (!personalDemo || !detail || detail === groupDetail) return;
+    if (detail.startsWith("groups:")) {
+      const ids = new Set(detail.slice(7).split(","));
+      const open = shareableGroups.filter(group => group.notifications.some(item => ids.has(item.id)));
+      const keys = open.map(group => group.key);
+      const last = groups.findLastIndex(group => keys.includes(group.key));
+      if (last >= batches.end) restoreRange(0, Math.ceil((last + 1) / groupsPerPage) * groupsPerPage);
+      const focused = shareableGroups.find(group => group.notifications.some(item => item.id === focusedNotice));
+      if (focused && !keys.includes(focused.key)) clearExactNotice();
+      updateBookmark({ expandedGroups: keys });
+      setExpandedGroups(keys);
+      return;
+    }
+    if (!detail.startsWith("group:")) return;
     const [, open, id] = detail.split(":");
     const index = groups.findIndex(group => group.notifications.length > 1 && group.notifications.some(item => item.id === id));
     if (index < 0) return;
     if (index >= batches.end) restoreRange(0, Math.ceil((index + 1) / groupsPerPage) * groupsPerPage);
-    setGroupOpen(groups[index], open === "1", id);
+    setGroupOpen(groups[index], open === "1");
   });
   useEffect(() => {
     const follow = (event: Event) => followGroup(event);
@@ -603,7 +614,7 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
             const feedback = requestId ? crewFeedback[requestId] : undefined;
             return <NotificationStack key={group.key} group={group} read={read} entryNumbers={entryNumbers} categoryLabel={filters.find(([key]) => key === notification.category)?.[1] ?? ""} onOpen={handleNotificationClick} destination={item => notificationDestination(item, filter)}
               expanded={expandedGroups.includes(group.key) || (focusedNotice !== undefined && group.notifications.some(item => item.id === focusedNotice))} onExpandedChange={expanded => {
-                setGroupOpen(group, expanded, notification.id);
+                setGroupOpen(group, expanded);
               }}>
               {requestId && feedback?.state !== "resolved" ? <>
                 <div className={styles.crewActions}>

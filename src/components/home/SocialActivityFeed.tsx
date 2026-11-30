@@ -6,6 +6,7 @@ import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, use
 import { productHrefWithBrowseReturn } from "@/lib/catalog/product-return";
 import { socialActivityDemoItems } from "@/lib/home/demo-data";
 import { useVisibleMotion } from "@/components/home/useVisibleMotion";
+import { showPageChoice } from "@/lib/personal-demo/page-choice";
 
 type Platform = "x" | "facebook" | "instagram" | "tiktok";
 
@@ -53,6 +54,18 @@ export function SocialActivityFeed() {
   }, []);
   const [focusWithin, setFocusWithin] = useState(false);
   const [rotation, setRotation] = useState(0);
+  useEffect(() => {
+    function follow(event: Event) {
+      const detail = (event as CustomEvent<string>).detail;
+      const choice = platforms.find(item => detail === "social:" + item.id);
+      if (!choice) return;
+      setPlatform(choice.id);
+      setRotation(value => value + 1);
+      showPageChoice("social-activity-title", detail, false);
+    }
+    window.addEventListener("zl-demo-follow-page-detail", follow);
+    return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
+  }, []);
   const trackViewportRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef({ active: false, moved: false, wasPaused: false, startX: 0, scrollLeft: 0 });
   const canAnimate = useVisibleMotion(sectionRef);
@@ -155,7 +168,7 @@ export function SocialActivityFeed() {
       <div className="group relative z-10 flex h-[152px] gap-3 p-3">
         <nav aria-label="Filter social activity" className="flex w-[48px] shrink-0 flex-col items-center justify-center gap-1 py-1">
           {platforms.map((item) => (
-            <button key={item.id} type="button" onClick={() => { setPlatform(item.id); setRotation(value => value + 1); }} aria-label={item.label} aria-pressed={platform === item.id} className="grid h-9 w-9 place-items-center rounded-full border text-[12px] font-black transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" style={{ color: item.id === "x" ? "#071426" : "white", background: item.color, borderColor: platform === item.id ? "white" : "rgba(255,255,255,.12)", boxShadow: platform === item.id ? `0 0 0 2px #071426, 0 0 0 4px ${item.color}` : "none" }}>
+            <button key={item.id} type="button" onClick={() => { setPlatform(item.id); setRotation(value => value + 1); showPageChoice("social-activity-title", "social:" + item.id, true); }} aria-label={item.label} aria-pressed={platform === item.id} className="grid h-9 w-9 place-items-center rounded-full border text-[12px] font-black transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300" style={{ color: item.id === "x" ? "#071426" : "white", background: item.color, borderColor: platform === item.id ? "white" : "rgba(255,255,255,.12)", boxShadow: platform === item.id ? `0 0 0 2px #071426, 0 0 0 4px ${item.color}` : "none" }}>
               <PlatformIcon platform={item.id} />
             </button>
           ))}

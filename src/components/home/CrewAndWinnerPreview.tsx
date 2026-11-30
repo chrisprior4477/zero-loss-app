@@ -7,6 +7,7 @@ import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useLayou
 import styles from "./CrewAndWinnerPreview.module.css";
 import popupStyles from "@/components/layout/responsive-popup.module.css";
 import { SharedPicksConcept } from "./SharedPicksConcept";
+import { showPageChoice } from "@/lib/personal-demo/page-choice";
 import { CrewDiscoveryPanel } from "./CrewDiscoveryDialog";
 import { addSampleCrewPreview, featuredCrewPeople, useSampleCrewPreviews } from "@/lib/crew/sample-preview";
 
@@ -118,6 +119,8 @@ export function CrewAndWinnerPreview() {
       const target = event.target;
       if (!(target instanceof Node)) return;
       if (activityPanelRef.current?.contains(target) || selectedPersonRef.current?.contains(target) || crewSearchButtonRef.current?.contains(target)) return;
+      if (document.getElementById("find-your-crew-heading")?.dataset.demoChosenDetail?.startsWith("crew:"))
+        showPageChoice("find-your-crew-heading", "crew:closed", true);
       setSelectedCrew(null);
       setCrewSearchOpen(false);
     };
@@ -223,13 +226,35 @@ export function CrewAndWinnerPreview() {
   }
 
   function closeCrewSearch() {
+    if (document.getElementById("find-your-crew-heading")?.dataset.demoChosenDetail?.startsWith("crew:discovery:"))
+      showPageChoice("find-your-crew-heading", "crew:closed", true);
     setCrewSearchOpen(false);
   }
 
   function toggleCrewPrizes(name: (typeof people)[number]["name"]) {
     setCrewSearchOpen(false);
-    setSelectedCrew((current) => current === name ? null : name);
+    const next = selectedCrew === name ? null : name;
+    setSelectedCrew(next);
+    showPageChoice("find-your-crew-heading", "crew:" + (next ?? "closed"), true);
   }
+
+  useEffect(() => {
+    function follow(event: Event) {
+      const detail = (event as CustomEvent<string>).detail;
+      if (detail.startsWith("crew:discovery:")) {
+        setSelectedCrew(null);
+        setCrewSearchOpen(true);
+        return;
+      }
+      const choice = people.find(person => detail === "crew:" + person.name);
+      if (!choice && detail !== "crew:closed") return;
+      setCrewSearchOpen(false);
+      setSelectedCrew(choice?.name ?? null);
+      showPageChoice("find-your-crew-heading", detail, false);
+    }
+    window.addEventListener("zl-demo-follow-page-detail", follow);
+    return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
+  }, []);
 
   return (
     <div className={styles.wrap}>

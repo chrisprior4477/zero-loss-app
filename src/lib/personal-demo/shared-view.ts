@@ -1,4 +1,5 @@
-import { depositRequestKeyPattern } from "../payments/provider";
+import { depositRequestKeyPattern, isFundingAmount } from "../payments/provider";
+import { productBrowseReturnPath } from "../catalog/product-return";
 import { shareUuid } from "../sharing/saved-shares";
 import { readLedgerView } from "./ledger-view";
 import { validPurchaseDetail } from "./purchase-view";
@@ -69,6 +70,29 @@ const keys = new Set([
 ]);
 const origin = "https://demo.invalid";
 
+function sharedShoppingReturn(value: string) {
+  if (value.split("?")[0] === "/account/favorites") {
+    const favorite = productBrowseReturnPath(value);
+    if (!favorite) return null;
+    const params = new URL(favorite, origin).searchParams;
+    if (!params.has("item") && !params.has("share")) return null;
+    return sharedDestination(favorite);
+  }
+  return isPublicShoppingOrigin(value) ? sharedDestination(value) : null;
+}
+
+/** Detach the public product from the wallet that the visitor just left. */
+export function detachedProductPath(href: string) {
+  const url = new URL(href, origin);
+  const clean = new URL(url.pathname, origin);
+  const from = url.searchParams.get("from");
+  if (from && isPublicShoppingOrigin(from) && productBrowseReturnPath(from)) clean.searchParams.set("from", from);
+  const quantity = parseEntryQuantity(url.searchParams.get("quantity"));
+  if (quantity !== null) clean.searchParams.set("quantity", String(quantity));
+  if (/^#(?:product-[a-z-]+|entry-checkout)$/.test(url.hash)) clean.hash = url.hash;
+  return clean.pathname + clean.search + clean.hash;
+}
+
 export function sharedDestination(input: string): string | null {
   if (input.length > 4096 || !input.startsWith("/") || /[\\\u0000-\u001f]/.test(input)) return null;
   let url: URL;
@@ -78,6 +102,11 @@ export function sharedDestination(input: string): string | null {
     return null;
   }
   if (url.origin !== origin) return null;
+  if (url.pathname === "/" && ["#social-activity-title", "#marketplace-activity", "#find-your-crew-heading"].includes(url.hash)) {
+    url.searchParams.delete("crew-search");
+    const home = productBrowseReturnPath(url.pathname + url.search + url.hash);
+    if (home && home.length <= 600) return home;
+  }
   if (url.pathname === "/free-entry") {
     // Only the public instruction sheet follows. The print preview, form
     // fields, account reference and invitation parameters stay on this device.
@@ -88,7 +117,7 @@ export function sharedDestination(input: string): string | null {
     const quantity = parseEntryQuantity(url.searchParams.get("quantity"));
     if (quantity !== null) sheet.searchParams.set("quantity", String(quantity));
     const from = url.searchParams.get("from");
-    const browse = from && isPublicShoppingOrigin(from) ? sharedDestination(from) : null;
+    const browse = from && sharedShoppingReturn(from);
     if (browse) sheet.searchParams.set("from", browse);
     if (url.hash === "#free-entry-intro") sheet.hash = url.hash;
     if ((sheet.pathname + sheet.search + sheet.hash).length > 600) sheet.searchParams.delete("from");
@@ -111,16 +140,22 @@ export function sharedDestination(input: string): string | null {
         (shareUuid.test(url.searchParams.get("rewardId") ?? "") || /^[a-zA-Z0-9_-]{1,90}$/.test(url.searchParams.get("order") ?? "")))
       result.searchParams.set(key, value);
     if ((key === "from" && url.pathname.startsWith("/items/") ||
-         (key === "browse" || key === "rewardBrowse") && url.pathname === "/account/wallet") && isPublicShoppingOrigin(value)) {
-      const browse = sharedDestination(value);
+         (key === "browse" || key === "rewardBrowse") && wallet)) {
+      const browse = sharedShoppingReturn(value);
       if (browse) result.searchParams.set(key, browse);
     }
     if (key === "focusReward" && url.pathname === "/account/orders" && shareUuid.test(value))
+      result.searchParams.set(key, value);
+    if (wallet && key === "depositWeek" && url.searchParams.get("view") === "history" && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(value + "T00:00:00Z").getUTCDay() === 1)
       result.searchParams.set(key, value);
     if (key === "weeklyDeposit" && url.pathname === "/account/wallet" && depositRequestKeyPattern.test(value))
       result.searchParams.set(key, value);
     if (key === "offer" && url.pathname === "/account/declined-offers" && shareUuid.test(value))
       result.searchParams.set(key, value);
+    if (key === "rewardPrize" && url.pathname === "/account/declined-offers" && url.searchParams.get("from") === "expired-rewards" &&
+        value.length <= 150 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)) result.searchParams.set(key, value);
+    if (wallet && (url.searchParams.get("rewards") === "expired" || url.searchParams.get("rewardHistory") === "1") && (key === "expiredEntry" || key === "expiredFocus") &&
+        /^ent_[a-f0-9]{32}$/.test(value)) result.searchParams.set(key, value);
     if (key === "card" && url.pathname === "/account/wallet" && shareUuid.test(value))
       result.searchParams.set(key, value);
     if (key === "share" && url.pathname === "/account/favorites" && url.searchParams.get("tab") === "shared" && shareUuid.test(value))
@@ -138,15 +173,6 @@ export function sharedDestination(input: string): string | null {
       result.searchParams.set(key, value);
     if (url.pathname === "/account/favorites" && ((key === "item" && /^[a-z0-9-]{1,120}$/.test(value)) || (key === "watch" && value === "1")))
       result.searchParams.set(key, value);
-    if (url.pathname.startsWith("/items/") && key === "from" && /^\/account\/favorites\?item=[a-z0-9-]+(?:&watch=1)?$/.test(value))
-      result.searchParams.set(key, value);
-    if (key === "from" && url.pathname.startsWith("/items/") && value.startsWith("/account/favorites?")) {
-      const favorite = new URL(value, origin);
-      if (favorite.searchParams.get("tab") === "shared" && shareUuid.test(favorite.searchParams.get("share") ?? "")) {
-        const receipt = sharedDestination(value);
-        if (receipt) result.searchParams.set(key, receipt);
-      }
-    }
     if ((key === "fromUpdates" && value === "1") || (key === "updateCategory" && /^(wins|options|entries|support|shared|saved)$/.test(value)))
       result.searchParams.set(key, value);
     if (key === "q" && url.pathname === "/browse" && value.trim() && !invalidCatalogSearch(value) &&
@@ -221,7 +247,8 @@ export function validSharedFilter(value: string) {
 function validPageDetail(url: string, detail: string) {
   const path = url.split(/[?#]/)[0];
   if (path.startsWith("/account/purchase-options/")) return validPurchaseDetail(detail.replace(/:info$/, ""));
-  if (path === "/") return /^bundle:[0-9a-z]{48}:(?:[0-9a-z]{2}){0,5}:[012]$/.test(detail) || /^marketplace:[a-z0-9-]{1,120}$/.test(detail);
+  if (path === "/") return /^bundle:[0-9a-z]{48}:(?:[0-9a-z]{2}){0,5}:[012]$/.test(detail) || /^marketplace:[a-z0-9-]{1,120}$/.test(detail) ||
+    /^social:(x|instagram|tiktok|facebook)$/.test(detail) || /^crew:(?:discovery:)?(closed|Maya|Daniel|Ari|Leo|Claire|Marcus|Mateo|Nora|Samir|Jules|Tessa|Andre|Sofia|Owen)$/.test(detail);
   if (path.startsWith("/items/")) {
     if (/^photo:\d{1,3}$/.test(detail)) return true;
     const [quantity, photo, extra] = detail.split("~");
@@ -233,11 +260,21 @@ function validPageDetail(url: string, detail: string) {
     const [list, quantity, ...extra] = parts;
     return /^tickets:[01]$/.test(list) && !extra.length && (quantity === undefined || readEntrySelectionMark(quantity) !== null);
   }
-  if (path === "/account/wallet") return readLedgerView(detail) !== null;
-  if (path === "/account/notifications") return /^group:[01]:(?:active-ent_[a-f0-9]{32}|wallet-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.test(detail);
+  if (path === "/account/wallet") return readLedgerView(detail) !== null || readFundingSelection(detail) !== null;
+  if (path === "/account/notifications") return (detail.startsWith("groups:") && detail.length <= 1048576 &&
+    (detail === "groups:" || detail.slice(7).split(",").every(validGroupNotice))) ||
+    (/^group:[01]:/.test(detail) && validGroupNotice(detail.slice(8)));
   if (path === "/account/orders") return /^order:(closed|[a-zA-Z0-9_-]{1,125})$/.test(detail);
   if (path === "/faq") return /^faq:(all|entries|wallet|rewards|account|support):(?:[01]{1,125}|s:[A-Za-z0-9+/]{0,128}={0,2})$/.test(detail);
   return false;
+}
+export function validGroupNotice(id: string) {
+  return /^active-ent_[a-f0-9]{32}$/.test(id) || (id.startsWith("wallet-") && shareUuid.test(id.slice(7)));
+}
+export function readFundingSelection(detail: string) {
+  if (!/^funding:[1-9]\d*00$/.test(detail)) return null;
+  const cents = Number(detail.slice(8));
+  return isFundingAmount(cents) ? cents : null;
 }
 export const SHARED_DECLINE_RESULT = "zl-demo-decline-result";
 export const SHARED_SHOPPING_DESTINATION = "zl-demo-shopping-destination";

@@ -30,6 +30,9 @@ import { useDialogBack } from "@/components/account/useDialogBack";
 import { DeleteCardToast } from "./DeleteCardToast";
 import { FundingCardPicker } from "./FundingCardPicker";
 import { WalletRollerPicker } from "./WalletRollerPicker";
+import { getDepositWeeks } from "@/lib/payments/deposit-weeks";
+import { readFundingSelection } from "@/lib/personal-demo/shared-view";
+import { showPageChoice } from "@/lib/personal-demo/page-choice";
 import { WholeDollarToast } from "./WholeDollarToast";
 import { MobileCardCamera } from "./MobileCardCamera";
 import styles from "./wallet-overview.module.css";
@@ -315,10 +318,28 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
     } catch { /* The review still works without tab storage. */ }
     clearConfirmation();
     showConfirmation();
+    commitSharedAmount(amount);
     if (personalDemo) window.dispatchEvent(new CustomEvent("zl-demo-funding-review", { detail: Number(amount) }));
   }
   const beforePaymentError = state.status === "error" && state.beforePayment === true;
   const locked = !ready || pending || (!beforePaymentError && (recovered || state.status !== "idle"));
+  function commitSharedAmount(value: string) {
+    if (personalDemo && !locked && readFundingSelection("funding:" + value) !== null)
+      showPageChoice(amountSection, "funding:" + value, true);
+  }
+  useEffect(() => {
+    if (!personalDemo || locked || confirmationOpen || recoveryOnly || manageCards || editingCard || showWholeDollarNotice) return;
+    function follow(event: Event) {
+      const cents = readFundingSelection((event as CustomEvent<string>).detail);
+      if (cents === null || document.activeElement?.id === "demo-funding-custom-amount") return;
+      const value = String(cents);
+      setAmount(value);
+      setCustomAmount(presetAmounts.includes(value) ? "" : String(cents / 100));
+      showPageChoice(amountSection, "funding:" + value, false);
+    }
+    window.addEventListener("zl-demo-follow-page-detail", follow);
+    return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
+  }, [personalDemo, locked, confirmationOpen, recoveryOnly, manageCards, editingCard, showWholeDollarNotice, amountSection]);
   const restoredReview = useRef(false);
   useEffect(() => {
     if (restoredReview.current || locked || blocked || cardUnavailable || !confirmation.current) return;
@@ -682,9 +703,9 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
       {!recoveryOnly ? <FundingCardPicker tokens={visibleTokens} value={selectedToken} disabled={locked || cardUnavailable} onChange={chooseDepositCard} /> : null}
       <div className={styles.fundingAmounts}>
       <WalletRollerPicker id="demo-funding-amount" label="Amount (USD)" placeholder="Choose an amount" options={presetChoices}
-        value={selectedPreset} onChange={value => { setAmount(value); setCustomAmount(""); }} disabled={locked} />
+        value={selectedPreset} onChange={value => { setAmount(value); setCustomAmount(""); commitSharedAmount(value); }} disabled={locked} />
       <label className={styles.fundingAmountLabel} htmlFor="demo-funding-custom-amount">Add specific amount (USD)
-        <input id="demo-funding-custom-amount" type="text" inputMode="numeric" autoComplete="off" placeholder="Enter a whole-dollar amount" aria-invalid={!amountIsValid} aria-describedby={!amountIsValid ? "funding-amount-error" : undefined} value={customAmount ? `$${customAmount}` : ""} onKeyDown={event => { if (event.key === "Enter" && !recoveryOnly) { event.preventDefault(); openConfirmation(); } }} onChange={event => {
+        <input id="demo-funding-custom-amount" type="text" inputMode="numeric" autoComplete="off" placeholder="Enter a whole-dollar amount" aria-invalid={!amountIsValid} aria-describedby={!amountIsValid ? "funding-amount-error" : undefined} value={customAmount ? `$${customAmount}` : ""} onBlur={() => { if (customAmount) commitSharedAmount(amount); }} onKeyDown={event => { if (event.key === "Enter" && !recoveryOnly) { event.preventDefault(); openConfirmation(); } }} onChange={event => {
           const dollars = event.target.value.replace(/^\$/, "");
           if (dollars.includes(".") && !customAmount.includes(".")) {
             let acknowledged = wholeDollarAcknowledged.current;
@@ -866,7 +887,7 @@ export function DemoFundingForm({ requestKey, blocked = false, requests = noRequ
   </>;
 }
 
-export function DemoFundingRequests({ walletId, requests, focusRequest, focusAction, hiddenIds = [], hideArchived = false, canResetDemoHistory = false, timeZone }: { walletId?: string; requests: DemoFundingRequest[] | null; focusRequest?: string; focusAction?: "receipt"; hiddenIds?: string[]; hideArchived?: boolean; canResetDemoHistory?: boolean; timeZone?: string }) {
+export function DemoFundingRequests({ walletId, requests, sharedWeek, focusRequest, focusAction, hiddenIds = [], hideArchived = false, canResetDemoHistory = false, timeZone }: { walletId?: string; requests: DemoFundingRequest[] | null; sharedWeek?: string; focusRequest?: string; focusAction?: "receipt"; hiddenIds?: string[]; hideArchived?: boolean; canResetDemoHistory?: boolean; timeZone?: string }) {
   const locale = useAccountLocale();
   const [showArchived, setShowArchived] = useState(false);
   const desktop = useMenuViewport() === "desktop";
@@ -920,7 +941,8 @@ export function DemoFundingRequests({ walletId, requests, focusRequest, focusAct
   const visibleRequests = includeArchived ? requests : requests?.filter(request => !hidden.has(request.id));
   const needsCheck = (request: DemoFundingRequest) => request.reconciliation !== "reconciled" && !hidden.has(request.id);
   const depositsToCheck = visibleRequests?.filter(needsCheck) ?? [];
-  const displayRequests = visibleRequests?.filter(request => !needsCheck(request));
+  const week = !desktop && sharedWeek && !focusRequest && visibleRequests ? getDepositWeeks(visibleRequests, new Date().toISOString(), timeZone)?.weeks.find(row => new Date(row.start).toISOString().slice(0, 10) === sharedWeek) : undefined;
+  const displayRequests = week ? week.receipts : visibleRequests?.filter(request => !needsCheck(request));
   if (desktop) displayRequests?.sort((a, b) =>
     Date.parse(b.postedAt ?? b.created_at) - Date.parse(a.postedAt ?? a.created_at) || b.id.localeCompare(a.id));
   const count = displayRequests?.length ?? 0;
@@ -1020,7 +1042,7 @@ export function DemoFundingRequests({ walletId, requests, focusRequest, focusAct
   }
   return <section id="payment-deposits" className={styles.fundingRequests} aria-labelledby="payment-deposits-heading">
     {!focusRequest || !focusId ? <AccountSettingsLandingScroll target="payment-deposits" focusTarget={focusRequest && requests && dismissedArchiveReturn !== focusRequest ? "unavailable-deposit-receipt" : "payment-deposits-heading"} allScreens restrictToTargetHash /> : null}
-    <div className={styles.depositHeading}><h2 id="payment-deposits-heading" tabIndex={-1}>Payment deposits</h2><Link href="/" className={styles.depositShoppingButton}>Continue shopping</Link></div>
+    <div className={styles.depositHeading}><h2 id="payment-deposits-heading" tabIndex={-1}>Payment deposits{week ? " · " + week.label : ""}</h2><Link href="/" className={styles.depositShoppingButton}>Continue shopping</Link></div>
     <p className="mt-2 text-sm text-[#b5cce4]">Deposits are separate from posted ledger credits. Check an interrupted deposit here.</p>
     {focusRequest && requests && !focusId && dismissedArchiveReturn !== focusRequest ? <p id="unavailable-deposit-receipt" role="status" tabIndex={-1} className="mt-3 text-sm text-amber-100">This deposit receipt is unavailable. You can still browse your payment deposits below.</p> : null}
     {depositsToCheck.length > 0 && <section className={styles.depositsToCheck} aria-labelledby="deposits-to-check-heading">

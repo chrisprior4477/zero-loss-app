@@ -4,6 +4,7 @@ import { WeeklyDeposits } from "./WeeklyDeposits";
 import type { DemoFundingRequest } from "@/lib/payments/demo-provider";
 
 vi.mock("@/components/layout/useMenuViewport", () => ({ useMenuViewport: () => "desktop" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 afterEach(cleanup);
 
 const request = (id: string, amount: number): DemoFundingRequest => ({

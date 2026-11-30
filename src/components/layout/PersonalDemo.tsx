@@ -7,7 +7,8 @@ import { useDialogBack } from "@/components/account/useDialogBack";
 import { SharedDemoView } from "./SharedDemoView";
 import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
 import { OPEN_PRIVATE_DEMO, OPEN_TRY_TOGETHER, usePersonalDemoGuest } from "./PersonalDemoSession";
-import type { DemoView, ViewMessage } from "@/lib/personal-demo/shared-view";
+import { detachedProductPath, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
+import { clearViewedProduct, rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import styles from "./personal-demo.module.css";
 
 type Notice = { kind: "ended" | "connected" | "declined"; code?: string; balance?: number };
@@ -30,7 +31,7 @@ type Demo = {
   sharedCode?: string;
 };
 type Panel = "" | "menu" | "device" | "entry" | "wait" | "approve" | "join" | "end" | "ended" | "tip" | "share" | "opening" | "invite-ended" | "registered-invite";
-type CopyResult = { personal: boolean; manual: string | null };
+type CopyResult = { personal: boolean; manual: string | null; expired?: boolean };
 const site = "https://zero-loss-app-git-openai-homepage-experiment-zero-loss.vercel.app/";
 const money = (cents: number) =>
   new Intl.NumberFormat("en-US", {
@@ -244,12 +245,25 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       const ended = data.notice?.kind === "ended" && previous?.notice?.kind !== "ended";
       const leftInAnotherTab = action === "state" && previous?.guest && !data.guest && previous.code !== data.code && !ended;
       const returning = action === "home" || (action === "leave" && previous?.guest) || leftInAnotherTab;
+      if (previous?.code === data.code && previous.sharing && !data.sharing && action === "state")
+        setCopied(last => last?.personal ? { personal: true, manual: null, expired: true } : last);
       if (returning) {
         try { sessionStorage.setItem(returnNoticeKey, JSON.stringify({ code: data.code, action, at: Date.now() })); } catch {}
       }
       if ((returning || ended) && location.pathname === "/support" && location.search) {
         location.replace("/support#report-problem");
         return;
+      }
+      if ((returning || ended) && location.pathname.startsWith("/items/")) {
+        const destination = detachedProductPath(location.href);
+        clearViewedProduct();
+        rememberResultOrigin(location.pathname.slice(7), null);
+        if (destination !== location.pathname + location.search + location.hash) {
+          document.body.inert = true;
+          window.addEventListener("pageshow", () => location.reload(), { once: true });
+          location.replace(destination);
+          return;
+        }
       }
       if ((returning || ended) && location.pathname.startsWith("/account")) {
         const slug = location.pathname.match(/^\/account\/purchase-options\/([a-z0-9-]+)$/)?.[1] ?? new URLSearchParams(location.search).get("reward");
@@ -393,7 +407,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         }
         const token = incomingToken.current;
         if (first && !hasDemoAccount && !token) router.refresh();
-        if (token && invite.current === token) setPanel(old => old || invitationPanel.current);
+        if (token && invite.current === token) {
+          setPanel(old => old === "opening" || !old ? invitationPanel.current : old);
+          if (invitationPanel.current === "invite-ended") setError("");
+        }
         const checkingOpenInvite = token === invite.current && invitationPanel.current === "join" && Date.now() - lastInspection >= 3500;
         if (token && (invite.current !== token || checkingOpenInvite)) {
           lastInspection = Date.now();
@@ -960,8 +977,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             )}
             {panel === "invite-ended" && (
               <>
-                <p>{demo?.guest ? "You’re still sharing demo " + demo.code + "." : "You can still explore Zero Loss with your own demo wallet."}</p>
-                <button type="button" onClick={close}>{demo?.guest ? "Return to demo " + demo.code : "Try Zero Loss on my own"}</button>
+                <p>{demo?.guest ? "You’re still sharing demo " + demo.code + "." : demo?.paired ? "Your devices are still connected to the same demo wallet." : demo?.guests ? "Your guests are still connected to your demo wallet." : "You can still explore Zero Loss with your own demo wallet."}</p>
+                <button type="button" onClick={close}>{demo?.guest ? "Return to demo " + demo.code : demo && (demo.paired || demo.guests > 0) ? "Continue in demo " + demo.code : "Try Zero Loss on my own"}</button>
                 {demo?.guest && <button type="button" disabled={busy} onClick={() => void act("leave")}>Leave shared demo {demo.code}</button>}
               </>
             )}
@@ -979,7 +996,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                 </button>
               </>
             )}
-            {copied && (
+            {copied?.expired && <p ref={copyFeedback} className={styles.status} role="status">Sharing ended. Your copied demo link has expired.</p>}
+            {copied && !copied.expired && (
               <div ref={copyFeedback} className={styles.confirmation} role="status">
                 <strong>
                   {copied.manual

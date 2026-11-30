@@ -41,7 +41,7 @@ function ReceiptDetails({ request, timeZone, open, onClose }: { request: DemoFun
     <p>Payment &amp; credit matched</p><p>Request {request.id}</p><DepositCreditLink request={request} fromWeek timeZone={timeZone} /></details>;
 }
 
-type ChartProps = { requests: DemoFundingRequest[] | null; hiddenIds?: string[]; hideArchived?: boolean; asOf: string; timeZone?: string; restoreReceipt?: string };
+type ChartProps = { sharedWeek?: string; personalDemo?: boolean; requests: DemoFundingRequest[] | null; hiddenIds?: string[]; hideArchived?: boolean; asOf: string; timeZone?: string; restoreReceipt?: string };
 
 export function WeeklyDeposits(props: ChartProps) {
   const viewport = useMenuViewport();
@@ -59,7 +59,11 @@ function MobileReceiptReturn({ requestKey }: { requestKey?: string }) {
       if (destination) router.replace(destination, { scroll: false });
       else if (location.hash === "#weekly-deposit-heading") {
         // The mobile receipts are already mounted. Use their normal hash landing.
-        window.history.replaceState(window.history.state, "", "/account/wallet?view=history&panel=deposits#payment-deposits");
+        const destination = new URL(location.href);
+        destination.searchParams.set("view", "history");
+        destination.searchParams.set("panel", "deposits");
+        destination.hash = "payment-deposits";
+        window.history.replaceState(window.history.state, "", destination);
         window.dispatchEvent(new HashChangeEvent("hashchange"));
       }
     }
@@ -78,14 +82,26 @@ function depositListReceiptHref(key: string) {
   return `/account/wallet?view=history&panel=deposits&depositRow=${encodeURIComponent(key)}#payment-deposits`;
 }
 
-function DepositChart({ requests, hiddenIds, hideArchived, asOf, timeZone, restoreReceipt }: ChartProps) {
+function DepositChart({ requests, hiddenIds, hideArchived, asOf, timeZone, restoreReceipt, sharedWeek, personalDemo }: ChartProps) {
+  const router = useRouter();
   const [openReceipt, setOpenReceipt] = useState<string | null>(null);
   const chart = useMemo(() => {
     if (!requests) return null;
     const hidden = new Set(hiddenIds);
     return getDepositWeeks(requests.filter(r => !hidden.has(r.id)), asOf, timeZone);
   }, [requests, hiddenIds, asOf, timeZone]);
-  const [openWeek, setOpenWeek] = useState<number | null>(null);
+  const [openWeek, setOpenWeek] = useState<number | null>(() => chart?.weeks.find(week => new Date(week.start).toISOString().slice(0, 10) === sharedWeek)?.start ?? null);
+  function selectWeek(start: number) {
+    const next = start === openWeek ? null : start;
+    setOpenWeek(next);
+    if (!personalDemo) return;
+    const url = new URL(location.href);
+    url.searchParams.delete("weeklyDeposit");
+    if (next === null) url.searchParams.delete("depositWeek");
+    else url.searchParams.set("depositWeek", new Date(next).toISOString().slice(0, 10));
+    url.hash = "weekly-deposit-heading";
+    router.replace(url.pathname + url.search + url.hash, { scroll: false });
+  }
   const [restoredReceipt, setRestoredReceipt] = useState<string | null>(null);
   const dismissedReceipt = useRef<string | null>(null);
   function dismissRestoredReceipt() {
@@ -126,7 +142,7 @@ function DepositChart({ requests, hiddenIds, hideArchived, asOf, timeZone, resto
         {chart.weeks.map(week => <div key={week.start}>
           <button type="button" className={styles.weekBar} disabled={!week.receipts.length} aria-expanded={openWeek === week.start}
             aria-label={`${week.label}, ${formatDepositTotal(week.cents)} in posted deposits`}
-            onClick={() => setOpenWeek(openWeek === week.start ? null : week.start)}>
+            onClick={() => selectWeek(week.start)}>
             <span>{week.label}</span><span className={styles.barTrack} aria-hidden="true"><i style={{ width: `${100 * Number(week.cents) / largest}%` }} /></span><b>{formatDepositTotal(week.cents)}</b>
           </button>
           {openWeek === week.start && <div className={styles.weekDetails}>{week.receipts.map(request => <ReceiptDetails key={request.id} request={request} timeZone={timeZone} open={restoredReceipt === request.idempotencyKey ? true : undefined} onClose={restoredReceipt === request.idempotencyKey ? dismissRestoredReceipt : undefined} />)}</div>}
