@@ -285,6 +285,19 @@ test("fresh decline and restore states remain authoritative after a local respon
   fireEvent.click(screen.getByRole("button", { name: "Available 1" }));
   expect(screen.getByText("Viewed")).toBeTruthy();
 });
+test("another visitor's undo can arrive before the first decline appears in a list snapshot", async () => {
+  const viewed = { ...share, viewedAt: "2026-11-30T12:20:00Z" };
+  const props = { accountId: "shared-room", initialTab: "shared" as const, availability: null, initialAlerts: {}, emailEnabled: true };
+  window.history.replaceState({}, "", "/account/favorites?tab=shared");
+  const view = render(<FavoritesView {...props} initialShares={[viewed]} />);
+  fireEvent.click(screen.getByRole("button", { name: /View prize/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Decline this share" }));
+  await screen.findByRole("heading", { name: "No available shares" });
+  mocks.readState.mockResolvedValue(viewed);
+  view.rerender(<FavoritesView {...props} initialShares={[{ ...viewed }]} />);
+  await screen.findByRole("button", { name: /View prize/ });
+  expect(screen.getByRole("button", { name: "Declined 0" })).toBeTruthy();
+});
 test("unavailable shared history does not hide personal favorites", () => {
   show({ initialShares: null }); expect(screen.getByRole("button", { name: "Nike Men's Court Shot Shoes" })).toBeTruthy();
   fireEvent.click(screen.getByRole("tab", { name: /Shared with You/ })); expect(screen.getByRole("alert").textContent).toMatch(/couldn’t be loaded/);

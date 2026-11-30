@@ -55,7 +55,7 @@ export function SharedProductControls({ slug, initial, signedIn, browseReturnHre
     previousReview.current = dialogKind;
     setDialogKind(null);
   }, busy, true, false, "shared-prize-review", () => {
-    if (!signedIn || context?.own) return;
+    if ((context && !signedIn) || context?.own) return;
     const review = previousReview.current;
     if (review === "options" || review === "leave" && context?.receiving || review === "rejoin" && context && !context.receiving) setDialogKind(review);
   });
@@ -125,6 +125,18 @@ export function SharedProductControls({ slug, initial, signedIn, browseReturnHre
     setMessage(unconfirmedChoice ? "Check your previous save before changing these choices." : "");
     setDialogKind("options");
   }
+  function reviewMembership() {
+    if (!context) {
+      setSaveFailed(false);
+      setLegacyCrew(true);
+      setMessage("This older link doesn’t identify a Crew.");
+    } else if (!signedIn) {
+      signIn("membership");
+    } else {
+      setChoiceFailed(false);
+      setDialogKind(context.receiving ? "leave" : "rejoin");
+    }
+  }
   async function save(receiving: boolean | null, sharing: boolean | null, checkOnly = false) {
     if (!context || busy || (unconfirmedChoice && !checkOnly)) return;
     if (receiving === null && sharing === null) { setDialogKind(null); return; }
@@ -167,8 +179,8 @@ export function SharedProductControls({ slug, initial, signedIn, browseReturnHre
     {context ? <p>Shared by <strong>{context.sender}</strong>{context.demo ? " · Demo share" : context.isGroup ? ` · ${context.scope}` : ""}</p> : <p>A pick shared with you</p>}
     <div className={styles.buttons}>
       {!fromSavedShare ? <button ref={saveTrigger} aria-describedby={saveFailed && !dialogKind ? statusId : undefined} type="button" disabled={savingItem} onClick={() => void saveItem()}>{savingItem ? "Saving…" : "Save to Shared with You"}</button> : null}
-      {context || !fromSavedShare ? <button type="button" disabled={busy} onClick={() => { if (!signedIn) signIn("membership"); else if (context) { setChoiceFailed(false); setDialogKind(context.receiving ? "leave" : "rejoin"); } else { setSaveFailed(false); setLegacyCrew(true); setMessage("This older link doesn’t identify a Crew."); } }}>{context?.receiving ? `Leave ${scope}` : `${context?.hasChoice ? "Rejoin" : "Join"} ${scope}`}</button> : null}
-      <button type="button" onClick={() => { if (!signedIn) signIn("options"); else openChoices(); }}>Sharing options</button>
+      {context || !fromSavedShare ? <button type="button" disabled={busy} onClick={reviewMembership}>{context?.receiving ? `Leave ${scope}` : `${context?.hasChoice ? "Rejoin" : "Join"} ${scope}`}</button> : null}
+      <button type="button" onClick={() => { if (context && !signedIn) signIn("options"); else openChoices(); }}>Sharing options</button>
     </div>
     {message && !dialogKind ? <p id={statusId} role="status" className={styles.status}>{message}{legacyCrew ? <> <Link href="/account/crew" className="underline">Open Your Crew</Link></> : null}</p> : null}
     <dialog data-demo-private-review ref={dialog} className={`${styles.dialog} ${popupStyles.dialog}`} onCancel={event => { event.preventDefault(); if (!busy) setDialogKind(null); }} onKeyDown={containDialogTab} aria-labelledby="shared-choice-heading">

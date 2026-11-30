@@ -166,6 +166,23 @@ export function FavoritesView({ accountId, availability, hiddenSlugs, notificati
   useLayoutEffect(() => { shareSnapshot.current = initialShares; }, [initialShares]);
 
   useEffect(() => {
+    if (!accountId || !initialShares || shareBusy) return;
+    let active = true;
+    for (const share of initialShares) {
+      const localDecision = shareOverrides[share.id]?.declinedAt;
+      if (localDecision === undefined || localDecision === share.declinedAt) continue;
+      // Another visitor can undo a decline before this screen sees its own first save.
+      // Verify a conflicting list against the receipt rather than keeping the local choice indefinitely.
+      void readReceivedProductState(share.id).then(latest => {
+        if (!active || !latest || latest.declinedAt === localDecision) return;
+        setShareOverrides(current => current[share.id]?.declinedAt === localDecision
+          ? { ...current, [share.id]: { ...current[share.id], declinedAt: latest.declinedAt } } : current);
+      }).catch(() => { /* Keep the confirmed decision until the next list can verify it. */ });
+    }
+    return () => { active = false; };
+  }, [accountId, initialShares, shareBusy, shareOverrides]);
+
+  useEffect(() => {
     if (initialShares === null) return;
     const server = new Map(initialShares.map(share => [share.id, share]));
     // Keep only fields whose local save has not appeared in the server snapshot.

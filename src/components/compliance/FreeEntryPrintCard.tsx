@@ -181,6 +181,7 @@ export function FreeEntryPrintCard({ offeringTitle, offeringSlug, intro, footer,
   }, [printPreview]);
 
   const printName = name.trim().slice(0, 80);
+  const edited = name !== initialLegalName || accountReference !== initialAccountReference;
   const blankSample = !printName || !validAccountReference;
   const printAccount = validAccountReference ? cleanAccountReference : missingPrintAccount;
   if (printPreview) return <FreeEntryPrintSheet offering={offeringSlug} title={offeringTitle}
@@ -188,7 +189,7 @@ export function FreeEntryPrintCard({ offeringTitle, offeringSlug, intro, footer,
     reference={reference} blankSample={blankSample} back={<button type="button" ref={backButton} onClick={closePrintPreview}
       className="inline-flex min-h-8 items-center text-sm font-bold text-cyan-300 hover:text-white sm:min-h-0">← Back to entry instructions</button>} />;
 
-  return <div className="amo-free-entry-page min-h-screen bg-[#00132e] px-4 py-10 text-white sm:px-7">
+  return <div data-demo-postcard-draft={edited || undefined} className="amo-free-entry-page min-h-screen bg-[#00132e] px-4 py-10 text-white sm:px-7">
     <div className="mx-auto max-w-4xl">
     {intro}
     <div className="print:hidden grid gap-4 rounded-2xl border border-white/15 bg-white/5 p-5 sm:grid-cols-2">
@@ -196,7 +197,7 @@ export function FreeEntryPrintCard({ offeringTitle, offeringSlug, intro, footer,
       <div><label className="block text-sm font-bold">Zero Loss account reference<input value={accountReference} aria-invalid={invalidAccountReference || undefined} aria-describedby={invalidAccountReference ? accountErrorId : undefined} maxLength={80} onChange={(event) => updateDraft(name, event.target.value)} readOnly={Boolean(initialAccountReference)} placeholder="Sign in to fill your reference" className="mt-2 w-full rounded-xl border border-white/20 bg-[#00132e] px-3 py-2.5 font-normal text-white" /></label>
         {invalidAccountReference ? <p id={accountErrorId} role="status" className="mt-2 text-sm text-amber-200">Enter a valid demo account reference, or sign in to fill it automatically.</p> : null}
         {signInHref ? <Link className="mt-1 inline-flex min-h-11 items-center text-sm font-bold text-cyan-300 underline" href={signInHref}>Sign in to fill your account reference</Link> : null}
-        {(name !== initialLegalName || accountReference !== initialAccountReference) && <button type="button" className="mt-1 min-h-11 text-sm font-bold text-cyan-300 underline" onClick={() => {
+        {edited && <button type="button" className="mt-1 min-h-11 text-sm font-bold text-cyan-300 underline" onClick={() => {
           updateDraft(initialLegalName, initialAccountReference);
           setPrintEditsCleared(true);
           nameInput.current?.focus({ preventScroll: true });

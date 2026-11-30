@@ -16,6 +16,15 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
 });
 afterEach(cleanup);
+test("an old public link explains its missing Crew before asking for a login", () => {
+  render(<SharedProductControls slug={context.slug} initial={null} signedIn={false} />);
+  fireEvent.click(screen.getByRole("button", { name: "Join this Crew" }));
+  expect(screen.getByRole("status").textContent).toContain("This older link doesn’t identify a Crew.");
+  fireEvent.click(screen.getByRole("button", { name: "Sharing options" }));
+  expect(screen.getByRole("dialog").textContent).toContain("This link has no Crew details.");
+  expect(mocks.push).not.toHaveBeenCalled();
+  expect(mocks.receiving).not.toHaveBeenCalled();
+});
 test("saving an email item goes to Shared with You without changing favorites or an opt-out", async () => {
   render(<SharedProductControls slug={context.slug} initial={context} signedIn />);
   await waitFor(() => expect(mocks.record).toHaveBeenCalledWith(context.slug, context.token, false));

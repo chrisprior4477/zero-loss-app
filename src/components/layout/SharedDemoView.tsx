@@ -94,7 +94,7 @@ function surfaceDetail(panel: Surface) {
 }
 const privateDialog = "dialog[open]:is([data-demo-private-share],[data-demo-private-identity],[data-demo-private-review])";
 function localReview() {
-  return Boolean(document.querySelector(privateDialog + ',dialog[open][aria-labelledby="confirm-funding-title"],[data-demo-review],[data-demo-card-draft="true"]'));
+  return Boolean(document.querySelector(privateDialog + ',dialog[open][aria-labelledby="confirm-funding-title"],[data-demo-review],[data-demo-card-draft="true"],[data-demo-postcard-draft="true"]'));
 }
 function here() {
   if (location.pathname.startsWith("/account/purchase-options/") && location.search.includes("receipt=")) {
@@ -223,7 +223,7 @@ export function SharedDemoView({
     const cardSaved = () => { cardReceiptUntil = Date.now() + 6000; };
     let revealedMethodsSeq = -1;
     let leavingFor: string | null = null;
-    let privateReturn: ViewMessage | null = null;
+    let explicitDestination: ViewMessage | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const handoffKey = "zl-shared-navigation-" + code;
 
@@ -236,16 +236,16 @@ export function SharedDemoView({
         const saved = await send(payload);
         if (saved) {
           if (saved.source === source) seen = Math.max(seen, saved.seq);
-          else if (privateReturn === payload && live && latest.current.following && !latest.current.paused &&
+          else if (explicitDestination === payload && live && latest.current.following && !latest.current.paused &&
               (!here() || here() === payload.url) && !queued) {
-            // The shopping view can advance while this person is on a private
-            // page. Retry their explicit return once against that newer view.
+            // A friend's earlier tap can arrive while an explicit navigation is
+            // in flight. Retry once if the visitor is still at their destination.
             seen = Math.max(seen, saved.seq);
             queued = { ...payload, baseSeq: seen };
           } else conflict = saved;
           lastSharedAt = Date.now();
         }
-        if (privateReturn === payload) privateReturn = null;
+        if (explicitDestination === payload) explicitDestination = null;
       } catch {
         // Keep the newest unsent view during a brief connection loss.
         if (live && !queued) queued = payload;
@@ -259,9 +259,9 @@ export function SharedDemoView({
       sending = false;
       if (live && queued) void flush();
     }
-    function publish(url: string, panel: Surface, pulse: typeof pendingTap, detail = url === here() ? surfaceDetail(panel) : undefined, fromPrivatePage = false) {
+    function publish(url: string, panel: Surface, pulse: typeof pendingTap, detail = url === here() ? surfaceDetail(panel) : undefined, retryOnConflict = false) {
       queued = { source, code, url, baseSeq: seen, surface: panel, detail, ...(pulse ?? { mark: "", x: 500, y: 500 }) };
-      if (fromPrivatePage) privateReturn = queued;
+      if (retryOnConflict) explicitDestination = queued;
       if (packedEdits && queued.detail?.startsWith("pc1:") && !queued.mark.startsWith("buy")) queued.mark = "choices";
       packedEdits = false;
       void flush();
@@ -276,14 +276,14 @@ export function SharedDemoView({
       const el = event.target.closest<HTMLElement>(targets);
       if (!el) return;
       cardReceiptUntil = 0;
-      privateReturn = null;
+      explicitDestination = null;
       if (el.closest('[data-demo-page-detail],#transactions,#payment-deposits,#dollar-wall-title')) clearPageChoice();
       const href = el instanceof HTMLAnchorElement && el.origin === location.origin && (!el.target || el.target === "_self")
         ? sharedDestination(el.pathname + el.search + el.hash) : null;
       // A confirmed exit from a private notice takes precedence over a view
       // held while the visitor was deciding. Dismissal still resumes that view.
       if (!here() || localReview()) {
-        if (!href || !latest.current.following || (localReview() && !el.matches("[data-funding-action]"))) return;
+        if (!href || !latest.current.following || (localReview() && !el.matches("[data-funding-action]") && !el.closest("[data-demo-postcard-draft]"))) return;
         leavingFor = href;
         seen = Math.max(seen, latest.current.view?.seq ?? 0, conflict?.seq ?? 0);
         target = pendingTap = lastPulse = null;
@@ -380,7 +380,8 @@ export function SharedDemoView({
       lastSurface = surface();
       lastDetail = surfaceDetail(lastSurface);
       lastUrl = here();
-      publish(url, "page", null);
+      seen = Math.max(seen, latest.current.view?.seq ?? 0, conflict?.seq ?? 0);
+      publish(url, "page", null, undefined, true);
     }
     function committedPurchaseResult(event: Event) {
       const destination = (event as CustomEvent<string>).detail;
@@ -404,7 +405,7 @@ export function SharedDemoView({
       }
       mirroredClose = null;
       localIntent = true;
-      privateReturn = null;
+      explicitDestination = null;
       target = null;
       navigating = "";
       stopWaiting();

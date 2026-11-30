@@ -24,6 +24,17 @@ test("signed-out preview does not show a different person's sample name or accou
   expect((screen.getByRole("textbox", { name: "Zero Loss account reference" }) as HTMLInputElement).value).toBe("");
 });
 
+test("a changed postcard stays private until the visitor clears the edits", () => {
+  render(<FreeEntryPrintCard offeringTitle="AirPods" offeringSlug="airpods-pro" initialAccountReference="DEMO-123" />);
+  const name = screen.getByRole("textbox", { name: "Your full legal name" });
+  expect(name.closest("[data-demo-postcard-draft]")).toBeNull();
+  fireEvent.change(name, { target: { value: "Sample Reader" } });
+  fireEvent.click(screen.getByRole("button", { name: "Show artwork side of postcard" }));
+  expect(name.closest('[data-demo-postcard-draft="true"]')).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Clear print edits" }));
+  expect(name.closest("[data-demo-postcard-draft]")).toBeNull();
+});
+
 test("the letter preview keeps personal fields out of history and browser Back restores edited instructions", async () => {
   const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
   try {
