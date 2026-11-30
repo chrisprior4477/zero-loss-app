@@ -324,6 +324,30 @@ test("joining one friend's demo preserves a second text opened during the first 
   fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
 });
 
+test("a repeat visit to Add funds lands at the form after the companion closes their private review", async () => {
+  const url = "/account/wallet?view=history#add-funds";
+  history.replaceState({}, "", url);
+  const view: DemoView = { seq: 5, source: "host-phone", url, surface: "page", mark: "addfunds", x: 500, y: 500 };
+  const land = vi.fn(), send = vi.fn();
+  const page = (review: boolean) => <>{review && <dialog open aria-labelledby="confirm-funding-title" />}
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false}
+      view={view} onShortfall={() => {}} send={send} /></>;
+  window.addEventListener("hashchange", land);
+  vi.useFakeTimers();
+  try {
+    const mounted = render(page(true));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(land).not.toHaveBeenCalled();
+    mounted.rerender(page(false));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(land).toHaveBeenCalledTimes(1);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+    window.removeEventListener("hashchange", land);
+  }
+});
+
 test("a guest leaves the previous grocery card when the presenter reopens the same category", async () => {
   const url = "/browse?category=groceries";
   history.replaceState({ saved: true }, "", url + "#grocery-idea-fresh-for-the-week");

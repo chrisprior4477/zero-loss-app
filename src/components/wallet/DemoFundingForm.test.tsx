@@ -193,6 +193,41 @@ test("deposit confirmation stays on the page and requires an unchecked acknowled
   expect(sessionStorage.getItem("zero-loss-demo-request:test")).toBeNull();
 });
 
+test.each(["same wallet", "removed card", "different wallet"])("Forward restores the visitor's private deposit review after a companion edits the amount (%s)", async scenario => {
+  history.replaceState({}, "", "/account/wallet#add-funds");
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+  const page = (walletId = "wallet-a", cards = refreshCards) => <PersonalDemoSession active>
+    <DemoFundingForm key={walletId} walletId={walletId} requestKey="personal_forward_request" savedCards={cards} />
+  </PersonalDemoSession>;
+  const mounted = render(page());
+  try {
+    fireEvent.change(screen.getByLabelText("Add specific amount (USD)"), { target: { value: "7" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add $7 in demo funds" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("checkbox"));
+    history.back();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    if (scenario === "removed card") mounted.rerender(page("wallet-a", refreshCards.slice(1)));
+    if (scenario === "different wallet") mounted.rerender(page("wallet-b"));
+    fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail: "funding:1300" }));
+    expect(screen.getByLabelText("Add specific amount (USD)")).toHaveProperty("value", "$13");
+    history.forward();
+    await waitFor(() => expect(history.state?.fundingReview?.draft.amountCents).toBe(700));
+    if (scenario === "same wallet") {
+      const dialog = within(await screen.findByRole("dialog", { name: "Add $7 to your balance?" }));
+      expect(dialog.getByRole("checkbox")).toHaveProperty("checked", false);
+      expect(dialog.getByRole("button", { name: "Confirm $7 deposit" })).toHaveProperty("disabled", true);
+    } else {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      if (scenario === "removed card") expect(screen.getByText(/Your previous card is no longer available/)).toBeTruthy();
+    }
+    expect(completeDemoFunding).not.toHaveBeenCalled();
+  } finally {
+    history.replaceState({}, "", "/");
+    mounted.unmount();
+  }
+});
+
 test("refresh restores an unsubmitted custom deposit without carrying approval forward", () => {
   const props = { requestKey: "unsubmitted_review_key_01", walletId: "wallet-a", savedCards: refreshCards };
   const view = render(<DemoFundingForm {...props} />);

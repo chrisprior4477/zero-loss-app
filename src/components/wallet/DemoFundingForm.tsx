@@ -45,6 +45,7 @@ import { depositRecoveryHref, withDepositWeek, type FundingContinuation } from "
 import { DepositCreditedToast } from "./DepositCreditedToast";
 
 type ContinueDestination = FundingContinuation;
+type FundingReviewDraft = { amountCents: number; custom: boolean; token: DemoCardToken | null; saved: boolean; url: string };
 const noRequests: DemoFundingRequest[] = [];
 const presetAmounts = ["1000", "2500", "5000", "7500", "10000", "20000", "30000", "40000", "50000", "70000", "100000"];
 const presetChoices = presetAmounts.map(value => ({ value, label: `$${(Number(value) / 100).toLocaleString("en-US")}` }));
@@ -286,7 +287,15 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const settled = state.status === "succeeded" || state.status === "already_credited";
   useDialogBack(confirmationOpen && !settled, dismissConfirmation, pending, true, false, "funding-review", () => {
-    if (!settled && state.status === "idle") openConfirmation();
+    if (settled || state.status !== "idle") return;
+    if (!personalDemo) { openConfirmation(); return; }
+    const snapshot = window.history.state?.fundingReview;
+    if (!locked && !blocked && !cardUnavailable && snapshot?.scope === reviewStorageKey && snapshot.request === requestKey) {
+      clearConfirmation();
+      if (restoreDraft(snapshot.draft)) {
+        try { sessionStorage.setItem(reviewStorageKey, JSON.stringify(snapshot.draft)); } catch {}
+      }
+    }
   });
   const showConfirmation = useCallback(() => {
     if (!confirmation.current || confirmation.current.open) return;
@@ -297,6 +306,14 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
   const [approved, setApproved] = useState(false);
   const [reviewNotice, setReviewNotice] = useState("");
   const reviewStorageKey = `${storageKey}:unsubmitted-review:${returnHref ?? "wallet"}`;
+  useLayoutEffect(() => {
+    if (!personalDemo || !confirmationOpen || recovered || settled || !window.history.state?.["zeroLossDialog-funding-review"]) return;
+    const draft: FundingReviewDraft = { amountCents: Number(amount), custom: Boolean(customAmount), token: selectedToken,
+      saved: cards.some(card => card.token === selectedToken), url: location.href };
+    // Forward belongs to this browser's review even if a friend has since
+    // changed the shared amount. The checkbox always needs fresh approval.
+    window.history.replaceState({ ...window.history.state, fundingReview: { scope: reviewStorageKey, request: requestKey, draft } }, "");
+  }, [personalDemo, confirmationOpen, recovered, settled, amount, customAmount, selectedToken, cards, reviewStorageKey, requestKey]);
   const reviewDetails = JSON.stringify([amount, selectedToken, makeDefault, cardUnavailable]);
   const [lastReviewDetails, setLastReviewDetails] = useState(reviewDetails);
   // Pending starts only after React has captured the approved FormData.
@@ -346,28 +363,29 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
     return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
   }, [personalDemo, locked, confirmationOpen, recoveryOnly, manageCards, editingCard, showWholeDollarNotice, amountSection]);
   const restoredReview = useRef(false);
+  const restoreDraft = useCallback((draft: FundingReviewDraft | null) => {
+    if (!draft || draft.url !== location.href || !isFundingAmount(draft.amountCents) || draft.amountCents % 100 !== 0) return false;
+    const token = demoCardFixture(draft.token)?.token;
+    setAmount(String(draft.amountCents));
+    setCustomAmount(draft.custom === true ? String(draft.amountCents / 100) : "");
+    if (!token || !visibleTokens.includes(token) || (draft.saved && !cards.some(card => card.token === token))) {
+      try { sessionStorage.removeItem(reviewStorageKey); } catch {}
+      setSelectedToken(null);
+      setCardMessage("Your previous card is no longer available. Choose a card to review this deposit.");
+      return false;
+    }
+    setSelectedToken(token);
+    showConfirmation();
+    return true;
+  }, [cards, reviewStorageKey, showConfirmation, visibleTokens]);
   useEffect(() => {
     if (restoredReview.current || locked || blocked || cardUnavailable || !confirmation.current) return;
     restoredReview.current = true;
     if (window.location.hash === fundingEditorHash) return;
     try {
-      const draft = JSON.parse(sessionStorage.getItem(reviewStorageKey) ?? "null");
-      if (!draft || draft.url !== window.location.href || !isFundingAmount(draft.amountCents) || draft.amountCents % 100 !== 0) return;
-      const token = demoCardFixture(draft.token)?.token;
-      // Read tab-only draft state once after hydration.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setAmount(String(draft.amountCents));
-      setCustomAmount(draft.custom === true ? String(draft.amountCents / 100) : "");
-      if (!token || !visibleTokens.includes(token) || (draft.saved === true && !cards.some(card => card.token === token))) {
-        sessionStorage.removeItem(reviewStorageKey);
-        setSelectedToken(null);
-        setCardMessage("Your previous card is no longer available. Choose a card to review this deposit.");
-        return;
-      }
-      setSelectedToken(token);
-      showConfirmation();
+      restoreDraft(JSON.parse(sessionStorage.getItem(reviewStorageKey) ?? "null"));
     } catch { /* The deposit can still be reviewed normally. */ }
-  }, [blocked, cardUnavailable, cards, fundingEditorHash, locked, reviewStorageKey, showConfirmation, visibleTokens]);
+  }, [blocked, cardUnavailable, fundingEditorHash, locked, reviewStorageKey, restoreDraft]);
   useEffect(() => {
     const leaveFunding = () => {
       if (!confirmation.current?.open || pending || window.location.hash === "#add-funds") return;
@@ -768,6 +786,7 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
 
 export function DemoFundingForm({ requestKey, blocked = false, requests = noRequests, walletId = "test", savedCard = null, savedCards, cardUnavailable = false, continueTo, displayName, balanceLabel, timeZone }: { requestKey: string; blocked?: boolean; requests?: DemoFundingRequest[] | null; walletId?: string; savedCard?: DemoCard | null; savedCards?: DemoCard[]; cardUnavailable?: boolean; continueTo?: ContinueDestination; displayName?: string; balanceLabel?: string; timeZone?: string }) {
   const router = useRouter();
+  const personalDemo = usePersonalDemoSession();
   const storageKey = `zero-loss-demo-request:${walletId}`;
   const [successMessage, setSuccessMessage] = useState("");
   const [receiptBalance, setReceiptBalance] = useState<string>();
@@ -840,6 +859,11 @@ export function DemoFundingForm({ requestKey, blocked = false, requests = noRequ
   const recoveryDate = recoveryRequest ? <DepositReceiptDate request={recoveryRequest} timeZone={timeZone} />
     : attemptedAt ? <time dateTime={attemptedAt}>{formatOfferDeadline(attemptedAt, timeZone)}</time> : undefined;
   const recoveryDestination = continueTo?.href === (recoveredCredit?.destination ?? attempt.destination) ? continueTo : undefined;
+  function addMoreFunds() {
+    setSuccessMessage("");
+    if (personalDemo) openWalletPanel("#add-funds", history.state, true);
+    revealWalletSection("add-funds");
+  }
   if (successMessage && recoveredCredit && recoveryRequest?.reconciliation === "discrepancy") return <section className={paymentStyles.editor}>
     <p role="alert">The deposit needs review. The payment and Wallet records do not match.</p>
     <Link href={depositSupportHref(recoveredCredit.key, recoveryDestination?.href, false, recoveryDestination?.entryDepositReturn)}>Contact Support</Link>
@@ -854,7 +878,7 @@ export function DemoFundingForm({ requestKey, blocked = false, requests = noRequ
       {recoveryDestination && <Link href={walletBalanceHref} scroll={false} className={paymentStyles.secondary}>Back to wallet</Link>}
       <Link href="/" className={paymentStyles.secondary}>Continue Shopping</Link>
       <a href="#payment-methods" className={paymentStyles.secondary}>View payment methods</a>
-      <button type="button" className={paymentStyles.secondary} onClick={() => { setSuccessMessage(""); revealWalletSection("add-funds"); }}>Add more funds</button>
+      <button type="button" data-demo-add-more-funds className={paymentStyles.secondary} onClick={addMoreFunds}>Add more funds</button>
     </div>
   </section>;
   if (successMessage) return <section id="funding-success" aria-label="Deposit complete" className={paymentStyles.editor}>
@@ -867,7 +891,7 @@ export function DemoFundingForm({ requestKey, blocked = false, requests = noRequ
     <div className={paymentStyles.actions}>
       {continueTo ? <Link href={continueTo.href} className={paymentStyles.confirm}>{continueTo.label ?? "Continue your entry"}</Link> : null}
       <a href="#payment-methods" className={paymentStyles.secondary}>View payment methods</a>
-      <button type="button" className={paymentStyles.secondary} onClick={() => { setSuccessMessage(""); revealWalletSection("add-funds"); }}>Add more funds</button>
+      <button type="button" data-demo-add-more-funds className={paymentStyles.secondary} onClick={addMoreFunds}>Add more funds</button>
     </div>
   </section>;
   if (selectedDeposit) {

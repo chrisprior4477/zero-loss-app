@@ -110,6 +110,7 @@ function here() {
   return sharedDestination(location.pathname + location.search + location.hash);
 }
 function markerId(el: HTMLElement) {
+  if (el.hasAttribute("data-demo-add-more-funds")) return "addfunds";
   if (el.dataset.demoTicketSection) return el.dataset.demoTicketSection;
   const key =
     el instanceof HTMLAnchorElement
@@ -882,6 +883,9 @@ export function SharedDemoView({
       const short = /^(need|buy)([1-9]\d{0,15})$/.exec(target.mark);
       if (short) {
         state.onShortfall(short[1] === "need" ? "entry" : "purchase", Number(short[2]));
+      } else if (target.mark === "addfunds" && destination.pathname === "/account/wallet" && location.hash === "#add-funds") {
+        // The other screen may already have this address while reading its balance.
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
       } else if (/^fund[1-9]\d{2,15}$/.test(target.mark) && target.url.startsWith("/account/wallet")) {
         state.onFundingReview?.(Number(target.mark.slice(4)));
       } else if (target.url.startsWith("/items/")) {
