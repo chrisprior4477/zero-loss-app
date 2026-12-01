@@ -4,7 +4,7 @@ import type { SavedProductShare } from "@/lib/sharing/saved-shares";
 import { PRODUCT_SHARE_EVENT } from "@/lib/sharing/product-share";
 import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 const mocks = vi.hoisted(() => ({ toggle: vi.fn(), state: vi.fn(), readState: vi.fn(), alert: vi.fn(), router: { refresh: vi.fn() }, slugs: ["nike-court-shot-shoes"] }));
-vi.mock("next/navigation", () => ({ useRouter: () => mocks.router }));
+vi.mock("next/navigation", () => ({ useRouter: () => mocks.router, useSearchParams: () => new URLSearchParams(window.location.search) }));
 vi.mock("./FavoritesProvider", () => ({ useFavorites: () => ({ slugs: mocks.slugs, available: true, isSignedIn: true, busySlugs: [], toggle: mocks.toggle }) }));
 vi.mock("./FavoritesLandingScroll", () => ({ FavoritesLandingScroll: () => null }));
 vi.mock("@/lib/sharing/saved-share-actions", () => ({ setReceivedProductState: mocks.state, readReceivedProductState: mocks.readState }));
@@ -147,6 +147,22 @@ test.each([share.token, null])("opening a saved share preserves its exact return
   expect(link.searchParams.get("from")).toBe(`/account/favorites?tab=shared&share=${share.id}`);
   expect(link.searchParams.get("share")).toBe(token);
 });
+test.each([false, true])("a receipt keeps its alert return only for the visit that began in updates (declined=%s)", async declined => {
+  const list = "/account/favorites?tab=shared";
+  const receipt = list + "&share=" + share.id + (declined ? "&view=declined" : "");
+  const alert = receipt + "&fromUpdates=1&updateCategory=shared";
+  history.replaceState({}, "", alert);
+  show({ initialTab: "shared", initialShareId: share.id, initialSharedView: declined ? "declined" : "available",
+    initialShares: [{ ...share, declinedAt: declined ? "2026-11-30" : null }] });
+  const returnPath = () => new URL((screen.getByRole("link", { name: /Open prize details|Reopen prize/ }) as HTMLAnchorElement).href).searchParams.get("from");
+  expect(returnPath()).toBe(alert);
+  fireEvent.click(screen.getByRole("button", { name: "Back to list" }));
+  fireEvent.click(screen.getByRole("button", { name: declined ? /View declined share/ : /View prize/ }));
+  expect(returnPath()).toBe(receipt);
+  act(() => window.dispatchEvent(new CustomEvent("zl-demo-follow-favorite", { detail: alert })));
+  await waitFor(() => expect(returnPath()).toBe(alert));
+});
+
 test("a failed read for the previous share does not appear on the current share", async () => {
   let finishFirstView!: (value: unknown) => void;
   const second = { ...share, id: "33333333-3333-4333-8333-333333333333", slug: "airpods-pro" };

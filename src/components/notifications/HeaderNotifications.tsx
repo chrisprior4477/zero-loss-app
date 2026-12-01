@@ -82,6 +82,10 @@ export function HeaderNotifications({ children }: { children: ReactNode }) {
         if (current.searchParams.get("resume") === "wallet") current.searchParams.delete("resume");
         current.searchParams.delete("choice");
       }
+      if (matched.key === "shared" && current.pathname === "/account/favorites" && current.searchParams.has("share")) {
+        // A receipt may have moved between Available and Declined since its alert arrived.
+        current.searchParams.delete("view");
+      }
       current.searchParams.sort();
       const records = (value?.notifications ?? value?.unread ?? []).filter(record => headerCategory(record) === matched.key);
       const exact = records.find(record => {
@@ -300,7 +304,9 @@ export function ReturnToUpdates() {
     {definition && <strong className={card.detailLabel}>{definition.label}</strong>}
     {isResultCategory(category) && <DirectAlertChoice key={category} category={category} />}
     <div className={card.footer}><button className={card.slim} type="button" onClick={() => {
-    if (category) window.dispatchEvent(new CustomEvent("zero-loss-restore-update-category", { detail: category }));
+    const sharedReceipt = window.location.pathname === "/account/favorites" && search.get("tab") === "shared";
+    const returnCategory = category ?? (sharedReceipt ? "shared" : null);
+    if (returnCategory) window.dispatchEvent(new CustomEvent("zero-loss-restore-update-category", { detail: returnCategory }));
     value.setOpen(true);
   }}>← Back to updates</button><Link className={card.slim} href="/account/notifications#notifications-intro">All notifications</Link></div></div>;
 }

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { HeaderNotifications } from "./HeaderNotifications";
+import { HeaderNotifications, ReturnToUpdates } from "./HeaderNotifications";
 import type { AccountNotification } from "@/lib/account/notifications";
 import Link from "next/link";
 const mock = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), setOpen: vi.fn(), markRead: vi.fn(), direct: vi.fn(), save: vi.fn(), enabled: true, preview: false, unread: [] as AccountNotification[], notifications: [] as AccountNotification[] }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mock.push, replace: mock.replace, prefetch: mock.prefetch }), useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mock.push, replace: mock.replace, prefetch: mock.prefetch }), useSearchParams: () => new URLSearchParams(location.search) }));
 vi.mock("./NotificationProvider", () => ({ useNotifications: () => ({ style: "capsule", preferencesPreviewActive: mock.preview, enabled: mock.enabled, open: true, setOpen: mock.setOpen, markRead: mock.markRead, directSetting: mock.direct, saveDirectSetting: mock.save, unread: mock.unread, notifications: mock.notifications }) }));
 const make = (id: string, tone: AccountNotification["tone"], extra: Partial<AccountNotification> = {}): AccountNotification => ({ id, tone, category:"activity", title:id, body:"", meta:"", href:`/account/entries/${id}`, action:"View", ...extra });
 beforeEach(() => {
@@ -131,6 +131,20 @@ test.each(["&resume=wallet", ""])("returning through Wallet restores the actual 
     render(<HeaderNotifications>{metrics}</HeaderNotifications>);
     fireEvent(window, new CustomEvent("zero-loss-restore-update-category", { detail: "options" }));
     expect(within(screen.getByRole("dialog")).getByText("Original offer", { selector: "strong" })).toBeTruthy();
+  } finally { history.replaceState({}, "", "/"); }
+});
+
+test.each(["", "&view=declined"])("Back to updates on a refreshed shared receipt restores that prize even with a different unread alert (%s)", view => {
+  const receipt = "/account/favorites?tab=shared&share=11111111-1111-4111-8111-111111111111";
+  const prize = make("shared-prize", "crew", { title: "Alex shared a prize", href: receipt });
+  mock.unread = [make("reward-first", "reward")];
+  mock.notifications = [...mock.unread, { ...prize, id: "shared-other", href: receipt.replaceAll("1", "2") }, prize];
+  try {
+    history.replaceState({}, "", receipt + view + "&fromUpdates=1");
+    render(<><HeaderNotifications>{metrics}</HeaderNotifications><ReturnToUpdates /></>);
+    fireEvent.click(screen.getByRole("button", { name: /Back to updates/ }));
+    expect(screen.getByRole("dialog", { name: "Shared with You" }).dataset.demoNotice).toBe(prize.id);
+    expect(mock.markRead).not.toHaveBeenCalled();
   } finally { history.replaceState({}, "", "/"); }
 });
 

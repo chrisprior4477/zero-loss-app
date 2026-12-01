@@ -41,7 +41,6 @@ export default async function FavoritesPage({ searchParams }: { searchParams: Pr
   const sharedView = selectedShare ? (selectedShare.declinedAt ? "declined" : "available") : params.view === "declined" ? "declined" : "available";
   return <FavoritesView key={`${params.tab ?? "favorites"}:${safeShare ?? ""}:${item ?? ""}:${params.view ?? ""}`} availability={availability} availabilityUnavailable={unavailable} unverifiedSlugs={[...unverifiedSlugs]} hiddenSlugs={unavailable ? [] : [...hidden].filter(slug => !unverifiedSlugs.has(slug))}
     accountId={account.userId} obsoleteFilter={invalidSharedView || invalidTab || invalidWatch ? returnPath : undefined}
-    notificationOrigin={params.fromUpdates === "1" ? (params.updateCategory === "shared" ? "shared" : "updates") : undefined}
     initialSharedView={sharedView}
     initialFavoriteFilter={params.watch === "1" ? "watching" : "all"}
     initialTab={tab} initialShareId={safeShare ?? (typeof params.share === "string" ? params.share : undefined)} initialItem={item}

@@ -4,7 +4,7 @@ import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession"
 import { useAccountLocale, useAccountTimeZone } from "@/components/account/TimeZoneProvider";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { hasAccountHistoryReturn } from "@/components/account/AccountHistoryReturn";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { FavoriteButton } from "@/components/ui/FavoriteButton";
@@ -29,7 +29,6 @@ type Props = {
   unverifiedSlugs?: string[];
   availability: AvailabilitySnapshot | null; initialAlerts: Record<string, boolean> | null; alertsReadAt?: number; emailEnabled: boolean | null;
   initialShares: SavedProductShare[] | null; initialTab?: "favorites" | "shared"; initialShareId?: string; initialItem?: string;
-  notificationOrigin?: "shared" | "updates";
   sharesIncomplete?: boolean;
   initialSharedView?: SharedView;
   obsoleteFilter?: string;
@@ -97,8 +96,11 @@ function restoreListPosition(target?: string, top?: number, artwork = false) {
   }));
 }
 
-export function FavoritesView({ accountId, availability, hiddenSlugs, notificationOrigin: initialOrigin, availabilityUnavailable = false, unverifiedSlugs, initialAlerts, alertsReadAt, emailEnabled, initialShares, sharesIncomplete, initialTab = "favorites", initialShareId, initialItem, initialSharedView = "available", initialFavoriteFilter = "all", obsoleteFilter }: Props) {
-  const [notificationOrigin, setNotificationOrigin] = useState(initialOrigin);
+export function FavoritesView({ accountId, availability, hiddenSlugs, availabilityUnavailable = false, unverifiedSlugs, initialAlerts, alertsReadAt, emailEnabled, initialShares, sharesIncomplete, initialTab = "favorites", initialShareId, initialItem, initialSharedView = "available", initialFavoriteFilter = "all", obsoleteFilter }: Props) {
+  const search = useSearchParams();
+  const receiptAlertOrigin = search.get("fromUpdates") === "1"
+    ? "&fromUpdates=1" + (search.get("updateCategory") === "shared" ? "&updateCategory=shared" : "")
+    : "";
   const personalDemo = usePersonalDemoSession();
   const router = useRouter();
   const timeZone = useAccountTimeZone();
@@ -294,7 +296,6 @@ export function FavoritesView({ accountId, availability, hiddenSlugs, notificati
     function restoreHistory(state: unknown, restoreScroll: boolean) {
       if (window.location.pathname !== "/account/favorites") return;
       const query = new URLSearchParams(window.location.search);
-      setNotificationOrigin(query.get("fromUpdates") === "1" ? (query.get("updateCategory") === "shared" ? "shared" : "updates") : undefined);
       const share = query.get("share");
       const nextTab = query.get("tab") === "shared" || (share && shareUuid.test(share)) ? "shared" : "favorites";
       const shareId = nextTab === "shared" ? share?.toLowerCase() : null;
@@ -456,7 +457,7 @@ export function FavoritesView({ accountId, availability, hiddenSlugs, notificati
         if (latest && latest.declinedAt !== result.declinedAt) {
           if (window.location.href === previewHref) {
             setSharedView(latest.declinedAt ? "declined" : "available");
-            replaceFavoritesLocation(savedShareHref(share.id, latest.declinedAt ? "declined" : "available"));
+            replaceFavoritesLocation(savedShareHref(share.id, latest.declinedAt ? "declined" : "available") + receiptAlertOrigin);
           }
           setShareOverrides(current => ({ ...current, [share.id]: { declinedAt: latest.declinedAt, viewedAt: latest.viewedAt } }));
           setMessage("This share was updated in another tab.");
@@ -534,7 +535,7 @@ export function FavoritesView({ accountId, availability, hiddenSlugs, notificati
   const watching = !personalDemo && favoriteFilter === "watching";
   const visibleFavorites = watching ? watchedSlugs : slugs;
   const detailHref = detailProduct && detailStatus && detailStatus.remaining > 0 ? productHrefWithBrowseReturn(detailProduct.slug, selectedShare ? savedShareHref(selectedShare.id, selectedShare.declinedAt ? "declined" : "available")
-    + (notificationOrigin ? "&fromUpdates=1" : "") + (notificationOrigin === "shared" ? "&updateCategory=shared" : "") : favoritesHref(favoriteFilter, detailProduct.slug))
+    + receiptAlertOrigin : favoritesHref(favoriteFilter, detailProduct.slug))
     + (selectedShare?.token && !selectedShare.demo ? `&share=${selectedShare.token}` : "") : null;
   return <section className={styles.page} aria-labelledby="saved-items-heading">
     <FavoritesLandingScroll enabled={!selectedSlug && !skipFreshLanding && !requestedShareUnavailable && !requestedFavoriteUnavailable} />
