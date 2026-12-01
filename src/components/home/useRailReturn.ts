@@ -30,6 +30,7 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
     // rows each show one category, product or reward brand per card.
     const sharesCards = ["categories", "ending-soon", "popular-rewards", "dollar-choice", "everyday-upgrade", "grocery-easy", "grocery-occasion"].includes(id);
     let choosingCard = false;
+    let tabbing = false;
     let focusHref: string | undefined;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const children = () => Array.from(track.children).filter((child): child is HTMLElement => child instanceof HTMLElement);
@@ -45,6 +46,25 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
       return /^\/(?:items|rewards)\/([a-z0-9-]+)$/.exec(link.pathname)?.[1] ?? null;
     };
     const insetLeft = () => parseFloat(getComputedStyle(track).paddingLeft) || 0;
+    function mostlyVisible(card: HTMLElement, bounds: DOMRect) {
+      const rect = card.getBoundingClientRect();
+      const visible = Math.min(rect.right, bounds.right) - Math.max(rect.left, bounds.left);
+      return visible > 0 && visible >= Math.min(rect.width, bounds.width) / 2;
+    }
+    function presentCard(card?: HTMLElement) {
+      const key = card && cardKey(card);
+      if (!track || !key) return;
+      clearPageChoice();
+      track.dataset.demoChosenDetail = "rail:" + id + ":" + key;
+      window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
+    }
+    function onFocus(event: FocusEvent) {
+      if (!tabbing || !(event.target instanceof HTMLElement)) return;
+      const target = event.target;
+      const card = children().find(child => child.contains(target));
+      if (card && (card === target || links(card).includes(target))) presentCard(card);
+    }
+    function endTab() { tabbing = false; }
     function followCard(event: Event) {
       const detail = (event as CustomEvent<string>).detail;
       if (!track || !detail?.startsWith("rail:" + id + ":")) return;
@@ -53,9 +73,14 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
       if (!card) return;
       stopRestoring();
       choosingCard = false;
+      endTab();
       clearPageChoice();
       track.dataset.demoChosenDetail = detail;
       track.scrollLeft += card.getBoundingClientRect().left - track.getBoundingClientRect().left - insetLeft();
+      if (track.contains(document.activeElement) && !card.contains(document.activeElement)) {
+        const target = card.matches("a[href],button") ? card : links(card)[0];
+        if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+      }
       revealBelowHeader(card);
     }
     function save() {
@@ -64,14 +89,7 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
       const bounds = track.getBoundingClientRect();
       if (choosingCard) {
         choosingCard = false;
-        const leadingEdge = bounds.left + insetLeft();
-        const card = children().find(child => child.getBoundingClientRect().right > leadingEdge + 1);
-        const key = card && cardKey(card);
-        if (key) {
-          clearPageChoice();
-          track.dataset.demoChosenDetail = "rail:" + id + ":" + key;
-          window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
-        }
+        presentCard(children().find(child => mostlyVisible(child, bounds)));
       }
       const first = children().find(child => child.getBoundingClientRect().right > bounds.left);
       const position: Position = { left: track.scrollLeft, anchor: first ? links(first)[0]?.getAttribute("href") ?? null : null, inset: first ? first.getBoundingClientRect().left - bounds.left : 0, focusHref };
@@ -86,7 +104,8 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
     }
     function gesture(event: Event) {
       stopRestoring();
-      choosingCard = sharesCards && event.target instanceof Node && Boolean(track?.parentElement?.contains(event.target));
+      tabbing = sharesCards && event instanceof KeyboardEvent && event.key === "Tab";
+      choosingCard = sharesCards && !tabbing && event.target instanceof Node && Boolean(track?.parentElement?.contains(event.target));
     }
     function restore() {
       stopRestoring();
@@ -130,14 +149,20 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
         const left = anchor ? track.scrollLeft + anchor.getBoundingClientRect().left - track.getBoundingClientRect().left - saved.inset : saved.left;
         track.scrollLeft = Math.max(0, Math.min(left, track.scrollWidth - track.clientWidth));
         if (retailer && !focused) {
-          const link = Array.from(track.querySelectorAll<HTMLAnchorElement>("a[href]")).find(candidate => candidate.getAttribute("href") === retailer);
+          const bounds = track.getBoundingClientRect();
+          const cards = children();
+          const original = cards.find(child => child.getAttribute("href") === retailer);
+          const link = original && mostlyVisible(original, bounds) ? original : cards.find(child => mostlyVisible(child, bounds));
           if (link?.getClientRects().length) { link.focus({ preventScroll: true }); focused = true; }
         }
         const active = document.activeElement;
         if (!retailer && (!focused || saved.focusHref) && (active === document.body || active?.id === "main-content")) {
           const link = saved.focusHref
             ? Array.from(track.querySelectorAll<HTMLAnchorElement>("a[href]")).find(candidate => candidate.getAttribute("href") === saved.focusHref && candidate.getClientRects().length)
-            : anchorHref && anchor && links(anchor).find(candidate => candidate.getClientRects().length && candidate.getAttribute("href")?.startsWith("/items/"));
+            : anchorHref && anchor && links(anchor).find(candidate => {
+              const href = candidate.getAttribute("href");
+              return candidate.getClientRects().length && (marketplaceAnchor ? href === marketplaceAnchor : href?.startsWith("/items/"));
+            });
           if (link instanceof HTMLElement) { link.focus({ preventScroll: true }); focused = true; }
         }
       };
@@ -155,7 +180,7 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
     }
     function onClick(event: MouseEvent) {
       choosingCard = false;
-      if (id === "ending-soon" && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      if ((id === "ending-soon" || id === "marketplace") && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
         const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
         const href = link?.getAttribute("href");
         focusHref = link?.target !== "_blank" && href?.startsWith("/items/") ? href : undefined;
@@ -169,7 +194,11 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
     window.addEventListener("popstate", restore);
     window.addEventListener("pageshow", restore);
     window.addEventListener("pagehide", save);
-    if (sharesCards) window.addEventListener("zl-demo-follow-page-detail", followCard);
+    if (sharesCards) {
+      window.addEventListener("zl-demo-follow-page-detail", followCard);
+      window.addEventListener("keyup", endTab);
+      track.addEventListener("focusin", onFocus);
+    }
     for (const event of ["pointerdown", "touchstart", "wheel", "keydown"]) window.addEventListener(event, gesture, { passive: true });
     return () => {
       clearTimeout(saving);
@@ -179,7 +208,11 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
       window.removeEventListener("popstate", restore);
       window.removeEventListener("pageshow", restore);
       window.removeEventListener("pagehide", save);
-      if (sharesCards) window.removeEventListener("zl-demo-follow-page-detail", followCard);
+      if (sharesCards) {
+        window.removeEventListener("zl-demo-follow-page-detail", followCard);
+        window.removeEventListener("keyup", endTab);
+        track.removeEventListener("focusin", onFocus);
+      }
       for (const event of ["pointerdown", "touchstart", "wheel", "keydown"]) window.removeEventListener(event, gesture);
     };
   }, [ref, id]);

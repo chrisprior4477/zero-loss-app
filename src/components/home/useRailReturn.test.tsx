@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { useRailReturn } from "./useRailReturn";
 
-function Rail({ id = "marketplace", width = 300 }: { id?: string; width?: number }) {
+function Rail({ id = "marketplace", width = 300, stacked = false }: { id?: string; width?: number; stacked?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useRailReturn(ref, id);
   return <div data-testid={id} ref={element => {
@@ -14,7 +14,10 @@ function Rail({ id = "marketplace", width = 300 }: { id?: string; width?: number
     Array.from(element.children).forEach((child, index) => { child.getBoundingClientRect = () => new DOMRect(index * width - element.scrollLeft, 0, width, 200); });
   }}>{Array.from({ length: 8 }, (_, index) => {
     const link = <a key={index} href={id === "popular-rewards" ? `/rewards/brand-${index}` : `/items/product-${index}`} onClick={event => event.preventDefault()}>Product {index}</a>;
-    return id === "popular-rewards" ? link : <article key={index}>{link}</article>;
+    const lower = "lower-" + index;
+    return id === "popular-rewards" ? link : <article key={index}>{link}{stacked &&
+      <a href={`/items/${lower}?from=${encodeURIComponent("/?marketplace-prize=" + lower + "#marketplace-mosaic-title")}`} onClick={event => event.preventDefault()}>Lower prize {index}</a>
+    }</article>;
   })}</div>;
 }
 
@@ -25,6 +28,58 @@ test("an explicit retailer return opens that retailer without a history bookmark
   window.history.replaceState(null, "", "/?reward-brand=brand-5#popular-rewards");
   render(<Rail id="popular-rewards" />);
   expect(screen.getByTestId("popular-rewards").scrollLeft).toBe(1496);
+});
+
+test("a small trailing slice of the previous card does not become the shared selection", () => {
+  render(<Rail id="dollar-choice" />);
+  const track = screen.getByTestId("dollar-choice");
+  fireEvent.wheel(track);
+  track.scrollLeft = 1194;
+  fireEvent.scroll(track);
+  act(() => vi.advanceTimersByTime(200));
+  expect(track.dataset.demoChosenDetail).toBe("rail:dollar-choice:product-4");
+  expect(window.history.state.zeroLossShoppingRows.rows["dollar-choice"].left).toBe(1194);
+});
+
+test("tabbing between visible brands shares the focused brand even without a scroll", () => {
+  render(<Rail id="popular-rewards" />);
+  const track = screen.getByTestId("popular-rewards");
+  const next = screen.getByRole("link", { name: "Product 1" });
+  fireEvent.keyDown(document.body, { key: "Tab" });
+  act(() => next.focus());
+  fireEvent.keyUp(next, { key: "Tab" });
+  fireEvent.scroll(track);
+  act(() => vi.advanceTimersByTime(200));
+  expect(track.dataset.demoChosenDetail).toBe("rail:popular-rewards:brand-1");
+});
+
+test("refreshing after moving past the original retailer focuses the brand in view", () => {
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([new DOMRect(0, 0, 100, 50)] as unknown as DOMRectList);
+  const url = "/?reward-brand=brand-1#popular-rewards";
+  window.history.replaceState({ zeroLossShoppingRows: { path: url.split("#")[0], rows: {
+    "popular-rewards": { left: 1194, anchor: "/rewards/brand-3", inset: -294 },
+  } } }, "", url);
+  render(<Rail id="popular-rewards" />);
+  expect(screen.getByTestId("popular-rewards").scrollLeft).toBe(1194);
+  expect(document.activeElement).toBe(screen.getByRole("link", { name: "Product 4" }));
+});
+
+test("a shared retailer selection moves existing rail focus without publishing a selection back", () => {
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  render(<Rail id="popular-rewards" />);
+  act(() => screen.getByRole("link", { name: "Product 0" }).focus());
+  const edited = vi.fn();
+  window.addEventListener("zl-demo-page-detail-edited", edited);
+  try {
+    fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail: "rail:popular-rewards:brand-4" }));
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Product 4" }));
+    expect(edited).not.toHaveBeenCalled();
+    act(() => (document.activeElement as HTMLElement).blur());
+    fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail: "rail:popular-rewards:brand-5" }));
+    expect(document.activeElement).toBe(document.body);
+  } finally {
+    window.removeEventListener("zl-demo-page-detail-edited", edited);
+  }
 });
 
 test("a deliberate prize-row scroll follows the same product on a narrower display without sending it back", () => {
@@ -84,6 +139,21 @@ test("Ending Soon restores focus to the activated prize and keeps the row positi
   render(<Rail id="ending-soon" />);
   expect(screen.getByTestId("ending-soon").scrollLeft).toBe(950);
   expect(document.activeElement).toBe(screen.getByRole("link", { name: "Product 4" }));
+});
+
+test("the marketplace return link and browser Back both restore the chosen prize in a stacked column", () => {
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([new DOMRect(0, 0, 100, 50)] as unknown as DOMRectList);
+  window.history.replaceState(null, "", "/?marketplace-prize=lower-3#marketplace-mosaic-title");
+  const first = render(<Rail stacked />);
+  expect(document.activeElement).toBe(screen.getByRole("link", { name: "Lower prize 3" }));
+  first.unmount();
+  window.history.replaceState(null, "", "/");
+  const home = render(<Rail stacked />);
+  screen.getByTestId("marketplace").scrollLeft = 900;
+  fireEvent.click(screen.getByRole("link", { name: "Lower prize 3" }));
+  home.unmount();
+  render(<Rail stacked />);
+  expect(document.activeElement).toBe(screen.getByRole("link", { name: "Lower prize 3" }));
 });
 
 test("touch scrolling saves each row independently and stops correcting after the next gesture", () => {
