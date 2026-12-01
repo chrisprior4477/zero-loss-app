@@ -115,8 +115,13 @@ function here() {
   }
   return sharedDestination(location.pathname + location.search + location.hash);
 }
-function roomShowsPreviousSavedList(room: DemoView) {
-  if (room.surface !== "page" || location.pathname !== "/account/favorites") return false;
+function roomShowsSelectionOrigin(room: DemoView) {
+  if (room.surface !== "page") return false;
+  if (location.pathname === "/account/notifications") {
+    const previous = history.state?.zeroLossPreviousNotificationFilter;
+    return typeof previous === "string" && sharedDestination(previous) === room.url && room.url !== here();
+  }
+  if (location.pathname !== "/account/favorites") return false;
   // On the first tap after joining, the server can still be showing the very
   // list that opened this prize. Keep the tap only while both ends match.
   const selected = new URLSearchParams(location.search);
@@ -413,7 +418,7 @@ export function SharedDemoView({
         }
         else if (latest.current.following && !latest.current.paused &&
             (explicitDestination === payload || payload.baseSeq === 0 && payload.mark && payload.surface === "page" &&
-             payload.url === here() && roomShowsPreviousSavedList(saved))) {
+             payload.url === here() && roomShowsSelectionOrigin(saved))) {
           // A route render can already have queued the same destination when the
           // friend's earlier tap is acknowledged. Retry the newest copy just once.
           const retry = retryExplicitView(payload, queued, here(), explicitOrigin, Math.max(seen, saved.seq));
@@ -700,14 +705,14 @@ export function SharedDemoView({
         return;
       }
       const remote = conflict && conflict.seq > (state.view?.seq ?? 0) ? conflict : state.view;
-      if (remote && location.pathname === "/account/favorites") {
-        const list = document.querySelector<HTMLElement>("[data-demo-picked-favorite]");
+      if (remote && (location.pathname === "/account/favorites" || location.pathname === "/account/notifications")) {
+        const list = document.querySelector<HTMLElement>("[data-demo-picked-view]");
         if (list) {
-          const picked = list.dataset.demoPickedFavorite;
-          delete list.dataset.demoPickedFavorite;
-          // The guest can tap the rendered card before the shared click listener mounts.
+          const picked = list.dataset.demoPickedView;
+          delete list.dataset.demoPickedView;
+          // A guest can select a prize or notification category before the shared click listener mounts.
           if (!sending && !queued && state.following && !state.paused && !localReview() && remote.seq >= seen &&
-              picked && sharedDestination(picked) === url && roomShowsPreviousSavedList(remote)) {
+              picked && sharedDestination(picked) === url && roomShowsSelectionOrigin(remote)) {
             seen = remote.seq;
             target = null;
             navigating = "";

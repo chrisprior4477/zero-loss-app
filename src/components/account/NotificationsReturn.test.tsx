@@ -88,6 +88,8 @@ test("a shared filter change reaches the client router before the demo refreshes
   fireEvent.click(screen.getByRole("button", { name: /Orders30/ }));
   expect(push).toHaveBeenCalledOnce();
   expect(push.mock.calls[0][0]?.__NA).toBeUndefined();
+  expect(window.history.state.zeroLossPreviousNotificationFilter).toBe(href);
+  expect(screen.getByRole("navigation", { name: "Notification filters" }).dataset.demoPickedView).toBe(href + "?filter=orders#notification-tickets-filters");
   expect(new URL(window.location.href).searchParams.get("filter")).toBe("orders");
 });
 

@@ -1068,10 +1068,15 @@ test.each(["reload", "different page", "other wallet", "new visit", "private dra
   }
 });
 
-test.each(["share", "item", "friend moved", "guest went back"])("a new guest opens a saved prize before the first room read (%s)", async scenario => {
-  const shared = scenario !== "item";
-  const list = shared ? "/account/favorites?tab=shared" : "/account/favorites";
-  const detail = shared ? "/account/favorites?share=11111111-1111-4111-8111-111111111111&tab=shared" : "/account/favorites?item=nike-court-shot-shoes";
+const guestSelections = {
+  share: ["/account/favorites?tab=shared", "/account/favorites?share=11111111-1111-4111-8111-111111111111&tab=shared"],
+  item: ["/account/favorites", "/account/favorites?item=nike-court-shot-shoes"],
+  filter: ["/account/notifications?filter=action#notification-tickets-filters", "/account/notifications?filter=crew#notification-tickets-filters"],
+} as const;
+
+test.each(["share", "item", "notification filter", "friend moved", "guest went back"])("an early guest selection before the first room read (%s)", async scenario => {
+  const filter = scenario === "notification filter";
+  const [list, detail] = guestSelections[filter ? "filter" : scenario === "item" ? "item" : "share"];
   const room: DemoView = { source: "owner", seq: 12, url: scenario === "friend moved" ? "/browse" : list,
     surface: "page", mark: "", x: 500, y: 500 };
   history.replaceState({}, "", list);
@@ -1085,7 +1090,7 @@ test.each(["share", "item", "friend moved", "guest went back"])("a new guest ope
     const click = capture.mock.calls.find(([type, , options]) => type === "click" && options === true)?.[1];
     if (typeof click !== "function") throw Error("Missing click listener");
     click.call(document, { isTrusted: true, button: 0, clientX: 20, clientY: 40, target: screen.getByText("View prize") } as unknown as Event);
-    history.pushState({ zeroLossPreviousFavorites: list }, "", detail);
+    history.pushState(filter ? { zeroLossPreviousNotificationFilter: list } : { zeroLossPreviousFavorites: list }, "", detail);
     await act(() => vi.advanceTimersByTimeAsync(200));
     expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: detail, baseSeq: 0 }));
     if (scenario === "guest went back") history.replaceState({}, "", list);
@@ -1095,15 +1100,14 @@ test.each(["share", "item", "friend moved", "guest went back"])("a new guest ope
   } finally { capture.mockRestore(); vi.useRealTimers(); }
 });
 
-test.each([false, true])("a prize picked before the shared controls mount respects a newer destination (%s)", async moved => {
-  const list = "/account/favorites?tab=shared";
-  const detail = "/account/favorites?share=11111111-1111-4111-8111-111111111111&tab=shared";
-  history.replaceState({ zeroLossPreviousFavorites: list }, "", detail);
+test.each([{ filter: false, moved: false }, { filter: false, moved: true }, { filter: true, moved: false }, { filter: true, moved: true }])("a choice made before sharing mounts respects a newer destination (%o)", async ({ filter, moved }) => {
+  const [list, detail] = filter ? guestSelections.filter : guestSelections.share;
+  history.replaceState(filter ? { zeroLossPreviousNotificationFilter: list } : { zeroLossPreviousFavorites: list }, "", detail);
   const room: DemoView = { source: "owner", seq: 15, url: moved ? "/browse" : list, surface: "page", mark: "", x: 500, y: 500 };
   const send = vi.fn().mockResolvedValue(null);
   vi.useFakeTimers();
   try {
-    const tree = (view: DemoView | null) => <><div data-demo-picked-favorite={detail} />
+    const tree = (view: DemoView | null) => <><div data-demo-picked-view={detail} />
       <SharedDemoView code="4827" canLeadInitially={false} followExistingView following view={view}
         onShortfall={() => {}} paused={false} send={send} /></>;
     const page = render(tree(null));
@@ -1114,7 +1118,7 @@ test.each([false, true])("a prize picked before the shared controls mount respec
       expect(send).not.toHaveBeenCalled();
       expect(router.push).toHaveBeenCalledWith("/browse");
     } else expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: detail, baseSeq: 15 }));
-    expect(document.querySelector("[data-demo-picked-favorite]")).toBeNull();
+    expect(document.querySelector("[data-demo-picked-view]")).toBeNull();
   } finally { vi.useRealTimers(); }
 });
 

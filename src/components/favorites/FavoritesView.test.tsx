@@ -28,7 +28,7 @@ test.each([true, false])("opening a received prize records the local choice only
     initialTab="shared" initialShares={[share]} /></PersonalDemoSession>);
   fireEvent.click(screen.getByRole("button", { name: /View prize/ }));
   await screen.findByRole("button", { name: "Back to list" });
-  expect(screen.getByRole("tablist").getAttribute("data-demo-picked-favorite")).toBe(
+  expect(screen.getByRole("tablist").getAttribute("data-demo-picked-view")).toBe(
     demo ? "/account/favorites?tab=shared&share=" + share.id : null);
 });
 test.each([true, false])("a guest verifies the decision on a followed declined receipt before offering Undo (%s)", async declined => {

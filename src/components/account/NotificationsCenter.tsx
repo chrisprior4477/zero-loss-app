@@ -141,6 +141,7 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
     };
   }, []);
   const scrollFrame = useRef<number | null>(null);
+  const filterBar = useRef<HTMLElement>(null);
   const preferencesKnown = initialAlertPreferences !== null;
   const enabledNotifications = useMemo(() => notifications.filter(notification => (
     (preferencesKnown || !notification.preferenceKey || Object.hasOwn(alertPreferences, notification.preferenceKey))
@@ -414,7 +415,13 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
     const state = personalDemo ? {} : { ...window.history.state };
     const saved = userId ? readNotificationReturn(window.history.state, userId, window.location.href) : null;
     if (saved) state[notificationReturnKey] = { ...saved, href: url.href, filter: nextFilter, start: 0, size: groupsPerPage, listScrollTop: 0, linkId: "", linkTop: 0 };
-    if (url.href !== window.location.href) window.history.pushState(state, "", url);
+    if (url.href !== window.location.href) {
+      if (personalDemo && filterBar.current) {
+        state.zeroLossPreviousNotificationFilter = location.pathname + location.search + location.hash;
+        filterBar.current.dataset.demoPickedView = url.pathname + url.search + url.hash;
+      }
+      window.history.pushState(state, "", url);
+    }
     setFilter(nextFilter);
     setFocusedNotice(undefined);
     batches.reset();
@@ -616,7 +623,7 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
       {counts.action > 0 ? <button type="button" className={styles.actionShortcut} onClick={() => selectFilter("action", true)}><AccountIcon name="alert" /> <strong>{actionCount} {actionCount === 1 ? "action" : "actions"} needed · {unreadCount} unread {unreadCount === 1 ? "update" : "updates"}</strong><span>{actionCount ? "See what needs your attention" : "See unread updates"}</span><AccountIcon name="arrow" /></button> : null}
 
       <div className={styles.layout}>
-        <nav id="notification-tickets-filters" aria-label="Notification filters" className={styles.filters}>
+        <nav ref={filterBar} id="notification-tickets-filters" aria-label="Notification filters" className={styles.filters}>
           {filters.map(([key, label, icon]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => selectFilter(key)}>
             <AccountIcon name={icon} />
             <span>{key === "action" && !actionCount && unreadCount ? "Unread updates" : label}</span>

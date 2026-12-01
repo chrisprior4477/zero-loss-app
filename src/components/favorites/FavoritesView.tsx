@@ -382,7 +382,7 @@ export function FavoritesView({ accountId, availability, hiddenSlugs, notificati
     setSelected(shareId ? { shareId } : { slug }); setMessage("");
     // Keep the list in history; Next.js copies its router state into this entry.
     const href = shareId ? savedShareHref(shareId, sharedView) : favoritesHref(favoriteFilter, slug);
-    if (personalDemo && tabs.current) tabs.current.dataset.demoPickedFavorite = href;
+    if (personalDemo && tabs.current) tabs.current.dataset.demoPickedView = href;
     pushFavoritesLocation(href, listPosition.current);
     if (shareId) void setReceivedProductState(shareId, "viewed").then(result => applyShareResult(shareId, result, true))
       .catch(() => { if (isViewingShare(shareId)) setMessage("The item is available, but its viewed status could not be saved."); });
