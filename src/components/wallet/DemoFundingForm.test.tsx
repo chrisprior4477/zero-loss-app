@@ -132,6 +132,36 @@ test("an unchanged saved-card refresh preserves deposit approval", () => {
   expect(completeDemoFunding).not.toHaveBeenCalled();
 });
 
+test("an open shared funding review reflects the remaining need and requires fresh consent when it changes", () => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+  const page = (shortfallCents: number, selectionUnavailable = false) => <PersonalDemoSession active>
+    <DemoFundingForm requestKey="shared_entry_funding_01" walletId="wallet-a" continueTo={{
+      title: "Test prize", href: "/items/test-prize#entry-action", entryQuantity: selectionUnavailable ? undefined : 2,
+      shortfallCents: selectionUnavailable ? undefined : shortfallCents, depositCents: shortfallCents, selectionUnavailable,
+    }} />
+  </PersonalDemoSession>;
+  const view = render(page(200));
+  fireEvent.click(screen.getByRole("button", { name: "Add $2 in demo funds" }));
+  const review = within(screen.getByRole("dialog"));
+  const consent = review.getByRole("checkbox");
+  fireEvent.click(consent);
+  view.rerender(page(200));
+  expect(consent).toHaveProperty("checked", true);
+  view.rerender(page(100));
+  expect(review.getByText(/needs \$1 more for 2 entries/)).toBeTruthy();
+  expect(consent).toHaveProperty("checked", false);
+  fireEvent.click(consent);
+  view.rerender(page(0));
+  expect(review.getByText(/wallet already covers/)).toBeTruthy();
+  expect(review.getByRole("button", { name: "Confirm $2 deposit" })).toHaveProperty("disabled", true);
+  fireEvent.submit(screen.getByRole("form", { name: "Add funds" }));
+  expect(completeDemoFunding).not.toHaveBeenCalled();
+  fireEvent.click(consent);
+  view.rerender(page(0, true));
+  expect(review.getByText(/entries are no longer available/)).toBeTruthy();
+  expect(consent).toHaveProperty("checked", false);
+});
+
 test("entry funding suggests the shortfall and only returns after explicit deposit confirmation", async () => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
   const href = "/account/entries/ent_11111111111111111111111111111111?quantity=23&review=entry#add-entries-title";

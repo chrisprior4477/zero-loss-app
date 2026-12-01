@@ -52,6 +52,14 @@ const presetChoices = presetAmounts.map(value => ({ value, label: `$${(Number(va
 const preferredDepositCard = (cards: DemoCard[]) => cards.find(card => card.isDepositDefault)?.token
   ?? (cards.every(card => card.isDepositDefault === undefined) ? cards.find(card => card.isDefault)?.token : undefined);
 
+function entryFundingReviewMessage(destination?: FundingContinuation) {
+  if (destination?.selectionUnavailable) return "The selected entries are no longer available. This deposit would add funds to your wallet.";
+  if (!destination?.entryQuantity || destination.shortfallCents === undefined) return undefined;
+  const entries = destination.entryQuantity === 1 ? "1 entry" : `${destination.entryQuantity} entries`;
+  if (destination.shortfallCents === 0) return "Your wallet already covers this selection. This deposit would add extra funds.";
+  return `Your wallet needs ${formatUsdFromCents(destination.shortfallCents)} more for ${entries}.`;
+}
+
 type DepositAttempt = {
   key: string; amount: string; recovered: boolean; canRetry: boolean; ready: boolean;
   createdAt?: string; destination?: string; initialDefault?: boolean; initialToken?: DemoCardToken; recoveryOnly?: boolean; awaitingReceipt?: boolean; reviewOnMount?: boolean;
@@ -313,7 +321,8 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
     // changed the shared amount. The checkbox always needs fresh approval.
     window.history.replaceState({ ...window.history.state, fundingReview: { scope: reviewStorageKey, request: requestKey, draft } }, "");
   }, [personalDemo, confirmationOpen, recovered, settled, amount, customAmount, selectedToken, cards, reviewStorageKey, requestKey]);
-  const reviewDetails = JSON.stringify([amount, selectedToken, makeDefault, cardUnavailable]);
+  const entryReviewMessage = personalDemo && !recovered ? entryFundingReviewMessage(continueTo) : undefined;
+  const reviewDetails = JSON.stringify([amount, selectedToken, makeDefault, cardUnavailable, entryReviewMessage]);
   const [lastReviewDetails, setLastReviewDetails] = useState(reviewDetails);
   // Pending starts only after React has captured the approved FormData.
   if (lastReviewDetails !== reviewDetails || (pending && approved)) {
@@ -767,7 +776,7 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
       <h2 id="confirm-funding-title" className="mt-3 text-2xl font-extrabold">Add {formatUsdFromCents(Number(amount))} to your balance?</h2>
       <p className="mt-2 text-sm text-[#b5cce4]">{selectedToken ? `${demoCardFixture(selectedToken)?.issuer} •••• ${demoCardFixture(selectedToken)?.lastFour} · USD · Simulation only` : "Your selected card was removed. Cancel and choose another card."}</p>
       {reviewNotice ? <p role="status" className="mt-3 text-sm leading-6 text-amber-100">{reviewNotice}</p> : null}
-      <p className="mt-4 text-sm leading-6">{personalDemo ? "These demo funds stay in your playable wallet for entries and purchases." : "Deposits stay in your Zero Loss balance and cannot normally be withdrawn. Exceptional refund requests are reviewed separately. This does not limit your rights for unauthorized charges or payment errors."}</p>
+      <p className="mt-4 text-sm leading-6">{personalDemo ? entryReviewMessage ?? "These demo funds stay in your playable wallet for entries and purchases." : "Deposits stay in your Zero Loss balance and cannot normally be withdrawn. Exceptional refund requests are reviewed separately. This does not limit your rights for unauthorized charges or payment errors."}</p>
       <label className="mt-4 flex items-start gap-3 text-sm leading-6"><input ref={policyInput} name="fundingPolicy" type="checkbox" value="funding-confirmation-v1" checked={approved} onChange={event => setApproved(event.target.checked)} required disabled={pending || !selectedToken || (cardUnavailable && !recovered)} className="mt-1 h-5 w-5 shrink-0 accent-[#31e800]" />I confirm this amount and understand how deposited funds can be used.</label>
       {state.status !== "idle" ? <p role="alert" className="mt-3 text-sm leading-6 text-amber-100">{state.message}</p> : null}
       <p className="mt-3 text-xs leading-5 text-[#b5cce4]">{personalDemo ? "Your sample card won’t be charged." : "No real money is charged. This simulated deposit requires your signed-in account and the confirmation above."}</p>

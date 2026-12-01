@@ -148,6 +148,10 @@ export function DemoParticipationPanel({
   }, [router, state]);
 
   const serverBalanceError = state.status === "error" && state.code === "insufficient_balance";
+  // Another shopper can fund the shared wallet while this local notice is open.
+  if (personalDemo && balanceNoticeOpen && !serverBalanceError && knownBalance !== null && knownBalance >= totalCents) {
+    setBalanceNoticeOpen(false);
+  }
   const showBalanceNotice = canAdjustQuantity && remaining > 0 && !quantityReduced
     && (balanceNoticeOpen || (serverBalanceError && dismissedBalanceError !== state));
   useEffect(() => {

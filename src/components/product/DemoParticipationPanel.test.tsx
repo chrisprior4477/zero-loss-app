@@ -588,6 +588,21 @@ test("insufficient balance opens an actionable toast before sharing or submittin
   expect(screen.queryByRole("dialog", { name: "Insufficient playable balance" })).toBeNull();
 });
 
+test("a shared entry shortfall closes when the wallet covers it and stays closed if funds are later spent", () => {
+  const page = (balanceCents: number) => <PersonalDemoSession active>
+    <DemoParticipationPanel {...props} balanceCents={balanceCents} isDemoWallet isSignedIn />
+  </PersonalDemoSession>;
+  const view = render(page(0));
+  fireEvent.click(screen.getByRole("button", { name: "Enter for $1.00" }));
+  view.rerender(page(50));
+  expect(screen.getByRole("dialog").textContent).toContain("add $0.50 more");
+  view.rerender(page(100));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  view.rerender(page(0));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(actionMocks.enter).not.toHaveBeenCalled();
+});
+
 test("sending an entry clears the unfinished hint before the server response arrives", async () => {
   rememberViewedProduct(props.productSlug);
   saveEntryIntent(props.productSlug, props.productTitle, 1);
