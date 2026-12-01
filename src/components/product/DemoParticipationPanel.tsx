@@ -4,6 +4,7 @@ import { remainingEntryUndoMilliseconds } from "@/lib/entries/request";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
+import { rememberDemoReview } from "@/lib/personal-demo/review-history";
 import { useDialogBack } from "@/components/account/useDialogBack";
 import { ExtraEntryExplanation } from "./ExtraEntryExplanation";
 import { EntryQuantityInput } from "./EntryQuantityInput";
@@ -214,11 +215,11 @@ export function DemoParticipationPanel({
     if (!personalDemo || !ownerId || !additionalEntryNoticeOpen || !requestedQuantity.current) return;
     const step = history.state;
     if (!step?.[explanationStep]) return;
-    history.replaceState({ ...step, demoExtraEntryReview: {
+    return rememberDemoReview(explanationStep, "demoExtraEntryReview", {
       step: step[explanationStep], href: location.href, owner: ownerId, slug: productSlug,
       priceCents: Math.round(entryPrice * 100), selected: quantity, requested: requestedQuantity.current,
       typed: quantityTyped.current, expanded: expandedOnReturn,
-    } }, "");
+    });
   }, [additionalEntryNoticeOpen, personalDemo, ownerId, entryPrice, productSlug, quantity, expandedOnReturn]);
   const entryLoginHref = `/login?next=${encodeURIComponent(productEntryHref(productSlug, quantity, browseReturnHref, shareToken))}`;
   const fundingForEntry = canAdjustQuantity && remaining > 0 && invalidQuantity === null;

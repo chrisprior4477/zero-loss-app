@@ -26,6 +26,7 @@ import { DEMO_CARD_FIXTURES, DEMO_CARD_TOKEN, demoCardFixture, type DemoCard, ty
 import { DepositRecovery } from "./DepositRecovery";
 import { DepositReceipt, ContinueAfterDeposit } from "./DepositReceipt";
 import { DemoFundingCard } from "./DemoFundingCard";
+import { rememberDemoReview } from "@/lib/personal-demo/review-history";
 import { useDialogBack } from "@/components/account/useDialogBack";
 import { DeleteCardToast } from "./DeleteCardToast";
 import { FundingCardPicker } from "./FundingCardPicker";
@@ -319,7 +320,7 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
       saved: cards.some(card => card.token === selectedToken), url: location.href };
     // Forward belongs to this browser's review even if a friend has since
     // changed the shared amount. The checkbox always needs fresh approval.
-    window.history.replaceState({ ...window.history.state, fundingReview: { scope: reviewStorageKey, request: requestKey, draft } }, "");
+    return rememberDemoReview("zeroLossDialog-funding-review", "fundingReview", { scope: reviewStorageKey, request: requestKey, draft });
   }, [personalDemo, confirmationOpen, recovered, settled, amount, customAmount, selectedToken, cards, reviewStorageKey, requestKey]);
   const entryReviewMessage = personalDemo && !recovered ? entryFundingReviewMessage(continueTo) : undefined;
   const reviewDetails = JSON.stringify([amount, selectedToken, makeDefault, cardUnavailable, entryReviewMessage]);
