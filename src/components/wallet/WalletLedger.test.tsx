@@ -118,6 +118,25 @@ test("shares opening and closing the exact results inside a reservation stack", 
   expect(screen.getByRole("navigation", { name: "Transaction filters" }).getAttribute("data-demo-page-detail")).toBe(`ledger:all~${release}~~${hold}`);
 });
 
+test.each(["shopper", "companion"])("opening the second deposit keeps its row for the %s's return", who => {
+  const oldState = history.state, oldHref = location.href;
+  const first = "11111111-1111-4111-8111-111111111111";
+  const second = "22222222-2222-4222-8222-222222222222";
+  const rows = [first, second].map((id, index) => ({
+    id, entry_type: "DEPOSIT", amount: 1000, created_at: "2026-11-0" + (5 - index) + "T12:00:00Z",
+  }));
+  try {
+    history.replaceState({}, "", "/account/wallet?view=history#balance");
+    render(<WalletLedger walletId="demo-wallet" entries={rows} depositsByLedgerId={new Map(rows.map(row =>
+      [row.id, { amount: row.amount, requestKey: "purchase_fund_" + row.id }]))} />);
+    fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail: "ledger:funding~" + first + "~" }));
+    const receipt = within(document.getElementById("transaction-" + second)!).getByRole("link", { name: /View deposit receipt/ });
+    if (who === "shopper") fireEvent.click(receipt);
+    else fireEvent(window, new CustomEvent(followLedgerLink, { detail: sharedDestination(receipt.getAttribute("href")!) }));
+    expect(screen.getByRole("navigation", { name: "Transaction filters" }).dataset.demoPageDetail).toBe("ledger:funding~" + second + "~");
+  } finally { history.replaceState(oldState, "", oldHref); }
+});
+
 test("only an exact matched deposit credit gets a receipt shortcut", () => {
   const requestKey = "deposit_request_123456";
   const created_at = "2026-11-07T17:00:00Z";
