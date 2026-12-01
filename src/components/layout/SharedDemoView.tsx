@@ -688,8 +688,8 @@ export function SharedDemoView({
     function pagehide() {
       const currentUrl = here();
       const room = latest.current.view;
-      const shoppingPage = location.pathname === "/browse" || location.pathname.startsWith("/items/");
-      const view = shoppingPage && room && room.url === currentUrl && room.surface === "page" &&
+      const tracksReturn = location.pathname === "/browse" || location.pathname.startsWith("/items/") || linkedOrdersAndHistoryPage(new URL(location.href));
+      const view = tracksReturn && room && room.url === currentUrl && room.surface === "page" &&
         latest.current.following && !latest.current.paused && !localReview() ? { seq: room.seq, source: room.source } : undefined;
       try {
         sessionStorage.setItem(handoffKey, JSON.stringify({
@@ -809,14 +809,13 @@ export function SharedDemoView({
         if (handoff) {
           arrived = handoff.url === url;
           resumed = handoff.previous === url;
-          // Before hydration, Back to results is a native link. Accept its
-          // landing only for the same product, same room version and actual referrer.
-          if (handoff.view && navigation?.type === "navigate" && document.referrer && handoff.previous?.startsWith("/items/")) {
+          // A tap before hydration opens a new document. Match its real
+          // referrer and the departing tab's room version before leading.
+          if (handoff.view && navigation?.type === "navigate" && document.referrer && handoff.previous) {
             const referring = new URL(document.referrer);
-            // Browsers omit the fragment from the referrer. The departing
-            // tab recorded it before unloading the product.
+            // Browsers omit the fragment from the referrer.
             referring.hash = new URL(handoff.previous, location.origin).hash;
-            if (returnedFromDetail(referring, url, handoff.previous)) {
+            if ((referring.pathname.startsWith("/items/") || linkedOrdersAndHistoryPage(referring)) && returnedFromDetail(referring, url, handoff.previous)) {
               resumed = true;
               arrived = !!remote && handoff.previous === remote.url && handoff.view.seq === remote.seq &&
                 handoff.view.source === remote.source && state.following && !state.paused && !localReview() && panel === "page";

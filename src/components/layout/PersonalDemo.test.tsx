@@ -1367,6 +1367,35 @@ const issuedOrderList = "/account/orders?filter=fulfilled#fulfillment-records";
 const orderPaymentHistory = sharedDestination("/account/wallet?view=history&panel=transactions&fromOrders=1&orderFilter=fulfilled#transactions")!;
 
 test.each([
+  [issuedOrderList, orderPaymentHistory, false], [orderPaymentHistory, issuedOrderList, false],
+  [issuedOrderList, orderPaymentHistory, true],
+] as const)("a native orders link tapped while scripts load follows the current room (%s to %s, newer room %s)", async (source, destination, moved) => {
+  const key = "zl-shared-navigation-4827";
+  history.replaceState({}, "", source);
+  vi.useFakeTimers();
+  const timing = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "navigate", name: location.origin + destination }] as PerformanceNavigationTiming[]);
+  const referrer = vi.spyOn(document, "referrer", "get").mockReturnValue(location.origin + source.split("#")[0]);
+  const first: DemoView = { source: "friend", seq: 12, url: source, surface: "page", mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 14 }));
+  const view = (snapshot: DemoView) => <SharedDemoView code="4827" canLeadInitially={false} followExistingView following view={snapshot}
+    send={send} paused={false} onShortfall={() => {}} />;
+  try {
+    const old = render(view(first));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    fireEvent(window, new Event("pagehide"));
+    old.unmount();
+    history.replaceState({}, "", destination);
+    const next = moved ? { ...first, seq: 13, url: "/browse" } : first;
+    render(view(next));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    if (moved) {
+      expect(send).not.toHaveBeenCalled();
+      expect(router.push).toHaveBeenCalledWith("/browse");
+    } else expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: destination, baseSeq: 12 }));
+  } finally { sessionStorage.removeItem(key); timing.mockRestore(); referrer.mockRestore(); vi.useRealTimers(); }
+});
+
+test.each([
   [issuedOrderList, orderPaymentHistory, false, false, true],
   [issuedOrderList, orderPaymentHistory, true, false, true],
   [orderPaymentHistory, issuedOrderList, false, false, true],
