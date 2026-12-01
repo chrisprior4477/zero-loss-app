@@ -74,6 +74,18 @@ test.each(["transactions", "balance"])("a duplicated Wallet %s fragment is corre
   expect(window.history.length).toBe(historyLength);
 });
 
+test.each([true, false])("a repeated transaction fragment belongs to the selected wallet row (matches=%s)", matches => {
+  const selectedId = "514c44d5-6b74-45b6-b79b-7b539a9bf28f";
+  const fragment = "#transaction-" + (matches ? selectedId : "11111111-1111-4111-8111-111111111111");
+  const path = "/account/wallet?view=history&walletView=1&transaction=" + selectedId;
+  window.history.replaceState({ bookmark: "keep" }, "", path + fragment + fragment);
+  const length = window.history.length;
+  render(<WalletHistoryLandingScroll enabled={false} selectedId={selectedId} selectedRequested target={"transaction-" + selectedId} />);
+  expect(window.location.pathname + window.location.search + window.location.hash).toBe(path + (matches ? fragment : fragment + fragment));
+  expect(window.history.state.bookmark).toBe("keep");
+  expect(window.history.length).toBe(length);
+});
+
 test("a fresh history visit restores the filter, dates, and page after reload", () => {
   const page = render(<WalletLedger walletId="wallet-1" entries={allEntries} />);
   fireEvent.click(screen.getByRole("button", { name: "Funding" }));

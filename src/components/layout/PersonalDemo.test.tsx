@@ -1529,6 +1529,9 @@ const declinedList = "/account/favorites?tab=shared&view=declined";
 const declinedPrize = receivedPrize + "&view=declined";
 const receivedProduct = sharedDestination("/items/card-one?from=" + encodeURIComponent(receivedPrize))!;
 const declinedProduct = sharedDestination("/items/card-one?from=" + encodeURIComponent(declinedPrize))!;
+const postedDebitId = "514c44d5-6b74-45b6-b79b-7b539a9bf28f";
+const postedDebit = sharedDestination(`/account/wallet?view=history&transaction=${postedDebitId}&walletView=1#transaction-${postedDebitId}`)!;
+const debitProduct = sharedDestination(`/items/card-one?transaction=${postedDebitId}&walletView=1`)!;
 
 test.each([
   [purchaseReceipt, purchasedCard, "navigate", true, false],
@@ -1563,6 +1566,9 @@ test.each([
   [declinedPrize, declinedProduct, "reload", true, false],
   [declinedList, declinedProduct, "reload", true, true],
   [receivedPrize, receivedProduct, "navigate", false, false],
+  [postedDebit, debitProduct, "reload", true, false],
+  [postedDebit, debitProduct, "navigate", true, false],
+  [postedDebit, debitProduct, "reload", true, true],
 ] as const)("a displayed journey link hands off after refresh (%s to %s, %s, displayed %s, friend moved %s)", async (origin, destination, type, displayed, moved) => {
   const key = "zl-shared-navigation-4827";
   const original: DemoView = { source: "friend", seq: 21, url: origin, surface: "page", mark: "", x: 500, y: 500 };

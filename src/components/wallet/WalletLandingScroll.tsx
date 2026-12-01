@@ -37,13 +37,15 @@ export function WalletHistoryLandingScroll({ walletId, selectedId, selectedReque
     function normalizeHistoryHash() {
       if (window.location.pathname !== "/account/wallet") return;
       const parts = window.location.hash.slice(1).split("#");
-      if (parts.length < 2 || !["transactions", "balance"].includes(parts[0]) || !parts.every(part => part === parts[0])) return;
+      if (parts.length < 2 || !parts.every(part => part === parts[0])) return;
+      const selectedRow = selectedId && parts[0] === "transaction-" + selectedId;
+      if (!selectedRow && !["transactions", "balance"].includes(parts[0])) return;
       window.history.replaceState(window.history.state, "", "#" + parts[0]);
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     }
     normalizeHistoryHash();
     return subscribeToHistory(normalizeHistoryHash);
-  }, [enabled]);
+  }, [enabled, selectedId]);
   const returning = useSyncExternalStore(subscribeToHistory,
     () => Boolean(walletId && (readLedgerReturn(window.history.state, walletId, window.location.href, selectedId)
       || readLedgerSupportReturn(walletId, window.location.href, selectedId))),

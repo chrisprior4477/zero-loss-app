@@ -330,6 +330,15 @@ test("transaction actions separate the exact entry, its product, and support", (
   expect(screen.getByRole("link", { name: /^Report a problem with / }).getAttribute("href")).toBe("/support?transaction=ledger-1");
   expect(screen.getAllByRole("link")).toHaveLength(3);
 });
+test.each([false, true])("an available wallet prize gives the shared demo its displayed product destination (compact=%s)", compact => {
+  const product = { title: "BlenderBottle", image: "/card.png", slug: "blenderbottle-classic-shaker" };
+  const id = "514c44d5-6b74-45b6-b79b-7b539a9bf28f";
+  render(<WalletLedger compact={compact} walletId="wallet-1" entries={[{ id, product, entry_type: "ENTRY_DEBIT", amount: -100, created_at: "2026-12-01T12:00:00Z" }]} />);
+  const link = screen.getByRole("link", { name: compact ? "View product" : product.title });
+  expect(link.hasAttribute("data-demo-journey-link")).toBe(true);
+  expect(link.getAttribute("href")).toBe(`/items/${product.slug}?transaction=${id}${compact ? "" : "&walletView=1"}`);
+  expect(screen.getByRole("link", { name: /^Report a problem with / }).hasAttribute("data-demo-journey-link")).toBe(false);
+});
 test("each transaction's support shortcut preserves its identity through filtering", () => {
   render(<WalletLedger entries={[
     { id: "11111111-1111-4111-8111-111111111111", entry_type: "DEPOSIT", amount: 500, created_at: "2026-09-21T12:00:00Z" },
