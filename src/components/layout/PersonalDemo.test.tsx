@@ -90,6 +90,43 @@ test.each([false, true])("an acknowledged removal closes the old notice even whe
   expect(screen.getByRole("heading", { name: "Demo tools" })).toBeTruthy();
 });
 
+test.each([false, true])("keeping my wallet from a new invitation also dismisses my previous disconnection (retry %s)", async retry => {
+  history.replaceState({}, "", "/#demo-invite=" + "b".repeat(64) + "." + "c".repeat(64));
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let acknowledged = false;
+  let attempts = 0;
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const { action } = JSON.parse(String(init.body));
+    if (action === "inspect") return Response.json({ sharedCode: "2222" });
+    if (action === "ack") {
+      attempts++;
+      if (retry && attempts === 1) throw new TypeError("Failed to fetch");
+      acknowledged = true;
+    }
+    return Response.json({ code: "1111", guest: false, guests: 0, balance: 0,
+      notice: acknowledged ? null : { kind: "ended", code: "2222", balance: 500 } });
+  });
+  const previous = render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("heading", { name: "Join demo 2222?" });
+  const stay = screen.getByRole("button", { name: "Start my own demo" });
+  fireEvent.click(stay);
+  if (retry) {
+    await screen.findByRole("alert");
+    expect(location.hash).toContain("demo-invite");
+    fireEvent.click(stay);
+  }
+  await screen.findByText("Your own demo is ready.");
+  expect(acknowledged).toBe(true);
+  expect(location.hash).toBe("");
+  const closed = nextHistoryReturn();
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+  await act(() => closed);
+  previous.unmount();
+  render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("button", { name: /Demo · 1111/ });
+  expect(screen.queryByRole("heading", { name: "Your friend ended sharing" })).toBeNull();
+});
+
 test("first-visit demo controls become interactive after the wallet shell can keep them open", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ code: "4827", guest: false, guests: 0, balance: 0 })));
@@ -1977,6 +2014,39 @@ test.each([
       expect(router.push).toHaveBeenCalledWith("/browse?category=electronics");
     } else expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: destination, baseSeq: first.seq }));
   } finally { sessionStorage.removeItem(key); timing.mockRestore(); referrer.mockRestore(); vi.useRealTimers(); }
+});
+
+test.each([
+  ["host", "", false], ["guest", "", false], ["guest", "https://mail.example/", false],
+  ["guest", "", true], ["host", "", true],
+] as const)("a %s opening a copied prize in the same tab respects the room's latest choice (referrer %s, moved %s)", async (role, referrer, moved) => {
+  const source = "/items/previous-prize", destination = "/items/copied-prize";
+  const first: DemoView = { source: "friend", seq: 12, url: source, surface: "page", mark: "", x: 0, y: 0 };
+  const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 14 }));
+  const view = (room: DemoView) => <SharedDemoView code="4827" canLeadInitially={role === "host"} followExistingView={role === "guest"}
+    following paused={false} view={room} send={send} onShortfall={() => {}} />;
+  vi.useFakeTimers();
+  const timing = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "navigate", name: location.origin + source }] as PerformanceNavigationTiming[]);
+  const referring = vi.spyOn(document, "referrer", "get").mockReturnValue(referrer);
+  try {
+    history.replaceState({}, "", source);
+    const original = render(view(first));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    fireEvent(window, new Event("pagehide"));
+    original.unmount();
+    send.mockClear();
+    history.replaceState({}, "", destination);
+    timing.mockReturnValue([{ type: "navigate", name: location.href }] as PerformanceNavigationTiming[]);
+    render(<><main><button data-product-share="copied-prize">Share</button></main>{view(moved ? { ...first, seq: 13, url: "/browse" } : first)}</>);
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    if (moved) {
+      expect(send).not.toHaveBeenCalled();
+      expect(router.push).toHaveBeenCalledWith("/browse");
+    } else expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: destination, baseSeq: 12 }));
+  } finally {
+    sessionStorage.removeItem("zl-shared-navigation-4827");
+    timing.mockRestore(); referring.mockRestore(); vi.useRealTimers();
+  }
 });
 
 const issuedOrderList = "/account/orders?filter=fulfilled#fulfillment-records";

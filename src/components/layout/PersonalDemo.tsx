@@ -82,6 +82,9 @@ function savedToolsPage(demo: Demo) {
   return saved.panel;
 }
 const returnNoticeKey = "zl-demo-wallet-return";
+function rememberWalletReturn(code: string, action: string) {
+  try { sessionStorage.setItem(returnNoticeKey, JSON.stringify({ code, action, at: Date.now() })); } catch {}
+}
 const tipKey = "zl-personal-demo-intro";
 const deviceConnectedMessage = "Your other device is connected.";
 const sharedDeviceMessage = (code: string) => "Connected. Both devices now use demo " + code + ".";
@@ -337,7 +340,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       // Rejoin the guests' page even if the other host ended the visit.
       const resumingGuests = data.guests > 0 && (returning || ended);
       if (returning || (walletChanged && resumingGuests)) {
-        try { sessionStorage.setItem(returnNoticeKey, JSON.stringify({ code: data.code, action: ended ? "ended" : action, at: Date.now() })); } catch {}
+        rememberWalletReturn(data.code, ended ? "ended" : action);
       }
       // Opening a different invitation also lands on the homepage. If the host
       // stays, their guests' current page still belongs to the original room.
@@ -757,6 +760,20 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       window.removeEventListener("resize", align);
     };
   }, [panel, demo?.code]);
+  function keepOwnDemo(data: Demo) {
+    incomingToken.current = "";
+    version.current++;
+    inspection.current?.abort();
+    finishLink();
+    invite.current = "";
+    if (!hasDemoAccount) {
+      rememberWalletReturn(data.code, "own");
+      location.reload();
+      return;
+    }
+    open("menu");
+    setMessage("Your own demo is ready.");
+  }
   const act = async (action: string, value = "", next?: Panel) => {
     if (inFlight.current) return;
     const startedWithInvite = incomingToken.current;
@@ -774,7 +791,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       if (data.registered) return showRegisteredAccount();
       if (!data.code) throw Error("Reopen your demo and try again.");
       const latestInvite = linkInAddress() || incomingToken.current;
-      if (latestInvite && latestInvite !== startedWithInvite && ["join", "leave", "home"].includes(action)) {
+      const acceptingOwnDemo = action === "ack" && panel === "join";
+      if (latestInvite && latestInvite !== startedWithInvite && (acceptingOwnDemo || ["join", "leave", "home"].includes(action))) {
         // The wallet has switched. A router refresh of the original text can
         // put its old fragment back in the address before the new one is inspected.
         incomingToken.current = latestInvite;
@@ -784,6 +802,11 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         address.hash = new URLSearchParams({ "demo-invite": latestInvite }).toString();
         history.replaceState(history.state, "", address.href);
         location.reload();
+        return;
+      }
+      if (acceptingOwnDemo) {
+        update(data, action);
+        if (!data.guest && !data.canReturnHome) keepOwnDemo(data);
         return;
       }
       if (action === "join" || action === "leave" || (action === "home" && panel === "join")) {
@@ -1225,18 +1248,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                         void act(demo.guest ? "leave" : "home");
                         return;
                       }
-                      incomingToken.current = "";
-                      version.current++;
-                      inspection.current?.abort();
-                      finishLink();
-                      invite.current = "";
-                      if (!hasDemoAccount && demo) {
-                        try { sessionStorage.setItem(returnNoticeKey, JSON.stringify({ code: demo.code, action: "own", at: Date.now() })); } catch {}
-                        location.reload();
-                        return;
-                      }
-                      open("menu");
-                      setMessage("Your own demo is ready.");
+                      if (demo?.notice?.kind === "ended") void act("ack");
+                      else if (demo) keepOwnDemo(demo);
                     }}
                   >
                     Start my own demo

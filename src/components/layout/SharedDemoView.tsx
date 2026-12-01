@@ -952,15 +952,21 @@ export function SharedDemoView({
               remote.source === handoff.view.source && remote.surface === "page" &&
               state.following && !state.paused && !localReview() && panel === "page";
           }
-          // A tap before hydration opens a new document. Match its real
-          // referrer and the departing tab's room version before leading.
-          if (handoff.view && navigation?.type === "navigate" && document.referrer && handoff.previous) {
-            const referring = new URL(document.referrer);
-            // Browsers omit the fragment from the referrer.
-            referring.hash = new URL(handoff.previous, location.origin).hash;
-            const displayedReturn = reachedShoppingLink(handoff.displayedLinks, url) && referring.origin === location.origin &&
-              sharedDestination(referring.pathname + referring.search + referring.hash) === handoff.previous;
-            if (displayedReturn || (referring.pathname.startsWith("/items/") || isOrdersHandoff(referring)) && returnedFromDetail(referring, url, handoff.previous)) {
+          if (handoff.view && navigation?.type === "navigate" && handoff.previous) {
+            const referring = document.referrer ? new URL(document.referrer) : null;
+            let openedShoppingLink = false;
+            if (referring?.origin === location.origin) {
+              // Browsers omit the fragment from the referrer.
+              referring.hash = new URL(handoff.previous, location.origin).hash;
+              openedShoppingLink = (reachedShoppingLink(handoff.displayedLinks, url) &&
+                sharedDestination(referring.pathname + referring.search + referring.hash) === handoff.previous) ||
+                ((referring.pathname.startsWith("/items/") || isOrdersHandoff(referring)) && returnedFromDetail(referring, url, handoff.previous));
+            } else if (url !== handoff.previous && navigation.name === location.href && location.href === location.origin + location.pathname) {
+              // A public prize link pasted from Messages has no in-app referrer.
+              const prize = document.querySelector<HTMLElement>("main [data-product-share]")?.dataset.productShare;
+              openedShoppingLink = Boolean(prize && url === "/items/" + prize);
+            }
+            if (openedShoppingLink) {
               resumed = true;
               arrived = !!remote && handoff.previous === remote.url && handoff.view.seq === remote.seq &&
                 handoff.view.source === remote.source && state.following && !state.paused && !localReview() && panel === "page";
