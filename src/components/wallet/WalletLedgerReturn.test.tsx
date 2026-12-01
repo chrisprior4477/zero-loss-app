@@ -74,6 +74,15 @@ test.each(["transactions", "balance"])("a duplicated Wallet %s fragment is corre
   expect(window.history.length).toBe(historyLength);
 });
 
+test("reopening the history section on a selected transaction focuses the history heading", () => {
+  window.history.replaceState({}, "", "/account/wallet?view=history&transaction=funding-0#transactions");
+  render(<><section id="transactions"><h2 id="transactions-heading" tabIndex={-1}>Transaction history</h2>
+    <div id="transaction-funding-0" tabIndex={-1}>Selected record</div></section>
+    <WalletHistoryLandingScroll enabled={false} selectedRequested selectedId="funding-0" target="transaction-funding-0" /></>);
+  flush();
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Transaction history" }));
+});
+
 test("a repeated deposit anchor returns to the rendered receipt without creating a history step", () => {
   history.replaceState({ receipt: true }, "", "/account/wallet?deposit=demo_deposit_001#purchase-deposit#purchase-deposit");
   const before = history.length;

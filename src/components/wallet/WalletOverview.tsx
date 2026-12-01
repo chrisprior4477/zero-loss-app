@@ -120,7 +120,7 @@ export function WalletOverview({ personalDemo = false, wallet, ledgerEntries, de
               </Link> : null}
               <div className={styles.fundingActions}>
                 {canFund ? <Link href={allCardsSaved ? "#payment-methods" : "#wallet-add-card"} className={styles.cardAction}><AccountIcon name="wallet" />{allCardsSaved ? "Choose saved card" : "Add Card"}</Link> : <button disabled type="button" className={styles.cardAction}><AccountIcon name="wallet" />Add Card</button>}
-                {demo && !cardUnavailable ? <Link href="#payment-methods" className={styles.cardAction}><AccountIcon name="layers" />View payment methods</Link> : <button disabled type="button" className={styles.cardAction}><AccountIcon name="layers" />View payment methods</button>}
+                {demo && !cardUnavailable ? <Link data-demo-journey-link href="#payment-methods" className={styles.cardAction}><AccountIcon name="layers" />View payment methods</Link> : <button disabled type="button" className={styles.cardAction}><AccountIcon name="layers" />View payment methods</button>}
               </div>
               <WalletTransactionsLink className={styles.transactionsLink} />
             </div>

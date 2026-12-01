@@ -10,7 +10,7 @@ import { openWalletPanel, revealWalletSection } from "./WalletCardEditor";
 import { AccountIcon } from "@/components/account/AccountIcon";
 
 export function WalletTransactionsLink({ className }: { className?: string }) {
-  return <a href="#transactions" className={className} onClick={event => {
+  return <a href="#transactions" data-demo-journey-link className={className} onClick={event => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     openWalletPanel("#transactions");
@@ -47,6 +47,9 @@ export function WalletHistoryLandingScroll({ walletId, selectedId, selectedReque
     normalizeHistoryHash();
     return subscribeToHistory(normalizeHistoryHash);
   }, [enabled, selectedId]);
+  const hash = useSyncExternalStore(subscribeToHistory, () => window.location.hash, () => "");
+  // A row stays in the URL for Back, even after the shopper opens a different wallet section.
+  const showSelectedRow = selectedRequested && (!hash || hash === "#" + target);
   const returning = useSyncExternalStore(subscribeToHistory,
     () => Boolean(walletId && (readLedgerReturn(window.history.state, walletId, window.location.href, selectedId)
       || readLedgerSupportReturn(walletId, window.location.href, selectedId))),
@@ -57,10 +60,10 @@ export function WalletHistoryLandingScroll({ walletId, selectedId, selectedReque
   }, [selectedRequested, selectedId]);
   return <>
     <WalletLandingScroll enabled={enabled && !returning} />
-    {!selectedRequested && !returning && (fromOrders
+    {(!selectedRequested || hash === "#transactions") && !returning && (fromOrders
       ? <HelpLandingScroll target="transactions" focusAnchor="transactions" focusOnArrival />
       : <AccountSettingsLandingScroll target="transactions" focusTarget="transactions-heading" allScreens restrictToTargetHash settleAfterNavigation />)}
-    {selectedRequested && !returning && <AccountSettingsLandingScroll target={target} initialTarget={target} focusTarget={selectedId ? undefined : "unavailable-transaction"} visitKey={target} settleAfterNavigation allScreens />}
+    {showSelectedRow && !returning && <AccountSettingsLandingScroll target={target} initialTarget={target} focusTarget={selectedId ? undefined : "unavailable-transaction"} visitKey={target} settleAfterNavigation allScreens />}
   </>;
 }
 

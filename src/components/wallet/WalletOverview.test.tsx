@@ -56,7 +56,11 @@ test.each([undefined, { title: "Samsung TV", href: "/items/samsung-m70h-tv#entry
   render(<WalletOverview wallet={{ ...empty, walletAccountId: "wallet-a", scope: "demo", fundingAvailable: true }} fundingEnabled requests={[]} requestKey="stable_demo_request_001" returnToProduct={returnToProduct} />);
   expect(screen.getAllByRole("link", { name: "Add funds" }).map(link => link.getAttribute("href"))).toEqual(["#add-funds", "#add-funds"]);
   expect(screen.getByRole("article", { name: "Current balance" }).querySelector<HTMLAnchorElement>('a[href="#wallet-add-card"]')?.textContent).toBe("Add Card");
-  expect(screen.getByRole("link", { name: "View payment methods" }).getAttribute("href")).toBe("#payment-methods");
+  const methods = screen.getByRole("link", { name: "View payment methods" });
+  expect(methods.getAttribute("href")).toBe("#payment-methods");
+  expect(methods.hasAttribute("data-demo-journey-link")).toBe(true);
+  expect(screen.getByRole("link", { name: "View transactions" }).hasAttribute("data-demo-journey-link")).toBe(true);
+  expect(screen.getByRole("article", { name: "Current balance" }).querySelector('a[href="#wallet-add-card"]')?.hasAttribute("data-demo-journey-link")).toBe(false);
   expect(screen.getByRole("form", { name: "Add funds" })).toBeTruthy();
   expect(document.querySelector("#add-funds h2")?.textContent).toBe("Add funds");
   expect(document.querySelectorAll("#add-funds")).toHaveLength(1);
