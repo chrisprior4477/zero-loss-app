@@ -11,6 +11,7 @@ import { shareUuid } from "@/lib/sharing/saved-shares";
 import { parseEntryQuantity, productEntryHref } from "@/lib/entries/return-intent";
 import { matchingQueryValue } from "@/lib/navigation/query-value";
 import { authNavigationHref } from "@/lib/auth/entry-return";
+import { policyHref } from "@/lib/auth/registration-policy";
 
 export const metadata: Metadata = { title: "Free Entry Information" };
 
@@ -38,14 +39,22 @@ export default async function FreeEntryPage({ searchParams }: Props) {
   const { offering: requested, from, share, origin, recheck, quantity: quantityQuery } = await searchParams;
   const rawQuantity = matchingQueryValue(quantityQuery) ?? quantityQuery;
   const offering = Array.isArray(requested) && new Set(requested.map(slug => slug.toLowerCase())).size === 1 ? requested[0] : requested;
-  if (!offering) return <div className="amo-free-entry-page min-h-screen bg-[#00132e] px-4 py-10 text-white sm:px-7">
-    <div className="mx-auto max-w-4xl">
-      <Link data-demo-journey-link href={origin === "terms" ? "/terms#free-entry" : origin === "faq" ? "/faq#faq-free-entry" : productBrowseReturnPath(from) ?? "/legal#free-entry-legal-link"} className="inline-flex min-h-8 items-center text-sm font-bold text-cyan-300 hover:text-white sm:min-h-0">← Back to {origin === "terms" ? "Terms" : origin === "faq" ? "FAQ" : productBrowseReturnPath(from) ? productBrowseReturnLabel(productBrowseReturnPath(from)!) : "Legal Center"}</Link>
-      <AccountSettingsLandingScroll target="free-entry-intro" initialTarget="free-entry-intro" focusTarget="free-entry-intro" allScreens />
-      <FreeEntryInstructions />
-      <Link data-demo-journey-link href={productBrowseReturnPath(from) ?? "/browse#search-results"} className="mt-6 inline-flex min-h-11 items-center font-bold text-cyan-300 underline">Browse prizes →</Link>
-    </div>
-  </div>;
+  if (!offering) {
+    const fromSignup = from === "signup";
+    const shoppingList = productBrowseReturnPath(from);
+    let back = { href: policyHref("/legal#free-entry-legal-link", fromSignup), label: "Legal Center" };
+    if (origin === "terms") back = { href: policyHref("/terms#free-entry", fromSignup), label: "Terms" };
+    else if (origin === "faq") back = { href: "/faq#faq-free-entry", label: "FAQ" };
+    else if (shoppingList) back = { href: shoppingList, label: productBrowseReturnLabel(shoppingList) };
+    return <div className="amo-free-entry-page min-h-screen bg-[#00132e] px-4 py-10 text-white sm:px-7">
+      <div className="mx-auto max-w-4xl">
+        <Link data-demo-journey-link={!fromSignup || undefined} href={back.href} className="inline-flex min-h-8 items-center text-sm font-bold text-cyan-300 hover:text-white sm:min-h-0">← Back to {back.label}</Link>
+        <AccountSettingsLandingScroll target="free-entry-intro" initialTarget="free-entry-intro" focusTarget="free-entry-intro" allScreens />
+        <FreeEntryInstructions />
+        <Link data-demo-journey-link href={shoppingList ?? "/browse#search-results"} className="mt-6 inline-flex min-h-11 items-center font-bold text-cyan-300 underline">Browse prizes →</Link>
+      </div>
+    </div>;
+  }
   if (Array.isArray(offering)) {
     const choices = await freeEntryChoices(offering, share);
     return <div className="mx-auto max-w-3xl p-6 text-white">

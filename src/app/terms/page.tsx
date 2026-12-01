@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { type PolicyPageQuery } from "@/lib/auth/registration-policy";
+import { policyHref, type PolicyPageQuery } from "@/lib/auth/registration-policy";
 import Link from "next/link";
 import { LegalPage, LegalSection, ReviewNotice, legalCopy } from "@/components/legal/LegalPage";
 import { AccountSettingsLandingScroll } from "@/components/account/AccountSettingsLandingScroll";
@@ -33,7 +33,7 @@ export default async function TermsPage({ searchParams }: PolicyPageQuery) {
           <p className={legalCopy.paragraph}>Under the current proposed model, each non-selected paid entry has its own optional 30-day completion right, with a separate remaining amount and deadline. Completing one option does not apply another entry toward its balance. If an option expires or is declined, its original entry does not become a general-purpose credit. The final treatment of any real paid entry, refund, reward, deadline, and no-purchase entry will be governed by approved rules and applicable law, not this demo description.</p>
         </LegalSection>
         <LegalSection id="free-entry" title="5. No-purchase entry before any live launch">
-          <p className={legalCopy.paragraph}>The <Link data-demo-journey-link={!fromSignup || undefined} className={legalCopy.link} href="/free-entry?origin=terms">free-entry page</Link> is an operational prototype only. It does not currently submit, reserve, or create an entry. No live promotion should open until a no-purchase method, eligibility, timing, processing address, limits, and equal treatment are finalized and approved in Official Rules.</p>
+          <p className={legalCopy.paragraph}>The <Link data-demo-journey-link={!fromSignup || undefined} className={legalCopy.link} href={policyHref("/free-entry?origin=terms", fromSignup)}>free-entry page</Link> is an operational prototype only. It does not currently submit, reserve, or create an entry. No live promotion should open until a no-purchase method, eligibility, timing, processing address, limits, and equal treatment are finalized and approved in Official Rules.</p>
         </LegalSection>
         <LegalSection id="availability" title="6. Availability, conduct, and third parties">
           <p className={legalCopy.paragraph}>The preview may change or be unavailable while features are developed or maintained. Do not misuse the site, attempt unauthorized access, submit false information, or disrupt other users. Product names and retailer marks identify the relevant offering; retailer gift cards remain subject to the issuing retailer’s terms. Zero Loss does not place a product order or ship a pictured item on a customer’s behalf.</p>

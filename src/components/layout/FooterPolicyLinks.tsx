@@ -20,7 +20,7 @@ function DemoPolicyLinks(props: Props) {
   const path = usePathname();
   const query = useSearchParams();
   const privateReading = path === "/signup" ||
-    (query.get("from") === "signup" && props.links.some(link => link.href === path));
+    (query.get("from") === "signup" && (path === "/free-entry" || props.links.some(link => link.href === path)));
   function rememberSignup() {
     const form = document.querySelector<HTMLInputElement>('main input[name="legal_first_name"]')?.form;
     if (!form) return;

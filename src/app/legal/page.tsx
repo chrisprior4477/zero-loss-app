@@ -30,7 +30,7 @@ export default async function LegalPageOverview({ searchParams }: PolicyPageQuer
           </Link>
         ))}
       </div>
-      <p className={`mt-7 max-w-3xl ${legalCopy.paragraph}`}>The <Link data-demo-journey-link={!fromSignup || undefined} id="free-entry-legal-link" className={legalCopy.link} href="/free-entry">free-entry page</Link> currently demonstrates a proposed mail-in process; it does not create an entry. For a question about your account or a request to close it, use the <Link className={legalCopy.link} href="/contact#message">private support form</Link> while signed in.</p>
+      <p className={`mt-7 max-w-3xl ${legalCopy.paragraph}`}>The <Link data-demo-journey-link={!fromSignup || undefined} id="free-entry-legal-link" className={legalCopy.link} href={policyHref("/free-entry", fromSignup)}>free-entry page</Link> currently demonstrates a proposed mail-in process; it does not create an entry. For a question about your account or a request to close it, use the <Link className={legalCopy.link} href="/contact#message">private support form</Link> while signed in.</p>
     </LegalPage>
   );
 }

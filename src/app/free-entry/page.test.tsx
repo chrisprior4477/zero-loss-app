@@ -20,6 +20,14 @@ test("an unrecognized prize never substitutes the free-entry form for another pr
   expect(screen.queryByRole("button", { name: "Print entry insert" })).toBeNull();
 });
 
+test.each([[undefined, "/legal?from=signup#free-entry-legal-link"], ["terms", "/terms?from=signup#free-entry"]])("instructions opened from signup keep the original private policy (%s)", async (origin, back) => {
+  render(await FreeEntryPage({ searchParams: Promise.resolve({ from: "signup", origin }) }));
+  const link = screen.getByRole("link", { name: /Back to/ });
+  expect(link.getAttribute("href")).toBe(back);
+  expect(link.hasAttribute("data-demo-journey-link")).toBe(false);
+  expect(screen.getByRole("link", { name: /Browse prizes/ }).getAttribute("href")).toBe("/browse#search-results");
+});
+
 test.each([
   "/browse?category=electronics&sort=fewest-left",
   "/browse?q=coffee&available=1&minValue=25",

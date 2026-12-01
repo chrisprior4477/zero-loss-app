@@ -153,6 +153,7 @@ export function sharedDestination(input: string): string | null {
     if (home && home.length <= 600) return home;
   }
   if (url.pathname === "/free-entry") {
+    if (url.searchParams.get("from") === "signup") return null;
     // Only the public instruction sheet follows. The print preview, form
     // fields, account reference and invitation parameters stay on this device.
     if (url.hash === "#print-entry-insert") return null;

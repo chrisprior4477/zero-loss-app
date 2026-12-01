@@ -156,9 +156,10 @@ describe("shopping views shared between demo devices", () => {
       expect(sharedDestination("/free-entry?origin=" + source)).toBe("/free-entry?origin=" + source);
     }
     for (const path of ["/terms#free-entry", "/legal#free-entry-legal-link"]) expect(sharedDestination(path)).toBe(path);
-    for (const path of ["/terms", "/legal", "/privacy", "/responsible-participation"]) {
+    for (const path of ["/terms", "/legal", "/privacy", "/responsible-participation", "/free-entry"]) {
       expect(sharedDestination(path + "?from=signup")).toBeNull();
     }
+    expect(sharedDestination("/free-entry?origin=terms&from=signup#free-entry-intro")).toBeNull();
     expect(sharedDestination("/free-entry?origin=private")).toBe("/free-entry");
     const productSheet = "/free-entry?offering=playstation-5-slim";
     const correction = productSheet + "&quantity=invalid&recheck=1";

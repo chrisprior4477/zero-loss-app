@@ -12,6 +12,8 @@ test.each([
   [true, "/signup", "", true],
   [true, "/privacy", "from=signup", true],
   [true, "/terms", "", false],
+  [true, "/free-entry", "from=signup&origin=terms", true],
+  [true, "/free-entry", "origin=terms", false],
   [true, "/browse", "from=signup", false],
   [false, "/signup", "", false],
 ] as const)("legal footer follows the reader's context (demo %s, %s?%s)", (demo, path, query, isPrivate) => {

@@ -13,6 +13,13 @@ test.each([TermsPage, PrivacyPage, ResponsibleParticipationPage, LegalPageOvervi
     expect(screen.getByRole("link", { name }).getAttribute("href")).toMatch(/\?from=signup$/);
   }
   expect(document.querySelector("[data-demo-journey-link]")).toBeNull();
+  const instructions = screen.queryByRole("link", { name: "free-entry page" });
+  if (page === TermsPage || page === LegalPageOverview) {
+    const url = new URL(instructions!.getAttribute("href")!, location.origin);
+    expect(url.pathname).toBe("/free-entry");
+    expect(url.searchParams.get("from")).toBe("signup");
+    expect(url.searchParams.get("origin")).toBe(page === TermsPage ? "terms" : null);
+  }
 });
 
 describe("legal and safety pages", () => {
