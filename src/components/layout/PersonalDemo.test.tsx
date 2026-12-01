@@ -345,6 +345,27 @@ test.each([
   expect(commands).not.toContain("cancel");
 });
 
+test.each([false, true])("a declined connection waits for the private funding review and respects acknowledgment in another tab (%s)", async acknowledged => {
+  let waiting = true;
+  let declined = false;
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ code: "4827", balance: 0, waiting,
+    waitingId: waiting ? "first-request" : undefined, notice: declined ? { kind: "declined" } : null })));
+  const view = (review: boolean) => <><PersonalDemo hasDemoAccount />{review && <dialog open aria-label="Confirm deposit" />}</>;
+  const page = render(view(true));
+  await screen.findByRole("button", { name: /Demo · 4827/ });
+  waiting = false;
+  declined = true;
+  await act(async () => { fireEvent(window, new Event("focus")); });
+  expect(document.querySelector("#personal-demo-panel")).toBeNull();
+  expect(history.state?.["zeroLossDialog-personal-demo-tools"]).toBeUndefined();
+  if (acknowledged) declined = false;
+  page.rerender(view(false));
+  await act(async () => { fireEvent(window, new Event("focus")); });
+  if (acknowledged) expect(document.querySelector("#personal-demo-panel")).toBeNull();
+  else expect(screen.getByRole("alert").textContent).toContain("The connection was declined.");
+});
+
 test("an incoming device request clears the previous link-copy instructions", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   let pending: string | null = null;

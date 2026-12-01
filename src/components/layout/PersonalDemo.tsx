@@ -142,7 +142,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const [signedInDuringDemo, setSignedInDuringDemo] = useState(false);
   const signedIn = registered || signedInDuringDemo;
   const interruptedTools = useRef<Panel>("");
-  const presentedPairingRequest = useRef<string | null>(null);
+  const shownPairingPrompt = useRef<string | null>(null);
   useLayoutEffect(() => {
     if (panel === "approve") return;
     // Invitations and connection decisions are restored from their current server state.
@@ -292,8 +292,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       const ended = data.notice?.kind === "ended" && previous?.notice?.kind !== "ended";
       const walletChanged = previous != null && previous.code !== data.code;
       const request = data.waiting ? "wait:" + (data.waitingId ?? data.code) : data.pending;
-      const presented = presentedPairingRequest.current;
-      if (!request) presentedPairingRequest.current = null;
+      const promptKey = request || (data.notice?.kind === "declined" ? "declined:" + data.code : null);
+      const presented = shownPairingPrompt.current;
+      if (!promptKey) shownPairingPrompt.current = null;
       if (previous?.pending && previous.pending !== data.pending) setPairingError(null);
       const leftInAnotherTab = action === "state" && previous?.guest && !data.guest && previous.code !== data.code && !ended;
       const returning = action === "home" || (action === "leave" && previous?.guest) || leftInAnotherTab;
@@ -356,25 +357,27 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         (previous?.notice?.kind !== "ended" || previous.notice.code !== data.notice.code)
       )
         setPanel("ended");
-      else if (request && request !== presented) {
-        // Give the pairing prompt its Back step only after the current dialog
-        // closes and a fresh read confirms the request is still pending.
+      else if (promptKey && promptKey !== presented) {
+        // The active dialog owns Back. Check again after it closes in case
+        // the other device withdrew the request or already dismissed the reply.
         if (!document.querySelector(blockingDemoModal)) {
-          presentedPairingRequest.current = request;
+          shownPairingPrompt.current = promptKey;
           cancelAttempt.current = undefined;
           setCopied(null);
-          setError("");
           setMessage("");
-          setPanel(data.waiting ? "wait" : "approve");
+          if (request) {
+            setPanel(data.waiting ? "wait" : "approve");
+            setError("");
+          } else {
+            setPanel("entry");
+            setError("The connection was declined. You can try again.");
+          }
         }
       }
       else if (data.notice?.kind === "connected" && (previous?.notice?.kind !== "connected" || previous?.code !== data.code || previous?.waiting)) {
         setPanel("menu");
         setError("");
         setMessage(sharedDeviceMessage(data.code));
-      } else if (data.notice?.kind === "declined" && previous?.notice?.kind !== "declined") {
-        setPanel("entry");
-        setError("The connection was declined. You can try again.");
       } else if (action === "state" && previous?.waiting && presented?.startsWith("wait:") && !data.waiting && !data.notice) {
         setPanel("entry");
         const canceledHere = Boolean(previous.waitingId && cancelAttempt.current === previous.waitingId);
