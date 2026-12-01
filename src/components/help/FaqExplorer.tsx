@@ -19,6 +19,11 @@ const explicitFaqReturns = {
 let lastDemoSearch: { wallet: string; query: string; until: number } | null = null;
 let firstVisitAnswer: { saved: FaqReturn; expires: number } | null = null;
 
+function answersForQuestion(query: string) {
+  if (query.trim() && !/[a-z0-9]/i.test(query) && !faqSearchWords(query).length) return [];
+  return filterFaqs(query, "all");
+}
+
 export function FaqExplorer({ signedIn = false, demoWallet }: { signedIn?: boolean; demoWallet?: string }) {
   const [query, setQuery] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
@@ -34,7 +39,7 @@ export function FaqExplorer({ signedIn = false, demoWallet }: { signedIn?: boole
   const fillerOnly = /[a-z0-9]/i.test(query) && !searching;
   const invalidSearch = Boolean(query.trim()) && !searching && !fillerOnly;
   const allMatches = remoteResults !== null ? remoteResults.flatMap(id => faqItems.find(item => item.id === id) ?? [])
-    : invalidSearch ? [] : filterFaqs(searching ? query : "", "all");
+    : answersForQuestion(query);
   const items = category === "all" ? allMatches : allMatches.filter(item => item.category === category);
   const changePassword = signedIn && isPasswordChangeQuery(query);
   const otherTopicMatches = items.length === 0 && searching && category !== "all" && allMatches.length > 0;
@@ -74,11 +79,11 @@ export function FaqExplorer({ signedIn = false, demoWallet }: { signedIn?: boole
     revealOnFollow.current = newlyOpen.length === 1 ? newlyOpen[0] : !results && open.length === 1 ? open[0] : null;
     const closed = results?.filter(id => !open.includes(id)) ?? [];
     const ownQuery = query || (demoWallet && lastDemoSearch?.wallet === demoWallet && lastDemoSearch.until > Date.now() ? lastDemoSearch.query : "");
-    const ownMatches = ownQuery && results?.length ? filterFaqs(ownQuery, "all") : [];
-    const keepQuery = Boolean(results?.length && ownMatches.length === results.length && ownMatches.every((item, index) => item.id === results[index]));
+    const ownMatches = ownQuery && results ? answersForQuestion(ownQuery) : null;
+    const keepQuery = Boolean(ownMatches && results && ownMatches.length === results.length && ownMatches.every((item, index) => item.id === results[index]));
     const localQuery = keepQuery ? ownQuery : "";
     const sharedResults = keepQuery ? null : results;
-    if (demoWallet && lastDemoSearch?.wallet === demoWallet && results && !keepQuery) lastDemoSearch = null;
+    if (demoWallet && lastDemoSearch?.wallet === demoWallet && !keepQuery && (results || searchedView)) lastDemoSearch = null;
     setRemoteResults(sharedResults);
     setCategory(match[0]);
     setQuery(localQuery); setCollapsed(closed); setExpanded(open);

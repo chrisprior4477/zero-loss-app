@@ -108,6 +108,33 @@ test("only the original demo can recover its locally typed question when the gro
   expect(screen.getByRole("searchbox")).toHaveProperty("value", "");
   expect(screen.getByRole("status").textContent).toContain("in the shared search");
 });
+test.each(["roller skate rental", "?!?"])("an empty shared result keeps the original visitor’s question (%s)", query => {
+  render(<FaqExplorer demoWallet="empty-search-room" />);
+  const input = screen.getByRole("searchbox");
+  fireEvent.change(input, { target: { value: query } });
+  act(() => { window.dispatchEvent(new CustomEvent("zl-demo-follow-page-detail", { detail: "faq:wallet:s:" })); });
+  expect(input).toHaveProperty("value", query);
+  expect(screen.getByRole("button", { name: "Wallet & funding", pressed: true })).toBeTruthy();
+  expect(document.querySelectorAll("#faq-results details")).toHaveLength(0);
+  expect(history.state[faqReturnKey].query).toBe(query);
+});
+
+test("a companion clearing the search retires the local question even when a later search finds the same answer", () => {
+  const page = render(<FaqExplorer demoWallet="cleared-search-room" />);
+  const detail = () => page.container.querySelector<HTMLElement>("[data-demo-page-detail]")!.dataset.demoPageDetail;
+  const follow = (value: string | undefined) => act(() => {
+    window.dispatchEvent(new CustomEvent("zl-demo-follow-page-detail", { detail: value }));
+  });
+  const allQuestions = detail();
+  const input = screen.getByRole("searchbox");
+  fireEvent.change(input, { target: { value: "kyc" } });
+  const identityAnswer = detail();
+  follow(allQuestions);
+  follow(identityAnswer);
+  expect(input).toHaveProperty("value", "");
+  expect(screen.getByRole("status").textContent).toContain("1 answer in the shared search");
+});
+
 test("topics filter in place, zero results recover, and support always has a destination", () => {
   render(<FaqExplorer />);
   fireEvent.click(screen.getByRole("button", { name: "Wallet & funding" }));
