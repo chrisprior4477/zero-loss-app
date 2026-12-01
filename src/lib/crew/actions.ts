@@ -7,24 +7,24 @@ import { crewMemberContacts, isCrewMemberContact, type CrewMemberContact } from 
 
 type CrewActionResult = { ok: boolean; message: string; conflict?: boolean };
 export type CrewSearchPerson = { memberId: string; name: string; avatarUrl: string | null };
-type CrewSearchResult = CrewActionResult & { people: CrewSearchPerson[] };
+type CrewSearchResult = CrewActionResult & { people: CrewSearchPerson[]; requiresSignIn?: true };
 export type CrewSharedPick = { title: string; retailer: string; image: string; offeringSlug: string; sharedAt: string; shareKind?: "pick" | "win" };
 
-export type CrewShareOptions = { ok: boolean; message: string; ownerId?: string; memberCount: number; members: { id: string; name: string; phone?: string; email?: string }[]; groups: (CrewVisibilityGroup & { memberCount: number })[] };
+export type CrewShareOptions = { ok: boolean; message: string; requiresSignIn?: true; ownerId?: string; memberCount: number; members: { id: string; name: string; phone?: string; email?: string }[]; groups: (CrewVisibilityGroup & { memberCount: number })[] };
 
 export async function getCrewShareOptions(): Promise<CrewShareOptions> {
   const unavailable = { ok: false, message: "We couldn’t load your Crew. Please try again.", memberCount: 0, members: [], groups: [] };
-  const session = await signedInClient();
-  if (!session) return { ...unavailable, message: "Sign in to share with your Crew." };
+  const { db, user, requiresSignIn } = await crewAccess();
+  if (!user) return requiresSignIn ? { ...unavailable, requiresSignIn, message: "Sign in to share with your Crew." } : unavailable;
   const [members, settings] = await Promise.all([
-    session.db.rpc("get_crew_member_profiles"),
-    session.db.from("crew_visibility_settings").select("groups,member_contacts").eq("owner_id", session.user.id).maybeSingle(),
+    db.rpc("get_crew_member_profiles"),
+    db.from("crew_visibility_settings").select("groups,member_contacts").eq("owner_id", user.id).maybeSingle(),
   ]);
   if (members.error || settings.error) return unavailable;
   const approved = new Set<string>((members.data ?? []).map((member: { member_id: string }) => member.member_id));
   const groups: unknown[] = Array.isArray(settings.data?.groups) ? settings.data.groups : [];
   const contacts = crewMemberContacts(settings.data?.member_contacts);
-  return { ok: true, message: "", ownerId: session.user.id, memberCount: approved.size,
+  return { ok: true, message: "", ownerId: user.id, memberCount: approved.size,
     members: (members.data ?? []).map((member: { member_id: string; name: string }) => contacts[member.member_id] ? { id: member.member_id, ...contacts[member.member_id] } : { id: member.member_id, name: member.name }),
     groups: groups.filter(isCrewVisibilityGroup).map(group => ({
     id: group.id, name: group.name, memberCount: group.memberIds.filter(id => approved.has(id)).length,
@@ -160,10 +160,15 @@ export async function setCrewWinEmailPreference(enabled: boolean): Promise<CrewA
   return { ok: true, message: enabled ? "Crew win emails are on." : "Crew win emails are off. Your Crew connections are unchanged." };
 }
 
-async function signedInClient() {
+async function crewAccess() {
   const db = await createClient();
   const { data: { user }, error } = await db.auth.getUser();
-  return error || !user ? null : { db, user };
+  return { db, user: error ? null : user, requiresSignIn: !user && (!error || error.name === "AuthSessionMissingError") };
+}
+
+async function signedInClient() {
+  const { db, user } = await crewAccess();
+  return user ? { db, user } : null;
 }
 
 function refreshCrew() {
@@ -275,16 +280,17 @@ export async function inviteToCrewByPhone(phone: string): Promise<CrewActionResu
 }
 
 export async function searchCrewByName(name: string): Promise<CrewSearchResult> {
-  const session = await signedInClient();
-  if (!session) return { ok: false, message: "Sign in to search for Crew members.", people: [] };
+  const { db, user, requiresSignIn } = await crewAccess();
+  if (!user) return requiresSignIn ? { ok: false, requiresSignIn, message: "Sign in to search for Crew members.", people: [] }
+    : { ok: false, message: "Search is unavailable right now.", people: [] };
   const query = name.trim();
   if (query.length < 3 || query.length > 60) return { ok: false, message: "Enter at least 3 characters of a name.", people: [] };
-  const { data, error } = await session.db.rpc("search_crew_people", { p_name: query });
+  const { data, error } = await db.rpc("search_crew_people", { p_name: query });
   if (error) return { ok: false, message: error.code === "P0001" ? "You’ve reached the Crew search limit. Try again later." : "Search is unavailable right now.", people: [] };
   const people = (data ?? []).map((person: { member_id: string; name: string; avatar_reference: string | null }) => ({
     memberId: person.member_id,
     name: person.name,
-    avatarUrl: person.avatar_reference ? session.db.storage.from("profile-photos").getPublicUrl(person.avatar_reference).data.publicUrl : null,
+    avatarUrl: person.avatar_reference ? db.storage.from("profile-photos").getPublicUrl(person.avatar_reference).data.publicUrl : null,
   }));
   return { ok: true, message: people.length ? "Choose someone to add to your Crew." : "No discoverable members match that name. You can add someone by email or verified phone.", people };
 }

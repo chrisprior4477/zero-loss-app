@@ -26,6 +26,35 @@ function open() { render(<PostEntryCrewToast request={request} onClose={vi.fn()}
 async function audiences() { fireEvent.click(screen.getByRole("button", { name: "Share with Crew" })); await screen.findByRole("button", { name: "Send to my Crew" }); }
 async function groups() { fireEvent.click(screen.getByRole("button", { name: "Choose a group" })); await screen.findByRole("checkbox", { name: "Share with Mom" }); }
 
+test.each(["Share with Crew", "Share with group(s)", "Find & add someone"])("a demo visitor can leave %s for the selected public prize's sign-in", async action => {
+  mocks.options.mockResolvedValue({ ...options, ok: false, requiresSignIn: true, message: "Sign in to share with your Crew.", members: [], groups: [] });
+  open();
+  fireEvent.click(screen.getByRole("button", { name: action }));
+  const link = await screen.findByRole("link", { name: "Sign in to share with your Crew." });
+  expect(link.getAttribute("href")).toBe("/login?next=%2Fitems%2Ftest-prize%23share-item&focus=email#login-form");
+  expect(mocks.share).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: /Back/ }));
+  expect(screen.getByRole("button", { name: "Text" })).toBeTruthy();
+});
+
+test("a temporary Crew outage retries in the same share", async () => {
+  mocks.options.mockResolvedValueOnce({ ...options, ok: false, message: "Crew is unavailable.", members: [], groups: [] });
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Share with Crew" }));
+  await screen.findByText("Crew is unavailable.");
+  fireEvent.click(screen.getByRole("button", { name: "Retry loading Crew" }));
+  expect(await screen.findByRole("button", { name: "Send to my Crew" })).toBeTruthy();
+});
+
+test("name search offers the same public-prize return without copying the search into sign-in", async () => {
+  mocks.search.mockResolvedValue({ ok: false, requiresSignIn: true, message: "Sign in to search for Crew members.", people: [] });
+  const input = await finder();
+  fireEvent.change(input, { target: { value: "Example" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search for a member" }));
+  const link = await screen.findByRole("link", { name: "Sign in to search for Crew members." });
+  expect(new URL((link as HTMLAnchorElement).href).searchParams.get("next")).toBe("/items/test-prize#share-item");
+});
+
 async function finder() {
   open(); await audiences();
   fireEvent.click(screen.getByRole("button", { name: "Add People to your crew" }));

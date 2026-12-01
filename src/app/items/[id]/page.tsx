@@ -183,7 +183,7 @@ export default async function ItemPage({ params, searchParams }: PageProps) {
       {sharedControls ? <div className={entryStyles.shared}>{sharedControls}</div> : null}
       <ProductGallery compact gallery={product.gallery} title={product.title} slug={product.slug} productInfo={productDetails} />
       <div className={entryStyles.heading}><p>{product.category}</p><h1>{product.title}</h1></div>
-      {account && !hiddenPool ? <ProductShareButton label="Share" className={entryStyles.share} product={{ slug: product.slug, title: product.title, image: product.gallery[0]?.src, retailer: product.retailer, value: product.value }} /> : null}
+      {account && !hiddenPool ? <ProductShareButton id="share-item" label="Share" className={entryStyles.share} product={{ slug: product.slug, title: product.title, image: product.gallery[0]?.src, retailer: product.retailer, value: product.value }} /> : null}
       <GiftCardFulfillmentNotice compact productTitle={product.title} retailer={product.retailer} value={product.value} isGiftCardOffering={isGiftCardOffering} />
       {participationPanel}
       <div className={entryStyles.more}>

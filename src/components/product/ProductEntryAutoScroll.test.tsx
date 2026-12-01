@@ -31,3 +31,12 @@ test("preserves explicit links to other parts of the product page", () => {
   act(() => vi.advanceTimersByTime(300));
   expect(document.getElementById("product-entry-card")!.scrollIntoView).not.toHaveBeenCalled();
 });
+
+test("returning from Crew sign-in focuses Share instead of the entry controls", () => {
+  history.replaceState(null, "", "/items/publix-100-gift-card#share-item");
+  document.body.insertAdjacentHTML("beforeend", '<button id="share-item">Share</button>');
+  render(<ProductEntryAutoScroll productKey="publix" />);
+  act(() => vi.advanceTimersByTime(300));
+  expect(document.activeElement?.id).toBe("share-item");
+  expect(document.getElementById("product-entry-card")!.scrollIntoView).not.toHaveBeenCalled();
+});

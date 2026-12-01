@@ -22,8 +22,8 @@ export function ProductEntryAutoScroll({ productKey }: { productKey: string }) {
           hash = "#entry-action";
           window.history.replaceState(window.history.state, "", hash);
         }
-        if (hash && !["#enter-entry", "#product-entry-card", "#entry-action"].includes(hash)) return;
-        const action = hash === "#entry-action" ? document.getElementById("entry-action") : null;
+        if (hash && !["#enter-entry", "#product-entry-card", "#entry-action", "#share-item"].includes(hash)) return;
+        const action = hash === "#entry-action" || hash === "#share-item" ? document.getElementById(hash.slice(1)) : null;
         if (action) {
           const header = Math.max(0, document.querySelector("header.sticky")?.getBoundingClientRect().bottom ?? 0);
           window.scrollTo({ top: Math.max(0, window.scrollY + action.getBoundingClientRect().top - header - 12), behavior: "instant" });

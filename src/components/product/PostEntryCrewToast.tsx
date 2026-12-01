@@ -2,6 +2,7 @@
 
 import { prepareProductShareLink } from "@/lib/sharing/receiving-actions";
 import { accountRoutes } from "@/lib/account/navigation";
+import { authNavigationHref } from "@/lib/auth/entry-return";
 import { notifyAccountChanged } from "@/lib/account/account-state-events";
 import Image from "next/image";
 import Link from "next/link";
@@ -52,12 +53,17 @@ export function PostEntryCrewToast({ request, product, onClose, focusOnOpen = fa
   const [deliveryHistory, setDeliveryHistory] = useState(false);
   const [origin] = useState(() => typeof window === "undefined" ? "" : window.location.origin);
   const [options, setOptions] = useState<CrewShareOptions | null>(null);
+  const [signInMessage, setSignInMessage] = useState("");
+  function receiveCrewOptions(result: CrewShareOptions) {
+    setSignInMessage(result.requiresSignIn ? result.message : "");
+    setOptions(result.ok ? result : null);
+  }
   useEffect(() => {
     if (!recipientId) return;
     let alive = true;
     void getCrewShareOptions().then(result => {
       if (!alive) return;
-      if (result.ok) setOptions(result);
+      receiveCrewOptions(result);
       setRecipientLoad(result.ok ? "ready" : "failed");
     }).catch(() => { if (alive) setRecipientLoad("failed"); });
     return () => { alive = false; };
@@ -349,8 +355,8 @@ export function PostEntryCrewToast({ request, product, onClose, focusOnOpen = fa
     await run(async () => {
       const result = await getCrewShareOptions();
       if (!alive.current) return;
+      receiveCrewOptions(result);
       if (!result.ok) { feedback(result.message, true); return; }
-      setOptions(result);
       const deliveryKey = result.ownerId ? `${result.ownerId}:${deliveryItem}` : null;
       const previous = deliveryKey ? recentDeliveries.get(deliveryKey) : undefined;
       if (previous) {
@@ -382,7 +388,7 @@ export function PostEntryCrewToast({ request, product, onClose, focusOnOpen = fa
     void searchCrewByName(clean).then(result => {
       if (!alive.current || version !== searchVersion.current) return;
       setPeople(result.people); setSearching(false);
-      if (!result.ok) { setMessage(result.message); setError(true); }
+      if (!result.ok) { setMessage(result.message); setError(true); setSignInMessage(result.requiresSignIn ? result.message : ""); }
     }).catch(() => { if (alive.current && version === searchVersion.current) { setSearching(false); setMessage("Search is unavailable. Please try again."); setError(true); } });
   }, [query]);
 
@@ -400,7 +406,12 @@ export function PostEntryCrewToast({ request, product, onClose, focusOnOpen = fa
     if (step === "home" || step === "crew") setGroupsOnly(false);
     findReturn.current = step === "home" || step === "crew" ? "audience" : step;
     setFindTargetGroup(targetGroup); resetFinderQuery(); go("find");
-    if (!options) await run(async () => { const result = await getCrewShareOptions(); if (alive.current && result.ok) setOptions(result); });
+    if (!options) await run(async () => {
+      const result = await getCrewShareOptions();
+      if (!alive.current) return;
+      receiveCrewOptions(result);
+      if (!result.ok) feedback(result.message, true);
+    });
   }
 
   function finishFinding() { if (history.current.at(-1) === findReturn.current) history.current.pop(); setStep(findReturn.current); feedback(""); }
@@ -410,7 +421,7 @@ export function PostEntryCrewToast({ request, product, onClose, focusOnOpen = fa
     if (requested.includes(key) && !findTargetGroup) return;
     await run(async () => {
       const before = options ?? await getCrewShareOptions();
-      if (!before.ok) { feedback(before.message, true); return; }
+      if (!before.ok) { receiveCrewOptions(before); feedback(before.message, true); return; }
       const alreadyConnected = kind === "id" && before.members.some(member => member.id === value);
       const result = alreadyConnected ? { ok: true, message: "Already connected." } : kind === "id" ? await inviteToCrewById(value) : kind === "email" ? await inviteToCrew(value) : await inviteToCrewByPhone(value);
       if (!alive.current) return;
@@ -507,8 +518,8 @@ export function PostEntryCrewToast({ request, product, onClose, focusOnOpen = fa
     await run(async () => {
       const result = await getCrewShareOptions();
       if (!alive.current) return;
-      if (!result.ok) { feedback(result.message, true); return; }
-      setOptions(result);
+      receiveCrewOptions(result);
+      if (!result.ok) feedback(result.message, true);
     });
   }
 
@@ -692,6 +703,8 @@ export function PostEntryCrewToast({ request, product, onClose, focusOnOpen = fa
     <Image src={item.image ?? `/items/${item.slug}/opengraph-image`} alt={item.title} width={72} height={60} unoptimized className={styles.thumb} />
     <div><strong>{item.title}</strong>{item.retailer ? <small>{item.retailer}{item.value !== undefined ? ` · $${item.value.toLocaleString()} value` : ""}</small> : null}</div>
   </div>;
+  const messageContent = error && message && message === signInMessage
+    ? <Link className="underline" href={`${authNavigationHref("/login", `/items/${item.slug}#share-item`)}&focus=email#login-form`}>{message}</Link> : message;
   const shortcuts = <div className={styles.shortcuts}>
     <button type="button" data-share-delivery="messages" onClick={() => go("messages")}><ShareIcon name="message" />Text</button>
     <button type="button" data-share-delivery="email" onClick={() => go("email")}><ShareIcon name="mail" />Email</button>
@@ -837,7 +850,7 @@ export function PostEntryCrewToast({ request, product, onClose, focusOnOpen = fa
           <label htmlFor={`${id}-query`}>Name, email address, or phone number</label>
           <div className={styles.searchRow}><input ref={findInput} id={`${id}-query`} value={query} onChange={event => resetFinderQuery(event.target.value)} autoComplete="off" maxLength={254} placeholder={requested.length ? "Add another person…" : "Name, email, or phone"} disabled={busy} /><button type="submit" className={styles.primary} disabled={busy} aria-label="Search for a member"><ShareIcon name="search" /></button></div>
         </form>
-        {message ? <p role={error ? "alert" : "status"} className={`${styles.feedback} ${error ? styles.error : ""}`}>{message}</p> : null}
+        {message ? <p role={error ? "alert" : "status"} className={`${styles.feedback} ${error ? styles.error : ""}`}>{messageContent}</p> : null}
         <button type="button" className={styles.contactsButton} disabled={busy} onClick={() => openContacts("find")}><ShareIcon name="crew" />Add people from your phone</button>
         <p className={styles.note}>{searching ? "Searching…" : "Type a name for suggestions. Complete phone and email lookups stay private."}</p>
         <div className={styles.findResults} ref={findResults} role="region" aria-label="People you can add">{visiblePeople.map(person => {
@@ -914,7 +927,7 @@ export function PostEntryCrewToast({ request, product, onClose, focusOnOpen = fa
           We couldn’t prepare the shared link. <button type="button" onClick={() => setLinkRetry(attempt => attempt + 1)}>Retry link</button>
         </> : "Preparing your shared link…"}
       </p> : null}
-      {message && !shared && step !== "find" ? <p role={error ? "alert" : "status"} className={`${styles.feedback} ${error ? styles.error : ""}`}>{message}</p> : null}
+      {message && !shared && step !== "find" ? <p role={error ? "alert" : "status"} className={`${styles.feedback} ${error ? styles.error : ""}`}>{messageContent}</p> : null}
       {requested.length > 0 && ["messages", "contacts"].includes(step) ? <Link className={styles.seeCrew} href="/account/crew#crew-intro" onClick={onClose}>See your Crew →</Link> : null}
       <button type="button" className={styles.later} disabled={busy} onClick={onClose}>{shared ? "Done" : "Not now"}</button>
       <p className={styles.privacy}>{request && !shared ? "Your entry stays private unless you share it with your Crew." : "Your wallet and payment details stay private."}</p>

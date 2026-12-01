@@ -14,7 +14,11 @@ test("only current approved connections are included in saved group audiences", 
   expect(mocks.eq).toHaveBeenCalledWith("owner_id", owner);
 });
 test("signed-out access and failed reads cannot turn into a fake empty successful audience", async () => {
-  mocks.auth.mockResolvedValue({ data: { user: null } }); expect((await getCrewShareOptions()).ok).toBe(false); expect(mocks.rpc).not.toHaveBeenCalled();
+  mocks.auth.mockResolvedValue({ data: { user: null }, error: { name: "AuthSessionMissingError" } });
+  expect(await getCrewShareOptions()).toMatchObject({ ok: false, requiresSignIn: true });
+  mocks.auth.mockResolvedValue({ data: { user: null }, error: new Error("offline") });
+  expect((await getCrewShareOptions()).requiresSignIn).toBeUndefined();
+  expect(mocks.rpc).not.toHaveBeenCalled();
   mocks.auth.mockResolvedValue({ data: { user: { id: owner } } }); mocks.rpc.mockResolvedValue({ error: new Error("offline") }); mocks.settings.mockResolvedValue({ data: null });
   expect((await getCrewShareOptions()).ok).toBe(false);
 });
