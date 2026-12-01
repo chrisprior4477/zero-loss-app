@@ -1636,11 +1636,16 @@ test.each(["reload", "different page", "other wallet", "new visit", "private dra
 });
 
 test.each([
-  ["/", "/items/samsung-m70h-tv?from=%2F%3Fending-prize%3Dsamsung-m70h-tv%23ending-soon", false],
-  ["/", "/browse?category=groceries", false],
-  ["/browse?category=groceries", "/items/publix-100-gift-card", false],
-  ["/", "/browse?category=groceries", true],
-] as const)("a displayed shopping link opened before scripts load follows the room (%s to %s, newer choice %s)", async (source, href, moved) => {
+  ["/", "/items/samsung-m70h-tv?from=%2F%3Fending-prize%3Dsamsung-m70h-tv%23ending-soon", false, "catalog"],
+  ["/", "/browse?category=groceries", false, "catalog"],
+  ["/browse?category=groceries", "/items/publix-100-gift-card", false, "catalog"],
+  ["/", "/browse?category=groceries", true, "catalog"],
+  ["/items/publix-100-gift-card", "/", false, "header"],
+  ["/browse?sort=ending-soon", "/browse?category=electronics", false, "header"],
+  ["/items/publix-100-gift-card", "/account/wallet?view=history#balance", false, "header"],
+  ["/items/publix-100-gift-card", "/account/entries?filter=active#my-activity-filters", false, "header"],
+  ["/items/publix-100-gift-card", "/", true, "header"],
+] as const)("a displayed shopping link opened before scripts load follows the room (%s to %s, newer choice %s, %s)", async (source, href, moved, placement) => {
   const key = "zl-shared-navigation-4827";
   const destination = sharedDestination(href)!;
   history.replaceState({}, "", source);
@@ -1652,7 +1657,14 @@ test.each([
   const view = (room: DemoView) => <SharedDemoView code="4827" canLeadInitially={false} followExistingView following view={room}
     send={send} paused={false} onShortfall={() => {}} />;
   try {
-    const old = render(<><main><a href={href}>Shop</a></main>{view(first)}</>);
+    const links = placement === "catalog" ? <main><a href={href}>Shop</a></main> :
+      <header data-menu-layout="home-ending-search">
+        <Link href="/">Home</Link><Link href="/browse?category=electronics">Electronics</Link>
+        <Link data-demo-journey-link href="/account/entries?filter=active#my-activity-filters">Active entries</Link>
+        <Link data-demo-journey-link data-demo-initial-href="/account/wallet?view=history#balance"
+          href="/account/wallet?view=history&from=publix-100-gift-card&landing=balance#balance">Wallet</Link>
+      </header>;
+    const old = render(<>{links}{view(first)}</>);
     await act(() => vi.advanceTimersByTimeAsync(300));
     fireEvent(window, new Event("pagehide"));
     old.unmount();

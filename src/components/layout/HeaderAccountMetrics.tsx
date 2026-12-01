@@ -52,10 +52,10 @@ export function HeaderAccountMetrics({
 
   return (
     <HeaderNotifications>
-      <Link href={openEntriesHref} title={ticketLabel} aria-label={ticketLabel} className="inline-flex min-h-11 min-w-11 items-center text-white hover:opacity-80 focus:outline-none focus-visible:shadow-[inset_0_-3px_0_#6feaff]">
+      <Link data-demo-journey-link href={openEntriesHref} title={ticketLabel} aria-label={ticketLabel} className="inline-flex min-h-11 min-w-11 items-center text-white hover:opacity-80 focus:outline-none focus-visible:shadow-[inset_0_-3px_0_#6feaff]">
         <EntryTicket count={ticketCount} />
       </Link>
-      <Link href={walletFunding?.href ?? `${walletHistoryHref}#balance`} onClick={(event) => {
+      <Link data-demo-journey-link data-demo-initial-href={`${walletHistoryHref}#balance`} href={walletFunding?.href ?? `${walletHistoryHref}#balance`} onClick={(event) => {
         if (walletFunding) {
           rememberWalletSelection(walletFunding);
         } else if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0 && window.location.pathname === "/account/wallet") {

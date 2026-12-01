@@ -15,6 +15,7 @@ test.each([
   render(<HeaderAccountMetrics isSignedIn liveBalance={balance} activityState={activityState} />);
   const wallet = screen.getByRole("link", { name: `${balance ?? "Unavailable"} playable balance` });
   expect(wallet.hasAttribute("data-header-large-balance")).toBe(large);
+  expect(wallet.dataset.demoInitialHref).toBe(wallet.getAttribute("href"));
   expect(wallet.getAttribute("href")).toBe("/account/wallet?view=history#balance");
   expect(wallet.textContent).toBe(balance ?? "Unavailable");
 });

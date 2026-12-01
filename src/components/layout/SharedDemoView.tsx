@@ -265,12 +265,16 @@ function displayedHandoffLinks() {
       if (destination) links.add(destination);
     }
   }
-  for (const link of document.querySelectorAll<HTMLAnchorElement>("#footer a[href], a[data-demo-journey-link][href]")) {
+  const headerShopping = 'header[data-menu-layout]:not([data-menu-preview]) :is(a[href="/"], a[href="/browse"], a[href^="/browse?"])';
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(headerShopping + ", #footer a[href], a[data-demo-journey-link][href]")) {
     const url = new URL(link.href);
-    if (url.origin !== location.origin) continue;
-    if (!link.hasAttribute("data-demo-journey-link") && !["/faq", "/about", "/browse"].includes(url.pathname)) continue;
+    if (url.origin !== location.origin || link.closest("[data-menu-preview]")) continue;
+    if (link.closest("#footer") && !link.hasAttribute("data-demo-journey-link") && !["/faq", "/about", "/browse"].includes(url.pathname)) continue;
     const destination = sharedDestination(url.pathname + url.search + url.hash);
     if (destination) links.add(destination);
+    // The balance shortcut gains its product return address after the page becomes interactive.
+    const initial = link.dataset.demoInitialHref && sharedDestination(link.dataset.demoInitialHref);
+    if (initial) links.add(initial);
   }
   return links.size ? [...links] : undefined;
 }
