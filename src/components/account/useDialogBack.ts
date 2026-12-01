@@ -5,8 +5,10 @@ import { useCallback, useEffectEvent, useLayoutEffect, useRef } from "react";
 const stateKey = "zeroLossDialog";
 const programmaticReturns = new WeakMap<Event, { key: string; id: string; href: string }>();
 
+const localToolReturns = new WeakSet<Event>();
+
 export function isDialogHistoryReturn(event: Event) {
-  return programmaticReturns.has(event);
+  return programmaticReturns.has(event) || localToolReturns.has(event);
 }
 
 // When a shared view replaces the current page, that replacement consumes
@@ -25,7 +27,7 @@ function consumeHistoryStep(key: string, id: string, href: string) {
 }
 
 /** Give a transient review its own history step without changing its URL. */
-export function useDialogBack(open: boolean, onClose: () => void | true, blocked = false, consumeOnUnmount = false, nested = false, scope?: string, onForward?: () => void) {
+export function useDialogBack(open: boolean, onClose: () => void | true, blocked = false, consumeOnUnmount = false, nested = false, scope?: string, onForward?: () => void, pageHref?: string) {
   const key = scope ? `${stateKey}-${scope}` : nested ? stateKey + "Nested" : stateKey;
   const marker = useRef<{ id: string; href: string } | null>(null);
   const forwardMarker = useRef<{ id: string; href: string } | null>(null);
@@ -74,10 +76,23 @@ export function useDialogBack(open: boolean, onClose: () => void | true, blocked
       }
       closeOnBack();
     };
+    function markToolReturn(event: PopStateEvent) {
+      // Closing local demo tools is not a request to take over the shared page.
+      if (window.location.href === href && window.history.state?.[key] !== id) localToolReturns.add(event);
+    }
+    if (pageHref) window.addEventListener("popstate", markToolReturn, true);
     window.addEventListener("popstate", back);
     return () => {
+      if (pageHref) window.removeEventListener("popstate", markToolReturn, true);
       window.removeEventListener("popstate", back);
       marker.current = null;
+      // A hash or filter change can copy the open sheet's state into the new URL.
+      // Give that destination its own base entry before reattaching the sheet.
+      if (pageHref && window.location.href !== href && window.history.state?.[key] === id) {
+        const state = { ...window.history.state };
+        delete state[key];
+        window.history.replaceState(state, "");
+      }
       // Timed dismissals also consume their temporary step. A route change
       // or a new dialog has its own history and must never be walked back.
       const hasCurrentStep = () => window.location.href === href && window.history.state?.[key] === id;
@@ -85,7 +100,7 @@ export function useDialogBack(open: boolean, onClose: () => void | true, blocked
         if (hasCurrentStep()) consumeHistoryStep(key, id, href);
       });
     };
-  }, [open, consumeOnUnmount, key]);
+  }, [open, consumeOnUnmount, key, pageHref]);
   return useCallback((replace = false) => {
     const current = marker.current;
     if (current && window.location.href === current.href && window.history.state?.[key] === current.id) {

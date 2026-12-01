@@ -141,6 +141,61 @@ test.each(["forward", "reload", "changed wallet", "new decision"])("revisiting a
   expect(commands.every(action => action === "start" || action === "state")).toBe(true);
 });
 
+test.each([
+  ["Try together", "Try Zero Loss together", "/items/spin-bike", "/", "push"],
+  ["Demo · 4827", "Demo tools", "/browse?q=Sony", "/browse?q=TV", "push"],
+  ["Try together", "Try Zero Loss together", "/browse#one", "/browse#two", "replace"],
+])("a friend can navigate under %s and Back still closes only the tools (%s, %s → %s)", async (button, heading, start, destination, method) => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ code: "4827", guest: false, guests: 0, balance: 0 })));
+  history.replaceState({}, "", start);
+  const page = render(<PersonalDemo hasDemoAccount />);
+  fireEvent.click(await screen.findByRole("button", { name: button }));
+  if (method === "replace") history.replaceState(history.state, "", destination);
+  else history.pushState({}, "", destination);
+  page.rerender(<PersonalDemo hasDemoAccount />);
+  expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
+  expect(history.state?.demoToolsPage?.path).toBe(location.pathname + location.search);
+  await act(async () => { const done = nextHistoryReturn(); history.back(); await done; });
+  expect(location.pathname + location.search + location.hash).toBe(destination);
+  expect(screen.queryByRole("heading", { name: heading })).toBeNull();
+  await act(async () => { const done = nextHistoryReturn(); history.forward(); await done; });
+  expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
+});
+
+test.each(["Keep sharing", "browser Back", "Escape", "Enter"])("closing the end-sharing decision with %s resumes the friend's new page", async dismissal => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let view = { seq: 8, source: "friends-phone", surface: "page", url: "/", mark: "", x: 500, y: 500 };
+  const actions: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    actions.push(JSON.parse(String(init.body)).action);
+    return Response.json({ code: "4827", guest: false, guests: 1, sharing: true, balance: 0, view });
+  }));
+  const listeners = vi.spyOn(document, "addEventListener");
+  render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("button", { name: "Demo · 4827" });
+  const key = listeners.mock.calls.findLast(([type, , capture]) => type === "keydown" && capture === true)?.[1] as EventListener;
+  listeners.mockRestore();
+  if (!screen.queryByRole("button", { name: "End guest sharing" })) fireEvent.click(screen.getByRole("button", { name: "Demo · 4827" }));
+  fireEvent.click(await screen.findByRole("button", { name: "End guest sharing" }));
+  await screen.findByRole("button", { name: "Keep sharing" });
+  view = { ...view, seq: 9, url: "/browse" };
+  await act(async () => { fireEvent(window, new Event("focus")); });
+  // Allow the shared view to receive the friend's move while this decision is open.
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 400)); });
+  expect(router.push).not.toHaveBeenCalledWith("/browse");
+  const keepSharing = screen.getByRole("button", { name: "Keep sharing" });
+  if (dismissal === "browser Back") await act(async () => { const done = nextHistoryReturn(); history.back(); await done; });
+  else {
+    if (dismissal !== "Keep sharing") key.call(document, { isTrusted: true, key: dismissal,
+      target: dismissal === "Escape" ? document.body : keepSharing } as unknown as KeyboardEvent);
+    if (dismissal === "Escape") fireEvent.keyDown(document.body, { key: "Escape" });
+    else fireEvent.click(keepSharing);
+  }
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith("/browse"));
+  expect(actions).not.toContain("revoke");
+});
+
 test("desktop Forward returns to the code form without submitting a previous code", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const actions: string[] = [];

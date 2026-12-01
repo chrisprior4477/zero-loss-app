@@ -7,6 +7,7 @@ const GuestContext = createContext<{ guest: boolean | null; setGuest: Dispatch<S
   guest: null,
   setGuest: () => {},
 });
+export const blockingDemoModal = 'dialog[open], [role="dialog"][aria-modal="true"]:not(#personal-demo-panel, [data-yields-to-demo-tools])';
 export const OPEN_PRIVATE_DEMO = "zl-open-private-demo";
 export const OPEN_TRY_TOGETHER = "zl-open-try-together";
 

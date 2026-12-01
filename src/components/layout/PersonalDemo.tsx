@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ACCOUNT_REFRESH_RELEASED_EVENT, isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import { useDialogBack } from "@/components/account/useDialogBack";
@@ -8,7 +8,7 @@ import { rememberDemoReview } from "@/lib/personal-demo/review-history";
 import { containDialogTab } from "@/components/account/dialog-keyboard";
 import { SharedDemoView } from "./SharedDemoView";
 import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
-import { OPEN_PRIVATE_DEMO, OPEN_TRY_TOGETHER, usePersonalDemoGuest } from "./PersonalDemoSession";
+import { blockingDemoModal, OPEN_PRIVATE_DEMO, OPEN_TRY_TOGETHER, usePersonalDemoGuest } from "./PersonalDemoSession";
 import { detachedInstructionsPath, detachedProductPath, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
 import { hasInvitationInAddress, linkInAddress, rememberIncoming, restoreIncomingAddress, resumeIncoming } from "@/lib/personal-demo/incoming-invite";
 import { clearViewedProduct, rememberResultOrigin } from "@/lib/catalog/viewed-product";
@@ -56,6 +56,17 @@ function LinkIcon() {
   );
 }
 const toolsStep = "zeroLossDialog-personal-demo-tools";
+function subscribeToToolsLocation(notify: () => void) {
+  const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+  navigation?.addEventListener("currententrychange", notify);
+  window.addEventListener("hashchange", notify);
+  window.addEventListener("popstate", notify);
+  return () => {
+    navigation?.removeEventListener("currententrychange", notify);
+    window.removeEventListener("hashchange", notify);
+    window.removeEventListener("popstate", notify);
+  };
+}
 function tabsAreCollapsed() {
   try { return localStorage.getItem("zl-collapse-demo-tabs") === "true"; } catch { return false; }
 }
@@ -141,7 +152,6 @@ function startDemo() {
   }
   return starting;
 }
-const blockingDemoModal = 'dialog[open], [role="dialog"][aria-modal="true"]:not(#personal-demo-panel, [data-yields-to-demo-tools])';
 
 function onShoppingForm() {
   return (
@@ -803,6 +813,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     setPanel(next);
   };
   const transientPanel = ["menu", "share", "device", "entry", "wait", "approve", "end", "tip"].includes(panel);
+  const toolsHref = useSyncExternalStore(subscribeToToolsLocation,
+    () => transientPanel && !authPage ? location.href : "", () => "");
   const resolvePairing = (next: Panel) => {
     if (panel === "approve") void act("deny", demo?.pending ?? "", next);
     else if (panel === "wait") void act("cancel", "", next);
@@ -823,7 +835,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       setCode("");
       open(saved);
     }
-  });
+  }, toolsHref);
   const roomCode = demo?.code, roomGuest = demo?.guest;
   useLayoutEffect(() => {
     if (!roomCode || !transientPanel || !history.state?.[toolsStep] || authPage || signedIn) return;
@@ -833,7 +845,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     // Once a tool becomes a connection or sharing decision, only its live
     // state can reopen it. Never replay a decision from browser history.
     if (history.state.demoToolsPage) history.replaceState({ ...history.state, demoToolsPage: null }, "");
-  }, [roomCode, roomGuest, panel, transientPanel, authPage, signedIn]);
+  }, [roomCode, roomGuest, panel, transientPanel, authPage, signedIn, toolsHref]);
   const dismissOnEscape = useEffectEvent(dismissPanel);
   useEffect(() => {
     if (!panel) return;

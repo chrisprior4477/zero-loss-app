@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FOLLOW_PURCHASE_CHOICE, PURCHASE_CHOICE_EDITED, READ_PURCHASE_CHOICE } from "@/lib/personal-demo/purchase-view";
 import { useRouter } from "next/navigation";
+import { blockingDemoModal } from "./PersonalDemoSession";
 import { isDialogHistoryReturn, releaseDialogStepsForNavigation } from "@/components/account/useDialogBack";
 import { isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/account/notification-events";
@@ -768,6 +769,8 @@ export function SharedDemoView({
       back();
     }
     function key(event: KeyboardEvent) {
+      if (event.target instanceof Element && event.target.closest("[data-personal-demo-tools]")) return;
+      if (event.key === "Escape" && document.getElementById("personal-demo-panel") && !document.querySelector(blockingDemoModal)) return;
       // Closing a native dialog can unmount it during this same key event.
       // The held destination still belongs to the friend after focus returns.
       if (event.target instanceof Element && waitingBehindBrowsePicker() &&
