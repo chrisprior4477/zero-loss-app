@@ -130,6 +130,7 @@ export function SearchResultsAutoScroll({
     let cancelled = false;
     let first = 0;
     let second = 0;
+    let syncFragment = 0;
     let settle: ReturnType<typeof setTimeout>;
     const renderedSearch = window.location.search;
     const start = (event?: Event) => {
@@ -228,8 +229,19 @@ export function SearchResultsAutoScroll({
         const results = document.getElementById("search-results");
         if (results) results.dataset.missingPrizeHref = missingPrizeHref;
         window.history.replaceState({ ...window.history.state, missingPrizeHref }, "", "#search-results");
-        // A wallet refresh can reapply the router's old fragment several seconds later.
-        router.replace(list + "#search-results", { scroll: false });
+        // Let the hydrated router adopt this history entry. Navigating again can
+        // append the results fragment to the prize fragment from its cached page.
+        cancelAnimationFrame(syncFragment);
+        syncFragment = requestAnimationFrame(() => {
+          if (!results?.isConnected || location.pathname + location.search !== list ||
+            (location.hash !== "#search-results" && list + location.hash !== missingPrizeHref)) return;
+          const state = { ...window.history.state, missingPrizeHref };
+          // Next copies its own history markers for an application replaceState.
+          // Passing them back would make it skip updating its canonical URL.
+          delete state.__NA;
+          delete state._N;
+          window.history.replaceState(state, "", list + "#search-results");
+        });
       }
       const footerField = hashId === "browse-search-input" || hashId === "ending-soon-search-input"
         ? document.getElementById(hashId) : null;
@@ -294,12 +306,12 @@ export function SearchResultsAutoScroll({
     window.addEventListener("touchstart", stop, { passive: true });
     window.addEventListener("keydown", stop);
     return () => {
-      cancelled = true; cancelAnimationFrame(first); cancelAnimationFrame(second); clearTimeout(settle);
+      cancelled = true; cancelAnimationFrame(first); cancelAnimationFrame(second); cancelAnimationFrame(syncFragment); clearTimeout(settle);
       window.removeEventListener("hashchange", start);
       window.removeEventListener("popstate", start);
       window.removeEventListener("pointerdown", stop); window.removeEventListener("wheel", stop);
       window.removeEventListener("touchstart", stop); window.removeEventListener("keydown", stop);
     };
-  }, [searchKey, mobileBrowseKey, groceryKey, invalidSearch, focusObsoleteBatch, invalidGroceryIdea, oldTailPrizes, router]);
+  }, [searchKey, mobileBrowseKey, groceryKey, invalidSearch, focusObsoleteBatch, invalidGroceryIdea, oldTailPrizes]);
   return null;
 }

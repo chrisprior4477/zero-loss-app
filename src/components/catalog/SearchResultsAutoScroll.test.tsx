@@ -145,14 +145,25 @@ test("desktop category and retailer browsing retains its existing scroll positio
 
 test("an unavailable prize keeps its exact shopping link on the results history entry", () => {
   const requested = "/browse?q=Dunkin#prize-dunkin-25-gift-card";
-  window.history.replaceState({ frameworkState: "keep" }, "", requested);
+  window.history.replaceState({ frameworkState: "keep", __NA: true }, "", requested);
+  const writes = vi.spyOn(window.history, "replaceState");
   render(<><h2 id="browse-results-heading" /><div id="search-results" /><SearchResultsAutoScroll searchKey="Dunkin" /></>);
   document.getElementById("search-results")!.scrollIntoView = vi.fn();
   act(() => vi.runAllTimers());
   expect(location.search + location.hash).toBe("?q=Dunkin#search-results");
   expect(history.state).toMatchObject({ frameworkState: "keep", missingPrizeHref: requested });
   expect(document.getElementById("search-results")?.dataset.missingPrizeHref).toBe(requested);
-  expect(router.replace).toHaveBeenCalledWith("/browse?q=Dunkin#search-results", { scroll: false });
+  expect(writes).toHaveBeenLastCalledWith({ frameworkState: "keep", missingPrizeHref: requested }, "", "/browse?q=Dunkin#search-results");
+  writes.mockRestore();
+});
+
+test("a shopper who leaves the closed prize results before hydration keeps their next destination", () => {
+  window.history.replaceState(null, "", "/browse?q=Dunkin#prize-closed");
+  render(<><div id="search-results" /><SearchResultsAutoScroll searchKey="Dunkin" /></>);
+  window.history.replaceState({ next: true }, "", "/browse?q=Sony#prize-speaker");
+  act(() => vi.runAllTimers());
+  expect(location.search + location.hash).toBe("?q=Sony#prize-speaker");
+  expect(history.state).toEqual({ next: true });
 });
 
 test("desktop category return normalizes a repeated results anchor and lands on the results", () => {
