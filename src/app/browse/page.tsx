@@ -329,7 +329,8 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
           <div>
             <h1 className="text-4xl font-black tracking-[-0.04em] sm:text-5xl">{endingSoon ? "Ending Soon" : searchTerm ? "Search results" : subcategory || selectedLabel || selectedRetailerGroup?.category || (rareFinds ? "Rare Finds" : "Browse every product")}</h1>
             <p className="mt-2 text-white/65">
-              {invalidSearch ? "Enter a product or retailer name to search." : searchTooLong ? "Shorten your search to see matching prizes." : searchTerm
+              {invalidSearch ? "Enter a product or retailer name to search." : searchTooLong ? "Shorten your search to see matching prizes." : searchTerm && unavailable
+                ? <>Search for <strong className="break-words text-white">“{searchTerm}”</strong></> : searchTerm
                 ? <>{products.length} {products.length === 1 ? "product" : "products"}{!broaderSearch && directoryMatches.length ? ` · ${directoryMatches.length} matching retailer ${directoryMatches.length === 1 ? "category" : "categories"}` : ""} for <strong className="break-words text-white">“{searchTerm}”</strong></>
                 : "Choose a product to see its entry details and current availability."}
             </p>
@@ -424,7 +425,7 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
           </section>
         ) : null}
 
-        {subcategory ? <p className="mt-4 text-sm text-white/55">{products.length ? "Showing the closest available matches for " : "No available matches for "}<strong className="text-white">{subcategory}</strong>.</p> : null}
+        {subcategory ? <p className="mt-4 text-sm text-white/55">{unavailable ? "Results for " : products.length ? "Showing the closest available matches for " : "No available matches for "}<strong className="text-white">{subcategory}</strong>.</p> : null}
         {subcategory && !products.length && !unavailable ? <BrowseResultsLink href={parentCategoryHref} target="heading" className="mt-2 inline-flex min-h-11 items-center font-bold text-cyan-200 underline">
           Back to {selectedLabel ?? "all Browse results"}
         </BrowseResultsLink> : null}
@@ -432,7 +433,7 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
 
         {showGroceryInspiration ? <div id="more-groceries" className="mt-4" style={{ scrollMarginTop: "calc(var(--site-header-height, 149px) + 12px)" }}><h2 className="text-2xl font-black leading-tight tracking-tight">More groceries &amp;<span className="block sm:inline"> rewards</span></h2></div> : null}
         {invalidSearch ? <p role="alert" className="mt-4 text-sm font-bold text-orange-100">Try a search such as “Amazon gift card” or “headphones.”</p> : searchTooLong ? <p role="alert" className="mt-4 rounded-xl border border-orange-300/40 bg-orange-400/10 p-4 text-sm font-bold text-orange-100">Search is too long. Try a brand or product name.</p> : <div className={`${showGroceryInspiration ? "mt-2" : "mt-4"} flex flex-wrap items-center gap-x-3 gap-y-2`}>
-          <p aria-live="polite" className="text-sm font-bold text-white/75">{endingSoon || products.length > batchSize
+          <p aria-live="polite" className="text-sm font-bold text-white/75">{unavailable ? "Prize count unavailable" : endingSoon || products.length > batchSize
             ? tailBatch === 1 ? `Showing the last ${visibleProducts.length} of ${products.length} ${resultNoun}`
               : tailBatch ? `Showing ${tailStart + 1}–${tailEnd} of ${products.length} ${resultNoun}` : `Showing ${visibleProducts.length} of ${products.length} ${resultNoun}`
             : `${products.length} ${resultNoun} shown`}{searchBudgetLabel ? <span className="ml-2">· Prize value {searchBudgetLabel}</span> : requestedDenominations.size > 0 &&
@@ -464,7 +465,7 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
         {searchTooLong || invalidSearch ? null : !hasOpenResults && savedMatches.length ? (
           <section className="mt-8 overflow-hidden rounded-3xl border border-cyan-300/30 bg-[linear-gradient(145deg,rgba(5,51,91,.96),rgba(0,24,55,.98))] p-7 shadow-[0_20px_65px_rgba(0,0,0,.3)] sm:p-10">
             <p className="text-xs font-black uppercase tracking-[0.16em] text-cyan-300">Already in your activity</p>
-            <h2 className="mt-3 max-w-3xl break-words text-3xl font-black tracking-[-0.035em] sm:text-4xl">No open offers match “{searchTerm}” here.</h2>
+            <h2 className="mt-3 max-w-3xl break-words text-3xl font-black tracking-[-0.035em] sm:text-4xl">{unavailable ? `Your saved results for “${searchTerm}”` : `No open offers match “${searchTerm}” here.`}</h2>
             <p className="mt-4 max-w-2xl text-base leading-7 text-white/72 sm:text-lg">You have saved results for this search. Open your reward or purchase option below.</p>
             {savedOutsideFilters ? <h3 className="mt-4 text-sm font-bold text-cyan-200">
               {savedWithinFilters.size === 0 ? "Saved in your account · outside your filters" : "Saved in your account · includes results outside your filters"}

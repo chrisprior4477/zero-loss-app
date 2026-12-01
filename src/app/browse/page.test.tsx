@@ -58,6 +58,22 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); account.get.mockResolvedValue(null); availability.mockResolvedValue(null); });
 const topOptions = () => within(screen.getByRole("group", { name: "Browse options at the top" }));
 
+test("a failed availability check never reports a verified empty search or hides a saved reward", async () => {
+  vi.stubEnv("APP_DATA_ENVIRONMENT", "development-test");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://ocgdfnvvjvutevgqzzgj.supabase.co");
+  vi.stubEnv("VERCEL_ENV", "preview");
+  try {
+    const activity = storedActivityFixture();
+    Object.assign(activity.activity[1], { rewardId: "samsung-reward", rewardStatus: "ready" });
+    account.get.mockResolvedValue({ activity });
+    render(await BrowsePage({ searchParams: Promise.resolve({ q: "Samsung", maxValue: "100" }) }));
+    expect(screen.getByText("Prize count unavailable")).toBeTruthy();
+    expect(screen.queryByText(/0 products|no open offers match/i)).toBeNull();
+    expect(screen.getByRole("link", { name: /your reward: Samsung/i })).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Applied filters" }).textContent).toContain("$100 and under");
+  } finally { vi.unstubAllEnvs(); }
+});
+
 test("Ending Soon ranges combine with search and budget, reset paging and preserve prize returns", async () => {
   availability.mockResolvedValue(Object.fromEntries([[25, 1], [50, 2], [75, 5], [100, 11]].map(([value, remaining]) => {
     const slug = `best-buy-${value}-gift-card`;

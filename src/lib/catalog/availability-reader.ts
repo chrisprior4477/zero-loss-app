@@ -1,11 +1,11 @@
 import "server-only";
 import { cache } from "react";
-import { createClient } from "@/lib/personal-demo/shopper";
+import { createClient } from "@/lib/supabase/server";
 import { isPreviewDataEnvironment } from "@/lib/preview/environment";
 import { parseAvailabilityReport } from "./availability";
 
-// React cache deduplicates within this request, not across purchases/customers.
-// createClient reads request cookies and the RPC is an uncached POST.
+// Counts are public for every shopper, including while a demo wallet reconnects.
+// The RPC is an uncached POST; React deduplicates it only inside this request.
 export const getOfferingAvailabilityReport = cache(async () => {
   if (!isPreviewDataEnvironment()) return parseAvailabilityReport(null);
   try {
