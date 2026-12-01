@@ -35,6 +35,14 @@ const item: ActivityItem = {
 const nextRewardId = "22222222-2222-4222-8222-222222222222";
 const unclaimed = { ...item, rewardClaimedAt: null };
 
+test("an issued gift card preserves both displayed exits to its order update", () => {
+  render(<WalletRewardDetail item={item} isPreview fulfillmentReturn="/account/orders?order=ord_443311"
+    returnLink={{ href: "/account/notifications?filter=orders&notice=order-issued", label: "Back to order updates" }} />);
+  for (const name of ["View fulfillment status", "Back to order updates"]) {
+    expect(screen.getByRole("link", { name }).hasAttribute("data-demo-journey-link")).toBe(true);
+  }
+});
+
 test("a ready gift card opened from Reward history returns to the same view and card", () => {
   render(<WalletRewardDetail item={item} claimedCode="123456789012" isPreview returnTile returnView="history" />);
   expect(screen.getByRole("link", { name: "Back to Gift Cards & Rewards" }).getAttribute("href"))

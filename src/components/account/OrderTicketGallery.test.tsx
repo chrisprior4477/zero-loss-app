@@ -335,6 +335,13 @@ test("claimed wins and purchases open their usable wallet pass, with no redundan
   expect(orderSupportSummary(win)).not.toContain("Paid at checkout");
 });
 
+test("the gift card offered by an order update can lead the shared demo", () => {
+  render(<OrderTicketGallery orders={[record(1)]} fromNotification alerts="orders" notice="order-issued" />);
+  const pass = screen.getByRole("link", { name: "Open gift card" });
+  expect(pass.hasAttribute("data-demo-journey-link")).toBe(true);
+  expect(pass.getAttribute("href")).toContain("via=order-notification&alerts=orders&notice=order-issued");
+});
+
 test("exception status and unavailable checkout amounts remain visible without inventing data", () => {
   render(<OrderTicketGallery orders={[record(1, { status: "exception", rewardStatus: "issuance_failed", amountPaidCents: null })]} />);
   expect(screen.getByText("Action needed")).toBeTruthy();

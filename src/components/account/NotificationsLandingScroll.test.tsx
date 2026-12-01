@@ -41,6 +41,12 @@ test("desktop keeps its overview and ordinary rerenders never interrupt reading"
   expect(scrollTo).not.toHaveBeenCalled();
 });
 
+test("an exact shared update without a fragment owns its mobile landing", () => {
+  const { scrollTo, flush } = setup({ hash: "?filter=activity&notice=wallet-posted" });
+  render(<NotificationsLandingScroll />); flush();
+  expect(scrollTo).not.toHaveBeenCalled();
+});
+
 test("explicit settings links are not redirected to the heading", () => {
   const { scrollTo, flush } = setup({ hash: "#alert-settings" }); render(<NotificationsLandingScroll />); flush();
   expect(scrollTo).not.toHaveBeenCalled();

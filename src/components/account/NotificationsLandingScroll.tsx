@@ -43,7 +43,7 @@ export function NotificationsLandingScroll({ userId }: { userId?: string }) {
           }
           // Do not override Alert settings or another explicit destination.
           if ((userId && readNotificationReturn(window.history.state, userId, window.location.href))
-            || !heading || !window.matchMedia?.("(max-width: 767px)").matches
+            || url.searchParams.has("notice") || !heading || !window.matchMedia?.("(max-width: 767px)").matches
             || (window.location.hash && window.location.hash !== "#notifications-intro")) return;
           window.scrollTo({
             top: Math.max(0, window.scrollY + heading.getBoundingClientRect().top - headerBottom - 12),
