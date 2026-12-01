@@ -2072,6 +2072,7 @@ test.each([
     } else expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: destination, baseSeq: 12 }));
   } finally {
     sessionStorage.removeItem("zl-shared-navigation-4827");
+    sessionStorage.removeItem("zl-shared-navigation-4827-copied-prize");
     timing.mockRestore(); referring.mockRestore(); vi.useRealTimers();
   }
 });
@@ -2082,20 +2083,21 @@ test.each(["back", "forward", "newer turn", "different room"] as const)("history
   const forward = direction === "forward";
   const [before, after] = forward ? [origin, prize] : [prize, origin];
   const first: DemoView = { source: "friend", seq: 13, url: before, surface: "page", mark: "", x: 0, y: 0 };
-  const saved = { zeroLossCopiedPrize: { code: direction === "different room" ? "1111" : "4827", from: origin, prize } };
+  const marker = "zl-shared-navigation-" + (direction === "different room" ? "1111" : "4827") + "-copied-prize";
   const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 15 }));
   const view = (room: DemoView) => <SharedDemoView code="4827" canLeadInitially={false} followExistingView following
     view={room} paused={false} send={send} onShortfall={() => {}} />;
   vi.useFakeTimers();
   const timing = vi.spyOn(performance, "getEntriesByType");
   try {
-    history.replaceState(forward ? {} : saved, "", before);
+    sessionStorage.setItem(marker, JSON.stringify({ from: origin, prize, at: Date.now() }));
+    history.replaceState({}, "", before);
     timing.mockReturnValue([{ type: "navigate", name: location.href }] as PerformanceNavigationTiming[]);
     const old = render(view(first));
     await act(() => vi.advanceTimersByTimeAsync(400));
     fireEvent(window, new Event("pagehide"));
     old.unmount();
-    history.replaceState(forward ? saved : {}, "", after);
+    history.replaceState({}, "", after);
     timing.mockReturnValue([{ type: "back_forward", name: location.href }] as PerformanceNavigationTiming[]);
     render(view(direction === "newer turn" ? { ...first, seq: 14, url: "/browse" } : first));
     await act(() => vi.advanceTimersByTimeAsync(400));
@@ -2105,6 +2107,7 @@ test.each(["back", "forward", "newer turn", "different room"] as const)("history
     } else expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: after, baseSeq: 13 }));
   } finally {
     sessionStorage.removeItem("zl-shared-navigation-4827");
+    sessionStorage.removeItem(marker);
     timing.mockRestore();
     vi.useRealTimers();
   }

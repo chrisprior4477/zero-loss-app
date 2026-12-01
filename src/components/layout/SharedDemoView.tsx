@@ -340,13 +340,14 @@ type NavigationHandoff = {
   missingPrize: string | null;
   view?: Pick<DemoView, "seq" | "source">;
   displayedLinks?: string[];
-  copiedPrizeOrigin?: string;
 };
 
-function copiedPrizeOrigin(code: string, prize: string) {
-  const link: { code?: unknown; prize?: unknown; from?: unknown } | undefined = history.state?.zeroLossCopiedPrize;
-  return link?.code === code && link.prize === prize &&
-    typeof link.from === "string" && sharedDestination(link.from) === link.from ? link.from : undefined;
+function traversedCopiedPrize(key: string, previous: string, current: string) {
+  try {
+    const link = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    return link && Date.now() - link.at < 20 * 60_000 &&
+      ((link.from === previous && link.prize === current) || (link.prize === previous && link.from === current));
+  } catch { return false; }
 }
 
 function takeNavigationHandoff(key: string): NavigationHandoff | null {
@@ -363,7 +364,6 @@ function takeNavigationHandoff(key: string): NavigationHandoff | null {
       missingPrize: typeof stored.previous === "string" ? missingPrizeOrigin(stored.previous, stored.missingPrize) : null,
       displayedLinks: Array.isArray(displayedLinks) && displayedLinks.every((url: unknown) => typeof url === "string") ? displayedLinks : undefined,
       view: view && Number.isSafeInteger(view.seq) && typeof view.source === "string" ? view : undefined,
-      copiedPrizeOrigin: typeof stored.copiedPrizeOrigin === "string" ? stored.copiedPrizeOrigin : undefined,
     };
   } catch { return null; }
 }
@@ -505,6 +505,7 @@ export function SharedDemoView({
     let explicitDestination: { message: ViewMessage; origin: string | null; retryFrom?: string } | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const handoffKey = "zl-shared-navigation-" + code;
+    const copiedPrizeKey = handoffKey + "-copied-prize";
     let handoff: NavigationHandoff | null = null;
     let confirmPublishedView: ((view: DemoView) => void) | null = null;
 
@@ -829,7 +830,6 @@ export function SharedDemoView({
           previous: latest.current.following && !latest.current.paused ? currentUrl : null,
           view,
           displayedLinks: view ? displayedLinks : undefined,
-          copiedPrizeOrigin: view && currentUrl ? copiedPrizeOrigin(code, currentUrl) : undefined,
           missingPrize: view ? currentMissingPrize(currentUrl) : null,
           at: Date.now(),
         }));
@@ -960,7 +960,7 @@ export function SharedDemoView({
           // Only follow known links or their recorded return while the room
           // still shows the exact revision this shopper left.
           if (navigation?.type === "back_forward" && handoff.previous && handoff.view &&
-              (handoff.copiedPrizeOrigin === url || copiedPrizeOrigin(code, url) === handoff.previous ||
+              (traversedCopiedPrize(copiedPrizeKey, handoff.previous, url) ||
                 traversedShoppingLink(handoff, handoff.previous, url))) {
             resumed = true;
             arrived = remote?.url === handoff.previous && remote.seq === handoff.view.seq &&
@@ -988,7 +988,8 @@ export function SharedDemoView({
               arrived = !!remote && handoff.previous === remote.url && handoff.view.seq === remote.seq &&
                 handoff.view.source === remote.source && state.following && !state.paused && !localReview() && panel === "page";
               if (arrived && copiedPrize) {
-                history.replaceState({ ...history.state, zeroLossCopiedPrize: { code, from: handoff.previous, prize: url } }, "");
+                // A browser traversal can swap history.state before pagehide.
+                try { sessionStorage.setItem(copiedPrizeKey, JSON.stringify({ from: handoff.previous, prize: url, at: Date.now() })); } catch {}
               }
             }
           }
