@@ -210,10 +210,8 @@ test("a device request can be declined on a phone without dismissing its open or
   expect(order.parentElement?.hidden).toBe(true);
   expect(document.activeElement?.closest("#personal-demo-panel")).toBeTruthy();
   fireEvent.click(decline);
-  await screen.findByRole("heading", { name: "Demo tools" });
-  const returned = new Promise<void>(resolve => window.addEventListener("popstate", () => resolve(), { once: true }));
-  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
-  await act(async () => { await returned; });
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Decline" })).toBeNull());
+  expect(screen.queryByRole("heading", { name: "Demo tools" })).toBeNull();
   await waitFor(() => expect(order.parentElement?.hidden).toBe(false));
   expect(pending).toBeNull();
   expect(screen.getByRole("dialog", { name: "Order details" })).toBe(order);
