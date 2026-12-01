@@ -1068,6 +1068,56 @@ test.each(["reload", "different page", "other wallet", "new visit", "private dra
   }
 });
 
+test.each(["share", "item", "friend moved", "guest went back"])("a new guest opens a saved prize before the first room read (%s)", async scenario => {
+  const shared = scenario !== "item";
+  const list = shared ? "/account/favorites?tab=shared" : "/account/favorites";
+  const detail = shared ? "/account/favorites?share=11111111-1111-4111-8111-111111111111&tab=shared" : "/account/favorites?item=nike-court-shot-shoes";
+  const room: DemoView = { source: "owner", seq: 12, url: scenario === "friend moved" ? "/browse" : list,
+    surface: "page", mark: "", x: 500, y: 500 };
+  history.replaceState({}, "", list);
+  vi.useFakeTimers();
+  let answer!: (view: DemoView) => void;
+  const send = vi.fn().mockImplementationOnce(() => new Promise<DemoView>(resolve => { answer = resolve; })).mockResolvedValue(null);
+  const capture = vi.spyOn(document, "addEventListener");
+  try {
+    render(<><button>View prize</button><SharedDemoView code="4827" canLeadInitially={false} followExistingView following view={null}
+      onShortfall={() => {}} paused={false} send={send} /></>);
+    const click = capture.mock.calls.find(([type, , options]) => type === "click" && options === true)?.[1];
+    if (typeof click !== "function") throw Error("Missing click listener");
+    click.call(document, { isTrusted: true, button: 0, clientX: 20, clientY: 40, target: screen.getByText("View prize") } as unknown as Event);
+    history.pushState({ zeroLossPreviousFavorites: list }, "", detail);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: detail, baseSeq: 0 }));
+    if (scenario === "guest went back") history.replaceState({}, "", list);
+    await act(async () => { answer(room); });
+    if (scenario === "friend moved" || scenario === "guest went back") expect(send).toHaveBeenCalledTimes(1);
+    else expect(send).toHaveBeenNthCalledWith(2, expect.objectContaining({ url: detail, baseSeq: 12 }));
+  } finally { capture.mockRestore(); vi.useRealTimers(); }
+});
+
+test.each([false, true])("a prize picked before the shared controls mount respects a newer destination (%s)", async moved => {
+  const list = "/account/favorites?tab=shared";
+  const detail = "/account/favorites?share=11111111-1111-4111-8111-111111111111&tab=shared";
+  history.replaceState({ zeroLossPreviousFavorites: list }, "", detail);
+  const room: DemoView = { source: "owner", seq: 15, url: moved ? "/browse" : list, surface: "page", mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockResolvedValue(null);
+  vi.useFakeTimers();
+  try {
+    const tree = (view: DemoView | null) => <><div data-demo-picked-favorite={detail} />
+      <SharedDemoView code="4827" canLeadInitially={false} followExistingView following view={view}
+        onShortfall={() => {}} paused={false} send={send} /></>;
+    const page = render(tree(null));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    page.rerender(tree(room));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    if (moved) {
+      expect(send).not.toHaveBeenCalled();
+      expect(router.push).toHaveBeenCalledWith("/browse");
+    } else expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: detail, baseSeq: 15 }));
+    expect(document.querySelector("[data-demo-picked-favorite]")).toBeNull();
+  } finally { vi.useRealTimers(); }
+});
+
 test("the search submit and landing share one saved view when the server reply is lost", async () => {
   history.replaceState({}, "", "/browse?q=books");
   const url = "/browse?q=tea#search-results";

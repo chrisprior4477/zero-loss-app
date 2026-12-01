@@ -22,6 +22,15 @@ beforeEach(() => {
   mocks.state.mockImplementation(async (_id, state) => ({ ok: true, viewedAt: "2026-10-25", declinedAt: state === "declined" ? "2026-10-25" : null, message: state === "declined" ? "Declined. This item stays in Shared with You." : "" }));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState({}, "", "/"); });
+test.each([true, false])("opening a received prize records the local choice only for a personal demo (%s)", async demo => {
+  window.history.replaceState({}, "", "/account/favorites?tab=shared");
+  render(<PersonalDemoSession active={demo}><FavoritesView availability={null} initialAlerts={{}} emailEnabled
+    initialTab="shared" initialShares={[share]} /></PersonalDemoSession>);
+  fireEvent.click(screen.getByRole("button", { name: /View prize/ }));
+  await screen.findByRole("button", { name: "Back to list" });
+  expect(screen.getByRole("tablist").getAttribute("data-demo-picked-favorite")).toBe(
+    demo ? "/account/favorites?tab=shared&share=" + share.id : null);
+});
 test.each([true, false])("a guest verifies the decision on a followed declined receipt before offering Undo (%s)", async declined => {
   window.history.replaceState({}, "", `/account/favorites?tab=shared&share=${share.id}&view=declined`);
   mocks.readState.mockResolvedValue({ ...share, declinedAt: declined ? "2026-11-30" : null });
