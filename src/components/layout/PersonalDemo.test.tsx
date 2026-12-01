@@ -2158,6 +2158,9 @@ test("a signed-in recipient can copy an explicit invitation without switching ac
     fireEvent.click(screen.getByRole("button", { name: "Copy invitation link" }));
     const link = await screen.findByRole("textbox", { name: "Link to copy" });
     expect((link as HTMLInputElement).value).toBe(original);
+    expect(screen.getByText("Copy your friend’s demo link below.")).toBeTruthy();
+    expect(screen.getByText("Paste it into a private or incognito window to join your friend.")).toBeTruthy();
+    expect(screen.queryByText(/to share your demo with a friend/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
     await waitFor(() => expect(location.hash).toBe(""));
     expect(fetchDemo).not.toHaveBeenCalled();

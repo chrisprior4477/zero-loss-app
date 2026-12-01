@@ -20,6 +20,31 @@ test("restores and focuses the address from this recovery history entry", async 
   } finally { window.history.replaceState(previous, ""); }
 });
 
+test("an address brought over from sign-in survives a refresh only on this recovery entry until its original expiry", async () => {
+  const previous = history.state;
+  const address = { email: "guest@example.test", destination: null, expires: Date.now() + 60_000 };
+  try {
+    history.replaceState({}, "", "/forgot-password");
+    sessionStorage.setItem("zero-loss-recovery-email", JSON.stringify(address));
+    const first = render(<ForgotPasswordForm signInHref="/login" />);
+    await waitFor(() => expect(screen.getByLabelText("Email address")).toHaveProperty("value", address.email));
+    first.unmount();
+    const again = render(<ForgotPasswordForm signInHref="/login" />);
+    await waitFor(() => expect(screen.getByLabelText("Email address")).toHaveProperty("value", address.email));
+    expect(history.state.zeroLossRecoveryEmail.expires).toBe(address.expires);
+    expect(sessionStorage.getItem("zero-loss-recovery-email")).toBeNull();
+    again.unmount();
+    history.pushState({}, "", "/forgot-password");
+    render(<ForgotPasswordForm signInHref="/login" />);
+    await act(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+    expect(screen.getByLabelText("Email address")).toHaveProperty("value", "");
+    expect(requestReset).not.toHaveBeenCalled();
+  } finally {
+    sessionStorage.removeItem("zero-loss-recovery-email");
+    history.replaceState(previous, "", "/");
+  }
+});
+
 test("successful send retains the address so Resend submits it again with the same destination", async () => {
   requestReset.mockResolvedValue({ status: "sent", message: "If an account uses that address, check your inbox." });
   const destination = "/account/orders?order=ord_example#order-ord_example";

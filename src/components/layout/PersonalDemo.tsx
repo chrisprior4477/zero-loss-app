@@ -1220,15 +1220,24 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             {copied?.expired && <p ref={copyFeedback} className={styles.status} role="status">Sharing ended. Your copied demo link has expired.</p>}
             {copied && !copied.expired && (
               <div ref={copyFeedback} className={styles.confirmation} role="status">
-                <strong>
-                  {copied.manual
-                    ? "Copy the " + (copied.personal ? "personal demo" : "public website") + " link below."
-                    : (copied.personal ? demo?.guest ? "Shared demo" : "Personal demo" : "Public website") + " link copied."}
-                </strong>
-                <strong>
-                  Paste it into {desktop ? "an email" : "a text"} to{" "}
-                  {copied.personal ? "share your demo with a friend." : "share it with anyone."}
-                </strong>
+                {panel === "registered-invite" ? (
+                  <>
+                    <strong>Copy your friend’s demo link below.</strong>
+                    <strong>Paste it into a private or incognito window to join your friend.</strong>
+                  </>
+                ) : (
+                  <>
+                    <strong>
+                      {copied.manual
+                        ? "Copy the " + (copied.personal ? "personal demo" : "public website") + " link below."
+                        : (copied.personal ? demo?.guest ? "Shared demo" : "Personal demo" : "Public website") + " link copied."}
+                    </strong>
+                    <strong>
+                      Paste it into {desktop ? "an email" : "a text"} to{" "}
+                      {copied.personal ? "share your demo with a friend." : "share it with anyone."}
+                    </strong>
+                  </>
+                )}
                 {copied.manual && (
                   <input
                     aria-label="Link to copy"
