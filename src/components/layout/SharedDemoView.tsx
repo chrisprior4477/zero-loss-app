@@ -177,6 +177,7 @@ function paint(view: DemoView) {
 function samePublishedView(message: ViewMessage | null, view: DemoView) {
   return message !== null && view.source === message.source && view.url === message.url &&
     view.surface === message.surface && (view.detail ?? "") === (message.detail ?? "") &&
+    view.productSelection === message.productSelection &&
     view.mark === message.mark && view.x === message.x && view.y === message.y;
 }
 
@@ -432,7 +433,8 @@ export function SharedDemoView({
       if (queued) void flush();
     }
     function publish(url: string, panel: Surface, pulse: typeof pendingTap, detail = url === here() ? surfaceDetail(panel) : undefined, retryOnConflict = false) {
-      queued = { source, code, url, baseSeq: seen, surface: panel, detail, ...(pulse ?? { mark: "", x: 500, y: 500 }) };
+      const productSelection = panel === "info" && url === here() && url.startsWith("/items/") ? surfaceDetail("page") : undefined;
+      queued = { source, code, url, baseSeq: seen, surface: panel, detail, productSelection, ...(pulse ?? { mark: "", x: 500, y: 500 }) };
       if (retryOnConflict) {
         explicitDestination = queued;
         explicitOrigin = here();
@@ -1016,9 +1018,11 @@ export function SharedDemoView({
         if (offerInfo && !localReview() && (offerInfo.getAttribute("aria-expanded") === "true") !== target.detail.endsWith(":info")) offerInfo.click();
         if (!delivered && Date.now() - waitingSince < 8000) return;
       }
-      if (target.surface === "page" && target.detail && !purchaseSnapshot && detail !== target.detail && panel === "page") {
-        if (!/^(?:social|crew|funding):/.test(target.detail)) clearPageChoice();
-        const parts = target.url.startsWith("/items/") || target.url.startsWith("/account/entries/") ? target.detail.split("~") : [target.detail];
+      const pageSelection = target.surface === "info" ? target.productSelection
+        : target.surface === "page" && panel === "page" && !purchaseSnapshot ? target.detail : undefined;
+      if (pageSelection && (panel === "page" ? detail : surfaceDetail("page")) !== pageSelection) {
+        if (!/^(?:social|crew|funding):/.test(pageSelection)) clearPageChoice();
+        const parts = target.url.startsWith("/items/") || target.url.startsWith("/account/entries/") ? pageSelection.split("~") : [pageSelection];
         for (const part of parts) {
           const event = readEntrySelectionMark(part) ? FOLLOW_ENTRY_SELECTION : "zl-demo-follow-page-detail";
           window.dispatchEvent(new CustomEvent(event, { detail: part, cancelable: true }));

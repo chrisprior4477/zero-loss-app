@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { readViewMessage } from "@/lib/personal-demo/shared-view";
+import { readViewMessage, restoreProductSheetSelection, storeProductSheetSelection } from "@/lib/personal-demo/shared-view";
 import { purchaseDetailLimit } from "@/lib/personal-demo/purchase-view";
 import {
   demoCommand,
@@ -73,7 +73,7 @@ export async function POST(request: NextRequest) {
     if (action === "present") {
       const view = readViewMessage(value);
       if (!view) return json({}, 400);
-      input = JSON.stringify(view);
+      input = JSON.stringify(storeProductSheetSelection(view));
     }
     if (action === "forward" && !/^\d{4}$/.test(value)) return json({}, 400);
     if (action === "share") input = newSecret();
@@ -102,7 +102,7 @@ export async function POST(request: NextRequest) {
       balance: data.balance,
       revision: data.revision,
       activityRevision: data.activityRevision,
-      view: data.view,
+      view: restoreProductSheetSelection(data.view),
       token: (action === "share" || action === "forward") && /^[a-f0-9]{64}$/.test(data.generation) ? data.generation + "." + sign("share", data.generation) : undefined,
     });
   } catch (error) {

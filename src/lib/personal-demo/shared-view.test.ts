@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detachedInstructionsPath, detachedProductPath, entrySelectionMark, mobileWeeklyReceiptPath, readEntrySelectionMark, readViewMessage, retryExplicitView, sharedDestination, walletDepositSelection, type ViewMessage } from "./shared-view";
+import { detachedInstructionsPath, detachedProductPath, entrySelectionMark, mobileWeeklyReceiptPath, readEntrySelectionMark, readViewMessage, restoreProductSheetSelection, retryExplicitView, sharedDestination, storeProductSheetSelection, walletDepositSelection, type ViewMessage } from "./shared-view";
 import { purchaseDetail, matchingPurchaseChoice, purchaseReviewDetail } from "./purchase-view";
 import { readLedgerView } from "./ledger-view";
 import { retailerView } from "./retailer-view";
@@ -332,6 +332,21 @@ describe("shopping views shared between demo devices", () => {
       expect(readViewMessage(JSON.stringify({ ...message, ...extra }))).toMatchObject(extra);
       expect(readViewMessage(JSON.stringify({ ...message, ...extra, url: "/account/wallet" }))).toBeNull();
       expect(readViewMessage(JSON.stringify({ ...message, ...extra, detail: "anything typed" }))).toBeNull();
+    }
+  });
+  it("keeps the selected quantity and photo behind each product information sheet", () => {
+    const base = { code: "0007", source: "342f4ee4-f69b-4e27-910d-d65fae418805", x: 0, y: 0, mark: "", surface: "info", url: "/items/speaker" };
+    const productSelection = entrySelectionMark(3, 300) + "~photo:1";
+    for (const detail of [undefined, "entry-details", "fulfillment"]) {
+      const message = { ...base, detail, productSelection };
+      const accepted = readViewMessage(JSON.stringify(message));
+      expect(accepted).toMatchObject({ productSelection });
+      const stored = storeProductSheetSelection(accepted!);
+      expect(stored).not.toHaveProperty("productSelection");
+      expect(restoreProductSheetSelection({ ...stored, seq: 12 })).toMatchObject({ seq: 12, detail, productSelection });
+      expect(readViewMessage(JSON.stringify({ ...message, url: "/account/wallet" }))).toBeNull();
+      expect(readViewMessage(JSON.stringify({ ...message, surface: "page" }))).toBeNull();
+      expect(readViewMessage(JSON.stringify({ ...message, productSelection: "not a shopping choice" }))).toBeNull();
     }
   });
   it("retains exact homepage, category and activity return destinations on a guest", () => {

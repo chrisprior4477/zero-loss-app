@@ -269,6 +269,7 @@ export type Surface = (typeof surfaces)[number];
 export type DemoView = {
   seq: number;
   detail?: string | null;
+  productSelection?: string;
   source: string;
   surface: Surface;
   url: string;
@@ -277,6 +278,21 @@ export type DemoView = {
   y: number;
 };
 export type ViewMessage = Omit<DemoView, "seq"> & { code: string; baseSeq?: number };
+
+// The stored view has one detail column. Keep the sheet name separate on the
+// wire so an already-open client can still open and close the right sheet.
+export function storeProductSheetSelection(message: ViewMessage) {
+  const { productSelection, ...view } = message;
+  return productSelection ? { ...view, detail: (view.detail ?? "product") + "|" + productSelection } : view;
+}
+
+export function restoreProductSheetSelection(view: DemoView | null | undefined) {
+  if (view?.surface !== "info" || !view.detail?.includes("|")) return view;
+  const [kind, selection, extra] = view.detail.split("|");
+  if (extra !== undefined || !["product", "entry-details", "fulfillment"].includes(kind) ||
+      !view.url.startsWith("/items/") || !validPageDetail(view.url, selection)) return view;
+  return { ...view, detail: kind === "product" ? undefined : kind, productSelection: selection };
+}
 
 export function retryExplicitView(submitted: ViewMessage, queued: ViewMessage | null, currentUrl: string | null, startedAt: string | null, sequence: number): ViewMessage | null {
   if (currentUrl && currentUrl !== submitted.url && currentUrl !== startedAt) return null;
@@ -383,7 +399,7 @@ export const SHARED_SHOPPING_DESTINATION = "zl-demo-shopping-destination";
 
 export function readViewMessage(value: string): ViewMessage | null {
   try {
-    const { code, url, mark, x, y, source, surface, detail, baseSeq } = JSON.parse(value);
+    const { code, url, mark, x, y, source, surface, detail, baseSeq, productSelection } = JSON.parse(value);
     if (
       typeof code !== "string" ||
       !/^\d{4}$/.test(code) ||
@@ -394,6 +410,8 @@ export function readViewMessage(value: string): ViewMessage | null {
       typeof source !== "string" ||
       !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(source) ||
       (baseSeq !== undefined && (!Number.isSafeInteger(baseSeq) || baseSeq < 0)) ||
+      (productSelection !== undefined && (typeof productSelection !== "string" || surface !== "info" ||
+        !url.startsWith("/items/") || !validPageDetail(url, productSelection))) ||
       (detail != null && (typeof detail !== "string" ||
         !(surface === "page" && validPageDetail(url, detail)) &&
         !(surface === "info" && url.startsWith("/items/") && (detail === "entry-details" || detail === "fulfillment")) &&
@@ -405,7 +423,7 @@ export function readViewMessage(value: string): ViewMessage | null {
       ![x, y].every((n) => Number.isInteger(n) && n >= 0 && n <= 1000)
     )
       return null;
-    return { code, url, mark, x, y, source, surface, ...(detail ? { detail } : {}), ...(baseSeq !== undefined ? { baseSeq } : {}) };
+    return { code, url, mark, x, y, source, surface, ...(detail ? { detail } : {}), ...(productSelection ? { productSelection } : {}), ...(baseSeq !== undefined ? { baseSeq } : {}) };
   } catch {
     return null;
   }
