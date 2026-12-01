@@ -4,7 +4,7 @@ import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession"
 
 import Link from "next/link";
 import { revealBelowHeader } from "@/lib/account/landing-position";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useTransition, type MouseEvent } from "react";
 import { getCrewRequestStatus, respondToCrewRequest } from "@/lib/crew/actions";
 import { markNotificationsRead } from "@/lib/account/notification-read-actions";
@@ -148,6 +148,9 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
   )), [notifications, alertPreferences, preferencesKnown]);
   const attentionNotifications = useMemo(() => enabledNotifications.filter(notification => notification.category === "action" || !read.has(notification.id) || notification.id === focusedNotice), [enabledNotifications, read, focusedNotice]);
   const personalDemo = usePersonalDemoSession();
+  // A companion's route update can reuse this component without firing popstate or pageshow.
+  const searchParams = useSearchParams();
+  const sharedQuery = personalDemo ? searchParams?.toString() : undefined;
   const actionCount = enabledNotifications.filter(notification => notification.category === "action").length;
   const unreadCount = enabledNotifications.filter(notification => !read.has(notification.id)).length;
   const visible = useMemo(() => filter === "all" ? enabledNotifications : filter === "action" ? attentionNotifications : enabledNotifications.filter(notification => notification.category === filter), [filter, enabledNotifications, attentionNotifications]);
@@ -328,7 +331,7 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
       window.removeEventListener("wheel", interrupt);
       window.removeEventListener("keydown", interrupt);
     };
-  }, [userId, personalDemo, restoreRange, listRef]);
+  }, [userId, personalDemo, sharedQuery, restoreRange, listRef]);
 
   useEffect(() => () => {
     if (scrollFrame.current !== null) window.cancelAnimationFrame(scrollFrame.current);

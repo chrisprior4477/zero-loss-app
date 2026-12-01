@@ -11,7 +11,7 @@ vi.mock("next/image", () => ({ default: () => <span data-testid="notification-im
 const actionMocks = vi.hoisted(() => ({ respond: vi.fn(), requestStatus: vi.fn(), refresh: vi.fn(), push: vi.fn() }));
 const readMocks = vi.hoisted(() => ({ mark: vi.fn() }));
 const preferenceMocks = vi.hoisted(() => ({ save: vi.fn() }));
-vi.mock("next/navigation", () => ({ usePathname: () => "/account/notifications", useRouter: () => ({ refresh: actionMocks.refresh, push: actionMocks.push }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/account/notifications", useSearchParams: () => new URLSearchParams(location.search), useRouter: () => ({ refresh: actionMocks.refresh, push: actionMocks.push }) }));
 vi.mock("@/lib/crew/actions", () => ({ respondToCrewRequest: actionMocks.respond, getCrewRequestStatus: actionMocks.requestStatus }));
 vi.mock("@/lib/account/notification-read-actions", () => ({ markNotificationsRead: readMocks.mark }));
 vi.mock("@/lib/account/notification-preference-actions", () => ({ setInAppAlertPreference: preferenceMocks.save }));

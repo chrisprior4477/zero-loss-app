@@ -7,7 +7,7 @@ import { NotificationsCenter } from "./NotificationsCenter";
 import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 
 const actions = vi.hoisted(() => ({ push: vi.fn(), mark: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: actions.push, refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), useRouter: () => ({ push: actions.push, refresh: vi.fn() }) }));
 vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("next/link", () => ({ default: ({ onClick, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>) =>
   <a {...props} onClick={event => { onClick?.(event); event.preventDefault(); }} /> }));
@@ -89,6 +89,16 @@ test("a shared filter change reaches the client router before the demo refreshes
   expect(push).toHaveBeenCalledOnce();
   expect(push.mock.calls[0][0]?.__NA).toBeUndefined();
   expect(new URL(window.location.href).searchParams.get("filter")).toBe("orders");
+});
+
+test("the other shopper's filter updates a mounted notifications page without a browser Back event", () => {
+  window.history.replaceState({}, "", href + "?filter=action");
+  const page = () => <PersonalDemoSession active><Page userId="following-owner" /></PersonalDemoSession>;
+  const mounted = render(page());
+  window.history.pushState({}, "", href + "?filter=orders#notification-tickets-filters");
+  mounted.rerender(page());
+  expect(screen.getByRole("button", { name: /Orders30/ }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getAllByRole("link", { name: "View exact order" }).length).toBeGreaterThan(0);
 });
 
 test("an explicit return reveals an alert beyond the first batch, even after it was read", () => {

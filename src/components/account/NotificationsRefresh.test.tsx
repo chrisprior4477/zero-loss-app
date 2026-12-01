@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AccountNotification } from "@/lib/account/notifications";
 const m = vi.hoisted(() => ({ mark: vi.fn(), preference: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(location.search), useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/lib/account/notification-read-actions", () => ({ markNotificationsRead: m.mark }));
 vi.mock("@/lib/account/notification-preference-actions", () => ({ setInAppAlertPreference: m.preference }));
 vi.mock("@/lib/crew/actions", () => ({ respondToCrewRequest: vi.fn() }));
