@@ -9,6 +9,10 @@ import { resumeIncoming, watchIncomingInvitations } from "@/lib/personal-demo/in
 const { router } = vi.hoisted(() => ({ router: { refresh: vi.fn(), replace: vi.fn(), push: vi.fn() } }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => router }));
 
+function nextHistoryReturn() {
+  return new Promise<void>(resolve => window.addEventListener("popstate", () => resolve(), { once: true }));
+}
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -293,11 +297,13 @@ test.each(["withdrawn", "declined", "approved"])("an interrupted invitation retu
   pending = "aaaaaaa1-1111-4111-8111-111111111111";
   fireEvent(window, new Event("focus"));
   await screen.findByRole("button", { name: "Connect device" });
+  const returned = nextHistoryReturn();
   if (decision === "withdrawn") {
     pending = null;
     fireEvent(window, new Event("focus"));
   } else fireEvent.click(screen.getByRole("button", { name: decision === "approved" ? "Connect device" : "Decline" }));
   await screen.findByRole("heading", { name: "Join demo 2222?" });
+  await act(() => returned);
   expect(screen.getByRole("button", { name: /Demo · 4827/ })).toBeTruthy();
   expect(screen.queryByText("Your other device is connected.")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
@@ -330,8 +336,10 @@ test("a friend's expired link waits for the current device decision", async () =
   try {
     await act(async () => { window.dispatchEvent(new Event("focus")); });
     expect(reportedExpiry).toBe(true);
+    const returned = nextHistoryReturn();
     fireEvent.click(screen.getByRole("button", { name: "Decline" }));
     await screen.findByRole("heading", { name: "Your friend’s shared demo has ended" });
+    await act(() => returned);
     expect(screen.queryByRole("button", { name: "Join your friend’s demo" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
     expect(location.hash).toBe("");
@@ -355,9 +363,12 @@ test.each(["active", "ended", "same room"])("reloading a device decision with a 
   }));
   render(<PersonalDemo hasDemoAccount />);
   await waitFor(() => expect(inspections).toBeGreaterThan(0));
+  if (link === "same room") await waitFor(() => expect(location.hash).toBe(""));
+  const returned = link !== "same room" ? nextHistoryReturn() : null;
   fireEvent.click(screen.getByRole("button", { name: "Decline" }));
   const after = link === "active" ? "Join demo 2222?" : link === "ended" ? "Your friend’s shared demo has ended" : "Demo tools";
   await screen.findByRole("heading", { name: after });
+  if (returned) await act(() => returned);
   if (link === "same room") expect(location.hash).toBe("");
   else {
     fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
@@ -387,10 +398,43 @@ test("a brief loss of connection keeps the host's device decision open above the
   expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
   offline = false;
   await act(async () => { window.dispatchEvent(new Event("online")); });
+  const returned = nextHistoryReturn();
   fireEvent.click(screen.getByRole("button", { name: "Decline" }));
   await screen.findByRole("heading", { name: "Join demo 2222?" });
+  await act(() => returned);
   expect(screen.queryByRole("alert")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+});
+
+test("reopening this room's text inspects it again without offering the last friend's wallet", async () => {
+  const other = "a".repeat(64) + "." + "e".repeat(64);
+  const own = "b".repeat(64) + "." + "f".repeat(64);
+  let ownReads = 0;
+  let finish!: (r: Response) => void;
+  const secondRead = new Promise<Response>(resolve => { finish = resolve; });
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const { action, value } = JSON.parse(String(init.body));
+    if (action !== "inspect") return Response.json({ code: "4827", guest: false, guests: 0, balance: 0 });
+    if (value === own && ++ownReads === 2) return secondRead;
+    return Response.json({ sharedCode: value === other ? "2222" : "4827" });
+  }));
+  history.replaceState({}, "", "/#demo-invite=" + other);
+  render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("heading", { name: "Join demo 2222?" });
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+  const openOwn = async () => {
+    history.pushState({}, "", "/#demo-invite=" + own);
+    await act(async () => { window.dispatchEvent(new HashChangeEvent("hashchange")); });
+  };
+  await openOwn();
+  await waitFor(() => expect(location.hash).toBe(""));
+  await openOwn();
+  expect(screen.queryByRole("heading", { name: "Join demo 2222?" })).toBeNull();
+  expect(ownReads).toBe(2);
+  await act(async () => { finish(Response.json({ sharedCode: "4827" })); });
+  await waitFor(() => expect(location.hash).toBe(""));
+  expect(screen.queryByRole("button", { name: "Join your friend’s demo" })).toBeNull();
 });
 
 test("an old approval error clears when the next device is waiting", async () => {

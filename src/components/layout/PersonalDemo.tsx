@@ -519,6 +519,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             if (offered.sharedCode === data.code) {
               if (!data.guest && (data.guests > 0 || data.paired)) setResumedRoom(data.code);
               incomingToken.current = "";
+              invite.current = "";
+              setOffer("");
               finishLink();
               showInvitation("");
               if (!hasDemoAccount) router.refresh();
