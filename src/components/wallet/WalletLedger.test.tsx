@@ -131,6 +131,7 @@ test.each(["shopper", "companion"])("opening the second deposit keeps its row fo
       [row.id, { amount: row.amount, requestKey: "purchase_fund_" + row.id }]))} />);
     fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail: "ledger:funding~" + first + "~" }));
     const receipt = within(document.getElementById("transaction-" + second)!).getByRole("link", { name: /View deposit receipt/ });
+    expect(receipt.hasAttribute("data-demo-journey-link")).toBe(true);
     if (who === "shopper") fireEvent.click(receipt);
     else fireEvent(window, new CustomEvent(followLedgerLink, { detail: sharedDestination(receipt.getAttribute("href")!) }));
     expect(screen.getByRole("navigation", { name: "Transaction filters" }).dataset.demoPageDetail).toBe("ledger:funding~" + second + "~");
@@ -325,7 +326,9 @@ test("transaction actions separate the exact entry, its product, and support", (
   const item = { ...storedActivityFixture().activity[0], entryId: `ent_${"1".repeat(32)}` };
   const entry = { id: "ledger-1", entry_type: "ENTRY_DEBIT", amount: -100, created_at: "2026-10-24T12:00:00Z", entryIds: [item.entryId], product: { title: item.title, image: item.image, slug: item.slug } };
   render(<WalletLedger entries={[entry]} activity={[item]} />);
-  expect(screen.getByRole("link", { name: /^View entry for / }).getAttribute("href")).toBe(`/account/entries/${item.entryId}?entries=open&transaction=ledger-1#saved-entry-rail`);
+  const ticket = screen.getByRole("link", { name: /^View entry for / });
+  expect(ticket.hasAttribute("data-demo-journey-link")).toBe(true);
+  expect(ticket.getAttribute("href")).toBe(`/account/entries/${item.entryId}?entries=open&transaction=ledger-1#saved-entry-rail`);
   expect(screen.getByRole("link", { name: item.title }).getAttribute("href")).toBe(`/items/${item.slug}`);
   expect(screen.getByRole("link", { name: /^Report a problem with / }).getAttribute("href")).toBe("/support?transaction=ledger-1");
   expect(screen.getAllByRole("link")).toHaveLength(3);

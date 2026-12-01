@@ -138,6 +138,7 @@ test("entry funding suggests the shortfall and only returns after explicit depos
   vi.mocked(completeDemoFunding).mockResolvedValueOnce({ status: "succeeded", message: "Demo funds added." });
   render(<DemoFundingForm requestKey="entry_shortfall_request_01" continueTo={{ title: "PlayStation", href, label: "Back to entry review", entryQuantity: 23, shortfallCents: 100, depositCents: 100 }} />);
   expect((screen.getByLabelText("Add specific amount (USD)") as HTMLInputElement).value).toBe("$1");
+  expect(screen.getByRole("link", { name: "Back to entry review" }).hasAttribute("data-demo-journey-link")).toBe(false);
   expect(completeDemoFunding).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Add funds" }));
   expect(screen.getByRole("dialog", { name: "Add $1 to your balance?" })).toBeTruthy();
@@ -326,7 +327,8 @@ test("a rejected confirmation clears the recovery marker and can be retried", as
 test.each(["", "&from=%2Fbrowse%3Fcategory%3Delectronics%26sort%3Dfewest-left"])("successful funding returns to the product, quantity and shopping context: %s", async context => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
   vi.mocked(completeDemoFunding).mockResolvedValueOnce({ status: "succeeded", message: "Demo funds added." });
-  const { container } = render(<DemoFundingForm requestKey="stable_demo_request_001" blocked={false} continueTo={{ title: "Samsung TV", href: `/items/samsung-m70h-tv?quantity=4${context}#enter-entry` }} />);
+  const { container } = render(<DemoFundingForm requestKey="stable_demo_request_001" blocked={false} continueTo={{ title: "Samsung TV", href: `/items/samsung-m70h-tv?quantity=4${context}#enter-entry`, entryQuantity: 4 }} />);
+  expect(screen.getByRole("link", { name: "Back to this prize" }).hasAttribute("data-demo-journey-link")).toBe(true);
   expect(screen.getByRole("link", { name: "Continue Shopping" }).getAttribute("href")).toBe("/");
   fireEvent.click(screen.getByRole("button", { name: "Add Card" }));
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -601,6 +603,7 @@ test("a previously credited deposit keeps its original prize continuation withou
   fireEvent.click(screen.getByRole("button", { name: "Confirm $25 deposit" }));
   const continuation = await screen.findByRole("link", { name: /Continue your entry/ });
   expect(continuation.getAttribute("href")).toBe("/items/samsung-m70h-tv?funded=1#enter-entry");
+  expect(continuation.hasAttribute("data-demo-journey-link")).toBe(true);
   expect(screen.getByRole("status").textContent).toContain("No new funds were added");
   expect(navigation.replace).not.toHaveBeenCalled();
 });

@@ -45,7 +45,9 @@ test("the primary return actions on an entry opened from Wallet preserve the exa
   render(await EntryPage({ params: Promise.resolve({ entryId: ids[0] }), searchParams: Promise.resolve({ entries: "open", transaction, walletView: "1" }) }));
   expect(screen.getByRole("link", { name: "Close entry details and return to this transaction" }).getAttribute("href"))
     .toBe(destination);
-  expect(screen.getByRole("link", { name: "Back to this transaction" }).getAttribute("href")).toBe(destination);
+  const walletReturn = screen.getByRole("link", { name: "Back to this transaction" });
+  expect(walletReturn.getAttribute("href")).toBe(destination);
+  expect(walletReturn.hasAttribute("data-demo-journey-link")).toBe(true);
   expect(mocks.actions).toHaveBeenCalledWith(expect.objectContaining({ transactionReturnHref: destination, returnHref: `/account/entries?viewed=${ids[0]}` }));
 });
 

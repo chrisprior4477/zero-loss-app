@@ -38,10 +38,10 @@ export function SelectedEntryDate({ tickets, initial }: { tickets: readonly Save
 
 export function EntryActivityReturnLink({ href, ...props }: Omit<ComponentProps<typeof Link>, "href"> & { href: string }) {
   const selected = useSelectedEntryTicket()?.selected;
-  if (!selected || !href.startsWith("/account/entries?viewed=")) return <Link href={href} {...props} />;
+  if (!selected || !href.startsWith("/account/entries?viewed=")) return <Link data-demo-journey-link href={href} {...props} />;
   const url = new URL(href, "https://zeroloss.local");
   url.searchParams.set("viewed", selected);
-  return <Link href={url.pathname + url.search + url.hash} {...props} />;
+  return <Link data-demo-journey-link href={url.pathname + url.search + url.hash} {...props} />;
 }
 
 export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, returnFilter, walletOrigin, alerts, notice }:  {
