@@ -56,6 +56,8 @@ function LinkIcon() {
 }
 const returnNoticeKey = "zl-demo-wallet-return";
 const tipKey = "zl-personal-demo-intro";
+const deviceConnectedMessage = "Your other device is connected.";
+const sharedDeviceMessage = (code: string) => "Connected. Both devices now use demo " + code + ".";
 function seenTip() {
   try {
     return localStorage.getItem(tipKey) === "seen";
@@ -130,6 +132,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     router = useRouter();
   const [demo, setDemo] = useState<Demo | null>(null),
     [panel, setPanel] = useState<Panel>("");
+  const interruptedTools = useRef<Panel>("");
+  useLayoutEffect(() => {
+    if (panel === "approve") return;
+    // Invitations and connection decisions are restored from their current server state.
+    interruptedTools.current = ["menu", "device", "entry", "share", "tip", "end"].includes(panel) ? panel : "";
+  }, [panel]);
   const { setGuest } = usePersonalDemoGuest();
   const watchingSharedDemo = Boolean(demo && (demo.guest || demo.guests > 0 || demo.paired));
   const [resumedRoom, setResumedRoom] = useState<string | null>(null);
@@ -328,19 +336,22 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       else if (data.notice?.kind === "connected" && (previous?.notice?.kind !== "connected" || previous?.code !== data.code || previous?.waiting)) {
         setPanel("menu");
         setError("");
-        setMessage("Connected. Both devices now use demo " + data.code + ".");
+        setMessage(sharedDeviceMessage(data.code));
       } else if (data.notice?.kind === "declined" && previous?.notice?.kind !== "declined") {
         setPanel("entry");
         setError("The connection was declined. You can try again.");
       } else if (action === "state" && previous?.waiting && !data.waiting && !data.notice) {
         setPanel("entry");
         const canceledHere = Boolean(previous.waitingId && cancelAttempt.current === previous.waitingId);
-        setError(canceledHere ? "" : "The request expired. Enter the code again.");
+        setError(canceledHere ? "" : "This connection request is no longer active. You can enter the code again.");
       }
       if (!data.waiting) cancelAttempt.current = undefined;
       if (previous?.pending && !data.pending) {
         const token = incomingToken.current;
-        const returnPanel = !token ? "menu" : invite.current === token ? invitationPanel.current : "opening";
+        let returnPanel = interruptedTools.current;
+        if (token) returnPanel = invite.current === token ? invitationPanel.current : "opening";
+        else if (data.waiting) returnPanel = "wait";
+        else if (returnPanel === "end" && !data.sharing) returnPanel = "menu";
         if (token && (action === "allow" || action === "deny")) setPanel(returnPanel);
         else setPanel(old => old === "approve" ? returnPanel : old);
       }
@@ -435,6 +446,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const reconcileSharingPanel = useEffectEvent((data: Demo) => {
     const previous = current.current;
     if (previous?.code !== data.code) return;
+    if (previous.paired && !data.paired &&
+        (message === deviceConnectedMessage || message === sharedDeviceMessage(data.code))) {
+      setMessage("Your devices are no longer connected.");
+    }
     if (panel === "end" && !data.sharing) {
       setPanel("menu");
       setError("");
@@ -518,6 +533,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             invite.current = token;
             setError("");
             if (offered.sharedCode === data.code) {
+              if (data.pending) interruptedTools.current = "menu";
               if (!data.guest && (data.guests > 0 || data.paired)) setResumedRoom(data.code);
               incomingToken.current = "";
               invite.current = "";
@@ -637,7 +653,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       window.removeEventListener("resize", align);
     };
   }, [panel, demo?.code]);
-  const act = async (action: string, value = "", next: Panel = "menu") => {
+  const act = async (action: string, value = "", next?: Panel) => {
     if (inFlight.current) return;
     const startedWithInvite = incomingToken.current;
     inFlight.current = true;
@@ -670,7 +686,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         finishLink();
         invite.current = "";
       }
-      setPanel(next);
+      if (action !== "deny" || next !== undefined) setPanel(next ?? "menu");
       update(data, action, panel === "join" && (action === "leave" || action === "home"));
       if (action === "revoke") setMessage("Guest sharing ended.");
       if (action === "leave")
@@ -678,7 +694,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           demo?.guest ? "You left the shared wallet. Your own demo is ready · " + data.code + "." : "Your own demo is ready.",
         );
       if (action === "home") setMessage("You’re back in your original demo wallet · " + data.code + ".");
-      if (action === "allow" && !incomingToken.current) setMessage("Your other device is connected.");
+      if (action === "allow" && !incomingToken.current) setMessage(deviceConnectedMessage);
       if (action === "ack") chip.current?.focus({ preventScroll: true });
     } catch (e) {
       if (action === "join" && incomingToken.current !== startedWithInvite) return;

@@ -264,7 +264,35 @@ test.each([false, true])("a confirmed pairing request survives a lost reply and 
   fireEvent(window, new Event("focus"));
   await screen.findByRole("button", { name: "Continue" });
   if (cancel) expect(screen.queryByRole("alert")).toBeNull();
-  else expect(screen.getByRole("alert").textContent).toContain("request expired");
+  else expect(screen.getByRole("alert").textContent).toContain("request is no longer active");
+});
+
+test.each(["browsing", "entering", "sharing"])("a withdrawn device request restores the visitor who was %s", async place => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let pending: string | null = null;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (JSON.parse(String(init.body)).action === "deny") pending = null;
+    return Response.json({ code: "4827", guest: false, guests: 0, balance: 0, pending });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  const chip = await screen.findByRole("button", { name: /Demo · 4827/ });
+  if (place === "entering") {
+    fireEvent.click(chip);
+    fireEvent.click(screen.getByRole("button", { name: "Enter code from my phone" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "034" } });
+  } else if (place === "sharing") fireEvent.click(screen.getByRole("button", { name: "Try together" }));
+  pending = "aaaaaaa1-1111-4111-8111-111111111111";
+  fireEvent(window, new Event("focus"));
+  const decline = await screen.findByRole("button", { name: "Decline" });
+  if (place === "sharing") fireEvent.click(decline);
+  else {
+    pending = null;
+    fireEvent(window, new Event("focus"));
+  }
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Decline" })).toBeNull());
+  if (place === "entering") expect(screen.getByRole("textbox")).toHaveProperty("value", "034");
+  else if (place === "sharing") expect(screen.getByRole("heading", { name: "Try Zero Loss together" })).toBeTruthy();
+  else expect(document.querySelector("#personal-demo-panel")).toBeNull();
 });
 
 test("an incoming device request clears the previous link-copy instructions", async () => {
@@ -279,6 +307,26 @@ test("an incoming device request clears the previous link-copy instructions", as
   fireEvent(window, new Event("focus"));
   await screen.findByRole("button", { name: "Connect device" });
   expect(screen.queryByText(/paste it into/i)).toBeNull();
+});
+
+test("the owner's open confirmation follows a paired device returning to its own wallet", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let paired = false;
+  let pending: string | null = "aaaaaaa1-1111-4111-8111-111111111111";
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (JSON.parse(String(init.body)).action === "allow") {
+      paired = true;
+      pending = null;
+    }
+    return Response.json({ code: "4827", guest: false, guests: 0, balance: 1100, pending, paired });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  fireEvent.click(await screen.findByRole("button", { name: "Connect device" }));
+  await screen.findByText("Your other device is connected.");
+  paired = false;
+  fireEvent(window, new Event("focus"));
+  await screen.findByText("Your devices are no longer connected.");
+  expect(screen.queryByText("Your other device is connected.")).toBeNull();
 });
 
 test.each(["withdrawn", "declined", "approved"])("an interrupted invitation returns after the device request is %s", async decision => {
