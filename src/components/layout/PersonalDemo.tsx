@@ -75,6 +75,11 @@ function markTipSeen() {
 
 class InviteEnded extends Error {}
 
+function demoConnectionError(error: unknown, fallback: string) {
+  if (!(error instanceof Error) || error instanceof TypeError || error instanceof SyntaxError || error.name === "TimeoutError") return fallback;
+  return error.message || fallback;
+}
+
 async function command(
   action: string,
   value = "",
@@ -464,8 +469,11 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const reportReadError = useEffectEvent((failure: unknown, initial: boolean) => {
     // A background invitation lookup can retry while the owner decides whether to connect a device.
     if (panel === "approve" || (!initial && !incomingToken.current)) return;
-    setError(failure instanceof Error ? failure.message : "Couldn’t reach your demo.");
-    if (incomingToken.current) setPanel("opening");
+    const token = incomingToken.current;
+    if (token && invite.current === token && invitationPanel.current === "invite-ended") return;
+    setError(demoConnectionError(failure, token ? "Couldn’t check the demo link. Check your connection and try again." :
+      "Couldn’t reach your demo. Check your connection and try again."));
+    if (token) setPanel(invite.current === token ? invitationPanel.current : "opening");
     else if (!setupErrorDismissed.current) setPanel("menu");
   });
   useEffect(() => {
@@ -703,13 +711,15 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         setPanel("invite-ended");
       }
       else if (action === "allow" || action === "deny") {
-        setPairingError({ request: value, message: e instanceof Error ? e.message : "Try again." });
+        setPairingError({ request: value, message: demoConnectionError(e, "Couldn’t confirm your device choice. Check your connection and try again.") });
       } else if (e instanceof TypeError && (action === "request" || action === "cancel")) {
         setError(action === "request" ? "Couldn’t confirm your connection request. Check your connection and try again." :
           "Couldn’t confirm the cancellation. Check your connection and try again.");
       } else if (e instanceof TypeError && action === "ack") {
         setError("Couldn’t dismiss this notice. Check your connection and try again.");
-      } else setError(e instanceof Error ? e.message : "Try again.");
+      } else setError(demoConnectionError(e, action === "join"
+        ? "Couldn’t confirm you joined. Check your connection and try again."
+        : "Couldn’t confirm the change. Check your connection and try again."));
     } finally {
       inFlight.current = false;
       setOperation(null);
@@ -792,7 +802,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       }
       if (stillHere()) setCopied({ personal, manual: didCopy ? null : url });
     } catch (e) {
-      if (stillHere()) setError(e instanceof Error ? e.message : "Couldn’t copy your link.");
+      if (stillHere()) setError(demoConnectionError(e, "Couldn’t copy the link. Check your connection and try again."));
     } finally {
       inFlight.current = false;
       setOperation(null);

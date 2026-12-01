@@ -460,6 +460,78 @@ test.each(["active", "ended", "same room"])("reloading a device decision with a 
   }
 });
 
+test("connection loss keeps an inspected invitation actionable and never joins the wallet automatically", async () => {
+  history.replaceState({}, "", "/#demo-invite=" + "c".repeat(64) + "." + "f".repeat(64));
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let offline = false;
+  let joins = 0;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const { action } = JSON.parse(String(init.body));
+    if (action === "join") joins++;
+    if (offline) throw new TypeError("Failed to fetch");
+    return Response.json(action === "inspect" ? { sharedCode: "2222" } : { code: "4827", guest: false, guests: 0, balance: 0 });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  const join = await screen.findByRole("button", { name: "Join your friend’s demo" });
+  offline = true;
+  fireEvent.click(join);
+  expect((await screen.findByRole("alert")).textContent).toContain("Couldn’t confirm you joined.");
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(screen.getByRole("heading", { name: "Join demo 2222?" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Start my own demo" })).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toContain("Check your connection");
+  offline = false;
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  expect(joins).toBe(1);
+  fireEvent.click(screen.getByRole("button", { name: "Start my own demo" }));
+  await waitFor(() => expect(location.hash).toBe(""));
+  expect(joins).toBe(1);
+});
+
+test("a confirmed ended link still offers the visitor their own demo when the next read goes offline", async () => {
+  history.replaceState({}, "", "/#demo-invite=" + "d".repeat(64) + "." + "f".repeat(64));
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let offline = false;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (offline) throw new TypeError("Failed to fetch");
+    if (JSON.parse(String(init.body)).action === "inspect") return Response.json({ inviteEnded: true, message: "Sharing ended." }, { status: 410 });
+    return Response.json({ code: "4827", guest: false, guests: 0, balance: 0 });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("heading", { name: "This sharing link is no longer available." });
+  offline = true;
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(screen.getByRole("button", { name: "Try Zero Loss on my own" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Join your friend’s demo" })).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Try Zero Loss on my own" }));
+  expect(location.hash).toBe("");
+});
+
+test("a guest whose link could not be copied gets connection guidance and can retry", async () => {
+  history.replaceState({}, "", "/items/test-product");
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let forwards = 0;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (JSON.parse(String(init.body)).action === "forward") {
+      forwards++;
+      if (forwards === 1) throw new TypeError("Failed to fetch");
+      return Response.json({ code: "4827", guest: true, guests: 1, balance: 0, token: "a".repeat(64) + "." + "b".repeat(64) });
+    }
+    return Response.json({ code: "4827", guest: true, guests: 1, balance: 0 });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("button", { name: /Shared demo · 4827/i });
+  fireEvent.click(screen.getByRole("button", { name: /Try together/i }));
+  const copy = screen.getByRole("button", { name: /Copy the link your friend texted you/i });
+  fireEvent.click(copy);
+  expect((await screen.findByRole("alert")).textContent).toContain("Couldn’t copy the link. Check your connection");
+  fireEvent.click(copy);
+  await screen.findByRole("textbox", { name: "Link to copy" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(forwards).toBe(2);
+});
+
 test("a brief loss of connection keeps the host's device decision open above their invitation", async () => {
   history.replaceState({}, "", "/#demo-invite=" + "c".repeat(64) + "." + "f".repeat(64));
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
