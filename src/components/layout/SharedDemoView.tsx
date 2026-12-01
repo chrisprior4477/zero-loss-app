@@ -30,12 +30,12 @@ import {
 import { rememberHomeCrewPick, rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import { productBrowseReturnHref } from "@/lib/catalog/product-return";
 import { PRODUCT_SHARE_EVENT } from "@/lib/sharing/product-share";
-import { savedShareHref } from "@/lib/sharing/saved-shares";
+import { savedShareHref, shareUuid } from "@/lib/sharing/saved-shares";
 import { clearPageChoice } from "@/lib/personal-demo/page-choice";
 import { CARD_SAVE_CONFIRMED } from "@/lib/payments/card-save-review";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { followLedgerLink, transactionOriginHref } from "@/lib/wallet/ledger-return";
-import { walletTransactionListHref } from "@/lib/account/activity";
+import { walletRewardHref, walletTransactionListHref } from "@/lib/account/activity";
 import { fulfillmentFilter, fulfillmentHref } from "@/lib/account/fulfillment";
 import styles from "./personal-demo.module.css";
 
@@ -183,22 +183,34 @@ function samePublishedView(message: ViewMessage | null, view: DemoView) {
     view.mark === message.mark && view.x === message.x && view.y === message.y;
 }
 
-function linkedOrdersAndHistoryPage(opened: URL): string | null {
+function issuedCardOrigin(url: URL) {
+  const slug = url.searchParams.get("reward");
+  const rewardId = url.searchParams.get("rewardId");
+  if (url.pathname !== "/account/wallet" || url.searchParams.get("via") !== "orders" || !slug || !rewardId || !shareUuid.test(rewardId)) return null;
+  const filter = fulfillmentFilter(url.searchParams.get("orderFilter"));
+  const pass = walletRewardHref({ slug, rewardId }) + "&via=orders" + (filter === "all" ? "" : "&orderFilter=" + filter);
+  if (sharedDestination(pass) !== sharedDestination(url.pathname + url.search + url.hash)) return null;
+  return { filter, rewardId };
+}
+
+function isOrdersHandoff(opened: URL, destination?: string): boolean {
+  const card = issuedCardOrigin(opened);
+  if (card) return !destination || destination === sharedDestination(fulfillmentHref(undefined, card.filter, false, card.rewardId));
   const orders = opened.pathname === "/account/orders";
-  if (!orders && (opened.pathname !== "/account/wallet" || opened.searchParams.get("fromOrders") !== "1")) return null;
+  if (!orders && (opened.pathname !== "/account/wallet" || opened.searchParams.get("fromOrders") !== "1")) return false;
   const filter = fulfillmentFilter(opened.searchParams.get(orders ? "filter" : "orderFilter"));
-  const list = fulfillmentHref(undefined, filter);
-  const history = walletTransactionListHref(filter);
+  const focus = orders ? opened.searchParams.get("focusReward") : null;
+  const list = sharedDestination(fulfillmentHref(undefined, filter, false, focus && shareUuid.test(focus) ? focus : undefined));
+  const history = sharedDestination(walletTransactionListHref(filter));
   const source = sharedDestination(opened.pathname + opened.search + opened.hash);
-  if (orders && (source === "/account/orders" || source === sharedDestination(list))) return sharedDestination(history);
-  if (!orders && source === sharedDestination(history)) return sharedDestination(list);
-  return null;
+  if (!orders) return source === history && (!destination || destination === list);
+  if (source !== "/account/orders" && source !== list) return false;
+  return !destination || destination === history || issuedCardOrigin(new URL(destination, opened.origin))?.filter === filter;
 }
 
 function returnedFromDetail(opened: URL, current: string, room: string) {
   if (opened.origin !== location.origin || sharedDestination(opened.pathname + opened.search + opened.hash) !== room) return false;
-  const ordersHandoff = linkedOrdersAndHistoryPage(opened);
-  if (ordersHandoff) return current === ordersHandoff;
+  if (isOrdersHandoff(opened, current)) return true;
   if (opened.pathname === "/account/favorites") {
     if (opened.searchParams.get("tab") === "shared" && opened.searchParams.has("share")) {
       return current === savedShareHref(undefined, opened.searchParams.get("view") === "declined" ? "declined" : "available");
@@ -688,7 +700,7 @@ export function SharedDemoView({
     function pagehide() {
       const currentUrl = here();
       const room = latest.current.view;
-      const tracksReturn = location.pathname === "/browse" || location.pathname.startsWith("/items/") || linkedOrdersAndHistoryPage(new URL(location.href));
+      const tracksReturn = location.pathname === "/browse" || location.pathname.startsWith("/items/") || isOrdersHandoff(new URL(location.href));
       const view = tracksReturn && room && room.url === currentUrl && room.surface === "page" &&
         latest.current.following && !latest.current.paused && !localReview() ? { seq: room.seq, source: room.source } : undefined;
       try {
@@ -771,7 +783,7 @@ export function SharedDemoView({
             seen = remote.seq;
             lastSurface = "page";
             localIntent = true;
-          } else if ((opened.pathname.startsWith("/items/") || walletReceipt || savedPrize || linkedOrdersAndHistoryPage(opened)) &&
+          } else if ((opened.pathname.startsWith("/items/") || walletReceipt || savedPrize || isOrdersHandoff(opened)) &&
               remote.url === sharedDestination(opened.pathname + opened.search + opened.hash)) {
             reloadedDetail = { opened, view: remote };
           }
@@ -815,7 +827,7 @@ export function SharedDemoView({
             const referring = new URL(document.referrer);
             // Browsers omit the fragment from the referrer.
             referring.hash = new URL(handoff.previous, location.origin).hash;
-            if ((referring.pathname.startsWith("/items/") || linkedOrdersAndHistoryPage(referring)) && returnedFromDetail(referring, url, handoff.previous)) {
+            if ((referring.pathname.startsWith("/items/") || isOrdersHandoff(referring)) && returnedFromDetail(referring, url, handoff.previous)) {
               resumed = true;
               arrived = !!remote && handoff.previous === remote.url && handoff.view.seq === remote.seq &&
                 handoff.view.source === remote.source && state.following && !state.paused && !localReview() && panel === "page";

@@ -1365,10 +1365,15 @@ test.each(["reload", "different page", "other wallet", "new visit", "private dra
 
 const issuedOrderList = "/account/orders?filter=fulfilled#fulfillment-records";
 const orderPaymentHistory = sharedDestination("/account/wallet?view=history&panel=transactions&fromOrders=1&orderFilter=fulfilled#transactions")!;
+const issuedCardId = "11111111-1111-4111-8111-111111111111";
+const issuedWalletCard = sharedDestination(`/account/wallet?reward=card-one&rewardId=${issuedCardId}&via=orders&orderFilter=fulfilled`)!;
+const issuedCardList = sharedDestination(`/account/orders?filter=fulfilled&focusReward=${issuedCardId}#fulfillment-records`)!;
 
 test.each([
   [issuedOrderList, orderPaymentHistory, false], [orderPaymentHistory, issuedOrderList, false],
   [issuedOrderList, orderPaymentHistory, true],
+  [issuedOrderList, issuedWalletCard, false], [issuedWalletCard, issuedCardList, false],
+  [issuedCardList, issuedWalletCard, true],
 ] as const)("a native orders link tapped while scripts load follows the current room (%s to %s, newer room %s)", async (source, destination, moved) => {
   const key = "zl-shared-navigation-4827";
   history.replaceState({}, "", source);
@@ -1402,6 +1407,11 @@ test.each([
   [orderPaymentHistory, issuedOrderList, true, false, true],
   [issuedOrderList, orderPaymentHistory, true, true, false],
   [orderPaymentHistory, "/account/orders?filter=exceptions#fulfillment-records", true, false, false],
+  [issuedCardList, issuedWalletCard, false, false, true],
+  [issuedWalletCard, issuedCardList, true, false, true],
+  [issuedWalletCard, issuedCardList.replace(issuedCardId, "22222222-2222-4222-8222-222222222222"), true, false, false],
+  [issuedOrderList, issuedWalletCard.replace("fulfilled", "exceptions"), false, false, false],
+  [issuedOrderList, issuedWalletCard.replace("via=orders", "via=order-selection"), false, false, false],
 ] as const)("a first tap after reloading orders or wallet history follows the same list (%s to %s, late %s, friend moved %s)", async (source, destination, late, moved, shouldFollow) => {
   history.replaceState({}, "", late ? source : destination);
   vi.useFakeTimers();
