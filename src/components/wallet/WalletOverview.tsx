@@ -100,7 +100,10 @@ export function WalletOverview({ personalDemo = false, wallet, ledgerEntries, de
 
       <header className={styles.hero}>
         <div><h1>Playable Wallet</h1><p>Your balance and every move, all in one place.</p></div>
-        <nav aria-label="Wallet sections" className={styles.walletSections}><Link href="/account/wallet">Gift Cards &amp; Rewards</Link><Link href="#balance" aria-current="page">Funds &amp; history</Link></nav>
+        <nav aria-label="Wallet sections" className={styles.walletSections}>
+          <Link data-demo-journey-link href="/account/wallet">Gift Cards &amp; Rewards</Link>
+          <Link data-demo-journey-link href="#balance" aria-current="page">Funds &amp; history</Link>
+        </nav>
       </header>
 
       {recoveryKey && <PurchaseDepositRecovery notificationReturnHref={notificationReturnHref} ordersFilter={ordersFilter} depositWeek={depositWeek} key={recoveryKey} requestKey={recoveryKey} requests={requests} wallet={wallet} continueTo={returnToProduct} fundingEnabled={canFund} timeZone={timeZone} fromDeposits={fromDeposits} restoreLedgerView={restoreLedgerView} />}
