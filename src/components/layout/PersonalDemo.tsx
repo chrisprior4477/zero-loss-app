@@ -846,7 +846,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     approve: "Connect your other device?",
     join: "Join demo " + offer + "?",
     end: demo && demo.guests > 1 ? "End sharing for all " + demo.guests + " guests?" : "End guest sharing?",
-    "invite-ended": "Your friend’s shared demo has ended",
+    "invite-ended": "This sharing link is no longer available.",
     "registered-invite": "Join your friend’s demo",
     ended: "Your friend ended sharing",
     tip: "Your demo code is " + demo?.code,

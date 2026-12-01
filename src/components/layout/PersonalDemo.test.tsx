@@ -358,6 +358,25 @@ test.each(["withdrawn", "declined", "approved"])("an interrupted invitation retu
   expect(location.hash).toBe("");
 });
 
+test.each([true, false])("an expired text can be dismissed while the current demo remains connected (guest %s)", async guest => {
+  history.replaceState({}, "", "/#demo-invite=" + "b".repeat(64) + "." + "d".repeat(64));
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const actions: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const { action } = JSON.parse(String(init.body));
+    actions.push(action);
+    return action === "inspect"
+      ? Response.json({ inviteEnded: true }, { status: 410 })
+      : Response.json({ code: "4827", guest, guests: guest ? 0 : 1, sharing: true, balance: 1100 });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("heading", { name: "This sharing link is no longer available." });
+  fireEvent.click(await screen.findByRole("button", { name: guest ? "Return to demo 4827" : "Continue in demo 4827" }));
+  expect(location.hash).toBe("");
+  expect(actions).not.toContain("leave");
+  expect(actions).not.toContain("revoke");
+});
+
 test("a friend's expired link waits for the current device decision", async () => {
   history.replaceState({}, "", "/#demo-invite=" + "b".repeat(64) + "." + "d".repeat(64));
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
@@ -386,7 +405,7 @@ test("a friend's expired link waits for the current device decision", async () =
     expect(reportedExpiry).toBe(true);
     const returned = nextHistoryReturn();
     fireEvent.click(screen.getByRole("button", { name: "Decline" }));
-    await screen.findByRole("heading", { name: "Your friend’s shared demo has ended" });
+    await screen.findByRole("heading", { name: "This sharing link is no longer available." });
     await act(() => returned);
     expect(screen.queryByRole("button", { name: "Join your friend’s demo" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
@@ -414,7 +433,7 @@ test.each(["active", "ended", "same room"])("reloading a device decision with a 
   if (link === "same room") await waitFor(() => expect(location.hash).toBe(""));
   const returned = link !== "same room" ? nextHistoryReturn() : null;
   fireEvent.click(screen.getByRole("button", { name: "Decline" }));
-  const after = link === "active" ? "Join demo 2222?" : link === "ended" ? "Your friend’s shared demo has ended" : "Demo tools";
+  const after = link === "active" ? "Join demo 2222?" : link === "ended" ? "This sharing link is no longer available." : "Demo tools";
   await screen.findByRole("heading", { name: after });
   if (returned) await act(() => returned);
   if (link === "same room") expect(location.hash).toBe("");
