@@ -65,7 +65,7 @@ const readAccountContext = cache(async () => {
     region: profile?.region ?? null,
     postalCode: profile?.postal_code ?? null,
     country: profile?.country ?? null,
-    extraEntryExplainerAcknowledged: Boolean(profile?.extra_entry_explainer_acknowledged_at),
+    extraEntryExplainerAcknowledged: profile ? Boolean(profile.extra_entry_explainer_acknowledged_at) : undefined,
     displayName,
     profileSavedFields: profile && !personalDemo ? Object.fromEntries(profileFields.map(key => [key, profile[key] ?? null])) as ProfileSavedFields : undefined,
     initials: customerInitials(displayName),

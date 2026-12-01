@@ -496,6 +496,23 @@ test("a lost explanation reset reply releases Reset Entry Toast for retry", asyn
   expect(screen.getByTestId("entry-quantity")).toHaveProperty("value", "1");
   expect(actionMocks.enter).not.toHaveBeenCalled();
 });
+test("shared screens honor a saved or reset explanation on the next tap, including after a missed profile read", () => {
+  const page = (saved?: boolean) => <PersonalDemoSession active>
+    <DemoParticipationPanel {...props} isDemoWallet isSignedIn extraEntryExplainerAcknowledged={saved} />
+  </PersonalDemoSession>;
+  const view = render(page(false));
+  view.rerender(page(true));
+  view.rerender(page(undefined));
+  fireEvent.click(screen.getByRole("button", { name: "Add one entry" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByTestId("entry-quantity")).toHaveProperty("value", "2");
+  view.rerender(page(false));
+  fireEvent.click(screen.getByRole("button", { name: "Add one entry" }));
+  expect(screen.getByRole("dialog", { name: "How Extra Chances Work" })).toBeTruthy();
+  expect(screen.getByTestId("entry-quantity")).toHaveProperty("value", "2");
+  expect(actionMocks.enter).not.toHaveBeenCalled();
+});
+
 test("a stored acknowledgment adds directly without opening the explainer", () => {
   render(<DemoParticipationPanel {...props} balanceLabel="$26" isDemoWallet isSignedIn extraEntryExplainerAcknowledged />);
   fireEvent.click(screen.getByRole("button", { name: "Add one entry" }));

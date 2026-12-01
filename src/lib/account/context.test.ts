@@ -54,6 +54,7 @@ test("a failed profile read does not masquerade as saved fields or hide the sign
   for (let attempt = 0; attempt < 3; attempt++) {
     const account = await getAccountContext();
     expect(account?.profileSavedFields).toBeUndefined();
+    expect(account?.extraEntryExplainerAcknowledged).toBeUndefined();
     expect(account?.userId).toBe("own-account");
     expect(account?.balanceLabel).toBe("$0.00");
   }

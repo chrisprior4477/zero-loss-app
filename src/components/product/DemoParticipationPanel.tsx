@@ -77,7 +77,7 @@ export function DemoParticipationPanel({
   isPreviewExperience = false,
   isSignedIn = false,
   highlightAfterFunding = false,
-  extraEntryExplainerAcknowledged = false,
+  extraEntryExplainerAcknowledged,
   signedOutCompact = false,
   compact = false,
 }: Props) {
@@ -120,9 +120,13 @@ export function DemoParticipationPanel({
   const explanationVisit = useRef(0);
   const requestedQuantity = useRef<number | null>(null);
   const quantityTyped = useRef(false);
-  const [additionalEntryTermsSeen, setAdditionalEntryTermsSeen] = useState(false);
   const [rememberExplanation, setRememberExplanation] = useState(false);
-  const [skipFutureExplainer, setSkipFutureExplainer] = useState(extraEntryExplainerAcknowledged);
+  const [skipFutureExplainer, setSkipFutureExplainer] = useState(extraEntryExplainerAcknowledged === true);
+  const [lastSavedExplainer, setLastSavedExplainer] = useState(extraEntryExplainerAcknowledged);
+  if (personalDemo && extraEntryExplainerAcknowledged !== undefined && extraEntryExplainerAcknowledged !== lastSavedExplainer) {
+    setLastSavedExplainer(extraEntryExplainerAcknowledged);
+    setSkipFutureExplainer(extraEntryExplainerAcknowledged);
+  }
   const [preferenceSaving, setPreferenceSaving] = useState(false);
   const [preferenceError, setPreferenceError] = useState<string | null>(null);
   const [preferenceResetting, setPreferenceResetting] = useState(false);
@@ -283,7 +287,7 @@ export function DemoParticipationPanel({
 
   const requestAdditionalEntry = () => {
     if (entryBusy || uncertain || quantity >= maxQuantity) return;
-    if (!additionalEntryTermsSeen && !skipFutureExplainer) {
+    if (!skipFutureExplainer) {
       requestedQuantity.current = quantity + 1;
       rememberFirstProductChoice("extra-entries", quantity + 1);
       if (!isSignedIn) {
@@ -325,7 +329,6 @@ export function DemoParticipationPanel({
         return;
       }
       setSkipFutureExplainer(true);
-      setAdditionalEntryTermsSeen(true);
       if (visit === explanationVisit.current) {
         addNextEntry();
         closeExplanation();
@@ -348,7 +351,6 @@ export function DemoParticipationPanel({
         return;
       }
       setSkipFutureExplainer(false);
-      setAdditionalEntryTermsSeen(false);
       setRememberExplanation(false);
       closeExplanation();
       setPreferenceResetMessage("Extra-entry explanation reset. Tap + to see it again.");
@@ -522,7 +524,7 @@ export function DemoParticipationPanel({
                 rememberFirstProductChoice("entry-quantity", draft === null ? quantity : 0);
                 setInvalidQuantity(draft);
               }} onChange={(next, clamped) => { setTypedLimit(clamped ? next : null); quantityTyped.current = true; chooseQuantity(next); setSelectedTicketsToast(null); setAdjustedQuantity(null); }} />
-            <button type="button" ref={addEntryButton} onClick={requestAdditionalEntry} disabled={quantity >= maxQuantity || entryBusy} className="grid h-10 w-10 place-items-center rounded-full border border-[#29ed14] bg-[#43f027] text-xl font-black text-[#002719] shadow-[0_0_15px_rgba(67,240,39,.72)] transition hover:bg-[#6aff50] hover:shadow-[0_0_22px_rgba(81,255,59,.95)] disabled:cursor-not-allowed disabled:border-[#91b2cf] disabled:bg-[#d9e9f5] disabled:text-[#7794ac] disabled:shadow-none" aria-label="Add one entry" aria-haspopup={!additionalEntryTermsSeen && !skipFutureExplainer ? "dialog" : undefined}>+</button>
+            <button type="button" ref={addEntryButton} onClick={requestAdditionalEntry} disabled={quantity >= maxQuantity || entryBusy} className="grid h-10 w-10 place-items-center rounded-full border border-[#29ed14] bg-[#43f027] text-xl font-black text-[#002719] shadow-[0_0_15px_rgba(67,240,39,.72)] transition hover:bg-[#6aff50] hover:shadow-[0_0_22px_rgba(81,255,59,.95)] disabled:cursor-not-allowed disabled:border-[#91b2cf] disabled:bg-[#d9e9f5] disabled:text-[#7794ac] disabled:shadow-none" aria-label="Add one entry" aria-haspopup={!skipFutureExplainer ? "dialog" : undefined}>+</button>
           </div>
         </fieldset>
       </div>
@@ -571,7 +573,7 @@ export function DemoParticipationPanel({
           setEntryActionTouched(true);
           // Retry the original intent, not new balance/quantity/sharing choices.
           if (uncertain) return;
-          if (quantity > 1 && quantityTyped.current && !additionalEntryTermsSeen && !skipFutureExplainer) {
+          if (quantity > 1 && quantityTyped.current && !skipFutureExplainer) {
             event.preventDefault();
             requestedQuantity.current = quantity;
             setAdditionalEntryNoticeOpen(true);
