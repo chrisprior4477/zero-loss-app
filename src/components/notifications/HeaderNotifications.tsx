@@ -74,11 +74,24 @@ export function HeaderNotifications({ children }: { children: ReactNode }) {
   useEffect(() => {
     const restoreCategory = (event: Event) => {
       const matched = headerCategories.find(item => item.key === (event as CustomEvent<unknown>).detail);
-      if (matched) setView(remembered.current && headerCategory(remembered.current) === matched.key ? { kind: "result", item: remembered.current } : { kind: "list", category: matched.key });
+      if (!matched) return;
+      const current = new URL(location.href);
+      current.searchParams.delete("fromUpdates");
+      current.searchParams.delete("updateCategory");
+      current.searchParams.sort();
+      const records = (value?.notifications ?? value?.unread ?? []).filter(record => headerCategory(record) === matched.key);
+      const exact = records.find(record => {
+        const target = new URL(record.href, location.origin);
+        target.searchParams.sort();
+        return target.pathname === current.pathname && target.search === current.search && (!target.hash || target.hash === current.hash);
+      });
+      const previous = exact ?? records.find(record => record.id === remembered.current?.id);
+      remembered.current = previous ?? null;
+      setView(previous ? { kind: "result", item: previous } : { kind: "list", category: matched.key });
     };
     window.addEventListener("zero-loss-restore-update-category", restoreCategory);
     return () => window.removeEventListener("zero-loss-restore-update-category", restoreCategory);
-  }, []);
+  }, [value?.notifications, value?.unread]);
   const prefetch = useCallback((href: string, category?: HeaderCategory) => {
     if (!href.startsWith("/account/entries")) return;
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
@@ -152,7 +165,8 @@ export function HeaderNotifications({ children }: { children: ReactNode }) {
     const records = recordsFor(category);
     if (records.length === 1) { showRecord(records[0]); return; }
     if (!records.length) { void act([], categoryHref(category), category); return; }
-    if (view.kind === "result" && view.item) remembered.current = view.item;
+    if (view.kind === "result") remembered.current = item ?? null;
+    else if (view.kind === "remaining") remembered.current = null;
     setView({ kind: "list", category });
     if (list.current) list.current.scrollTop = 0;
   }
@@ -198,7 +212,10 @@ export function HeaderNotifications({ children }: { children: ReactNode }) {
     function follow(event: Event) {
       const detail: string = (event as CustomEvent<string>).detail;
       if (!value || !detail) return;
-      if (detail === "remaining") setView({ kind: "remaining" });
+      if (detail === "remaining") {
+        remembered.current = null;
+        setView({ kind: "remaining" });
+      }
       else if (detail.startsWith("list:")) {
         const category = headerCategories.find(c => c.key === detail.slice(5));
         if (!category) return;
@@ -206,6 +223,7 @@ export function HeaderNotifications({ children }: { children: ReactNode }) {
       } else {
         const record = value.notifications?.find(n => n.id === detail);
         if (!record) return;
+        remembered.current = record;
         setView({ kind: "result", item: record });
       }
       value.setOpen(true);
@@ -218,7 +236,7 @@ export function HeaderNotifications({ children }: { children: ReactNode }) {
   const resultCategory = item ? headerCategory(item) : null;
   const current = view.kind === "list" ? view.category : resultCategory;
   const color = headerCategories.find(c => c.key === current)?.color ?? "blue";
-  const heading = view.kind === "remaining" ? "Unread updates" : view.kind === "list" ? headerCategories.find(c => c.key === current)!.label :
+  const heading = view.kind === "remaining" ? (alertCount ? "Unread updates" : "Your updates") : view.kind === "list" ? headerCategories.find(c => c.key === current)!.label :
     resultCategory === "support" ? item!.title : isResultCategory(resultCategory) ? resultTypes[resultCategory].headline : resultCategory === "shared" ? "Shared with You" : "Your updates";
   const preloadKey = [item?.href, ...unread.filter(n => headerCategory(n)).slice(0, 2).map(n => n.href)].filter(Boolean).join("\n");
   useEffect(() => {
@@ -255,7 +273,10 @@ export function HeaderNotifications({ children }: { children: ReactNode }) {
         {failedReadFeedback && value?.open ? <div className={card.error}>{failedReadFeedback}</div> : null}
         {error ? <p role="alert" data-header-read-error className={card.error}>{error}</p> : null}
         <div className={card.footer}>
-          {view.kind === "list" && <button className={card.slim} type="button" onClick={() => setView({ kind: "result", item: remembered.current ?? undefined })}>← Back</button>}
+          {view.kind === "list" && <button className={card.slim} type="button" onClick={() => {
+            const previous = all.find(record => record.id === remembered.current?.id && headerCategory(record));
+            setView(previous ? { kind: "result", item: previous } : { kind: "remaining" });
+          }}>← Back</button>}
           <Link className={card.slim} href="/account/notifications#notifications-intro" replace onNavigate={() => value?.setOpen(false)}>All notifications</Link>
           {view.kind !== "list" && <button className={card.slim} ref={markAllTrigger} disabled={busy || !unread.length} type="button" onClick={() => void act(unread.map(n => n.id))}>{busy ? "Saving…" : "Mark all as read"}</button>}
         </div>

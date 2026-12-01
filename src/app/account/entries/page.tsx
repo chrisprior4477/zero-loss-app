@@ -10,7 +10,8 @@ import { AccountSettingsLandingScroll } from "@/components/account/AccountSettin
 import { MyZeroLossActivity } from "@/components/account/MyZeroLossActivity";
 import { AccountIcon } from "@/components/account/AccountIcon";
 import { getAccountContext } from "@/lib/account/context";
-import { activityHref, activityFilter, declinedOfferHref, filterActivity, findActivityItem, openEntriesAnchorId } from "@/lib/account/activity";
+import { activityFilter, declinedOfferHref, filterActivity, findActivityItem, openEntriesAnchorId } from "@/lib/account/activity";
+import { resolvedEntryHref } from "@/lib/entries/review-context";
 import styles from "@/components/account/my-activity.module.css";
 import { authNavigationHref } from "@/lib/auth/entry-return";
 import { accountPageReturnPath } from "@/lib/auth/account-return";
@@ -55,11 +56,7 @@ export default async function MyZeroLossPage({ searchParams }: { searchParams: P
   const linkedEntry = typeof (query.entry ?? query.viewed) === "string"
     ? account.activity.activity.find(item => item.entryId === (query.entry ?? query.viewed)) : undefined;
   if (filter === "active" && linkedEntry && linkedEntry.status !== "active") {
-    const target = new URL(activityHref(linkedEntry), "https://navigation.invalid");
-    for (const [key, value] of Object.entries(query)) {
-      if (typeof value === "string" && ["transaction", "walletView", "fromOrders", "orderFilter", "alerts", "notice"].includes(key)) target.searchParams.set(key, value);
-    }
-    redirect(target.pathname + target.search + target.hash);
+    redirect(resolvedEntryHref(linkedEntry, query));
   }
   const completedPrizeRequested = filter === "completed" && query.prize !== undefined;
   const completedPrize = completedPrizeRequested && typeof query.prize === "string"

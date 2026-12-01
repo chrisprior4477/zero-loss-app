@@ -7,7 +7,7 @@ import Link from "next/link";
 import { AccountReadRetryLink } from "@/components/account/AccountReadRetryLink";
 import { notFound, redirect } from "next/navigation";
 import { getAccountContext } from "@/lib/account/context";
-import { activityHref, openPrizeOptions } from "@/lib/account/activity";
+import { resolvedEntryHref } from "@/lib/entries/review-context";
 import { compareSavedEntries } from "@/lib/account/entry-order";
 import { getOfferingAvailability } from "@/lib/catalog/availability-reader";
 import { availabilityStatus } from "@/lib/catalog/availability";
@@ -35,7 +35,7 @@ import { matchingQueryValue } from "@/lib/navigation/query-value";
 
 export const metadata: Metadata = { title: "Your Entry Details" };
 
-export default async function EntryPage({ params, searchParams }: { params: Promise<{ entryId: string }>; searchParams?: Promise<{ entries?: string; quantity?: string | string[]; review?: string | string[]; filter?: string; transaction?: string; walletView?: string; fromOrders?: string; orderFilter?: string; alerts?: string; notice?: string }> }) {
+export default async function EntryPage({ params, searchParams }: { params: Promise<{ entryId: string }>; searchParams?: Promise<{ entries?: string; quantity?: string | string[]; review?: string | string[]; filter?: string; transaction?: string; walletView?: string; fromOrders?: string; orderFilter?: string; alerts?: string; notice?: string; fromUpdates?: string; updateCategory?: string }> }) {
   const entryId = (await params).entryId.toLowerCase();
   if (!/^ent_[a-f0-9]{32}$/i.test(entryId)) notFound();
   const raw = await searchParams;
@@ -84,17 +84,7 @@ export default async function EntryPage({ params, searchParams }: { params: Prom
       <Link href={query?.filter === "active" ? "/account/entries?filter=active#my-activity-filters" : "/account/entries#my-activity-filters"} className={styles.returnButton}>Go to My Activity</Link>
     </section>
   </div></div>;
-  if (item.status !== "active") {
-    if (item.rewardId && (entryContext.transaction || entryContext.notice)) {
-      const reward = new URLSearchParams({ reward: item.slug, rewardId: item.rewardId, ...entryContext, ...transactionOriginParams(query ?? {}) });
-      redirect(`/account/wallet?${reward}#reward-pass`);
-    }
-    if (openPrizeOptions([item], item.slug).length && (entryContext.transaction || entryContext.notice)) {
-      const option = new URLSearchParams({ option: entryId, ...entryContext, ...transactionOriginParams(query ?? {}) });
-      redirect(`/account/purchase-options/${item.slug}?${option}`);
-    }
-    redirect(activityHref(item));
-  }
+  if (item.status !== "active") redirect(resolvedEntryHref(item, query));
   const relatedEntries = account.activity.activity
     .filter(entry => entry.status === "active" && entry.slug === item.slug && entry.entryId)
     .sort(compareSavedEntries);

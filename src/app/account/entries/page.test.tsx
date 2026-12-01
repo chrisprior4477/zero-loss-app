@@ -37,6 +37,14 @@ test("an unavailable sign-in check preserves the current activity view for retry
   expect(mocks.redirect).not.toHaveBeenCalled();
 });
 
+test("opening a closed ticket from the open-entry updates list follows its exact offer", async () => {
+  const entry = "ent_" + "a".repeat(32);
+  mocks.account.mockResolvedValueOnce({ activity: { activity: [{ entryId: entry, slug: "dunkin", status: "completion", completionOptionStatus: "available" }] } });
+  mocks.redirect.mockImplementationOnce(() => { throw new Error("NEXT_REDIRECT"); });
+  await expect(MyZeroLossPage({ searchParams: Promise.resolve({ filter: "active", viewed: entry, fromUpdates: "1", updateCategory: "entries" }) })).rejects.toThrow("NEXT_REDIRECT");
+  expect(mocks.redirect).toHaveBeenCalledWith(`/account/purchase-options/dunkin?option=${entry}&fromUpdates=1&updateCategory=entries`);
+});
+
 test("Declined Offers carries the selected My Activity filter", async () => {
   render(await MyZeroLossPage({ searchParams: Promise.resolve({ filter: "completion" }) }));
   expect(screen.getByRole("link", { name: /Declined Offers/ }).getAttribute("href")).toBe("/account/declined-offers?filter=completion&from=activity-tools");

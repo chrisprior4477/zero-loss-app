@@ -3,6 +3,10 @@ import { accountPageReturnPath, accountReturnPath } from "./account-return";
 import { authNavigationHref, signInReturnPath, signupVerificationPath } from "./entry-return";
 const id = "11111111-1111-4111-8111-111111111111";
 const destinations = [
+  "/account/entries/ent_11111111111111111111111111111111?fromUpdates=1&updateCategory=entries",
+  "/account/purchase-options/publix?option=ent_11111111111111111111111111111111&fromUpdates=1&updateCategory=entries",
+  `/account/wallet?reward=publix&rewardId=${id}&fromUpdates=1&updateCategory=wins#reward-pass`,
+  `/account/declined-offers?offer=${id}&fromUpdates=1&updateCategory=options#declined-offer-${id}`,
   `/account/favorites?tab=shared&share=${id}&view=declined`, "/account/favorites?tab=shared&view=declined",
   "/account/wallet?rewards=ready#ready-rewards", "/account/wallet?rewards=used#reward-history",
   "/account/wallet?rewards=expired#reward-history", "/account/wallet?rewards=history#reward-history",

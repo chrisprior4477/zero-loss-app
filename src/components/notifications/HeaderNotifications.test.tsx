@@ -98,6 +98,29 @@ test("Saved items opens Favorites without consuming any alerts",()=>{
  expect(mock.replace).toHaveBeenCalledWith('/account/favorites?fromUpdates=1');
  expect(mock.markRead).not.toHaveBeenCalled();
 });
+
+test("Back to updates restores the exact followed ticket after refresh without opening an older alert", () => {
+  const first = make("active-1", "active", { title: "First entry" });
+  const second = make("active-2", "active", { title: "Second entry" });
+  mock.notifications = [...mock.notifications, first, second];
+  mock.unread = [];
+  try {
+    history.replaceState({}, "", second.href + "?fromUpdates=1&updateCategory=entries");
+    render(<HeaderNotifications>{metrics}</HeaderNotifications>);
+    fireEvent(window, new CustomEvent("zero-loss-restore-update-category", { detail: "entries" }));
+    expect(within(screen.getByRole("dialog")).getByText("Second entry", { selector: "strong" })).toBeTruthy();
+    fireEvent(window, new CustomEvent("zl-demo-follow-notice", { detail: first.id }));
+    fireEvent(window, new CustomEvent("zl-demo-follow-notice", { detail: "list:entries" }));
+    fireEvent.click(screen.getByRole("button", { name: "← Back" }));
+    expect(within(screen.getByRole("dialog")).getByText("First entry", { selector: "strong" })).toBeTruthy();
+    fireEvent(window, new CustomEvent("zero-loss-restore-update-category", { detail: "support" }));
+    fireEvent.click(screen.getByRole("button", { name: "← Back" }));
+    expect(screen.getByRole("dialog", { name: "Your updates" })).toBeTruthy();
+    expect(mock.markRead).not.toHaveBeenCalled();
+  } finally {
+    history.replaceState({}, "", "/");
+  }
+});
 test("empty accounts get noninteractive samples only while customizing",()=>{
  mock.unread=[];mock.notifications=[];mock.preview=true;
  const {rerender}=render(<HeaderNotifications>{metrics}</HeaderNotifications>);
