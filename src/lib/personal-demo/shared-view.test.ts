@@ -172,6 +172,13 @@ describe("shopping views shared between demo devices", () => {
       .toBe(sheet + "#free-entry-intro");
     expect(detachedInstructionsPath(sheet + "&from=%2Fbrowse%3Fq%3DSony")).toBe(sheet + "&from=%2Fbrowse%3Fq%3DSony#free-entry-intro");
   });
+  it.each([
+    ["/free-entry?origin=terms&from=signup&ref=private", "/free-entry?origin=terms&from=signup#free-entry-intro"],
+    ["/free-entry?from=signup&name=private#print-entry-insert", "/free-entry?from=signup#free-entry-intro"],
+  ])("keeps a sign-up reader in the same private instructions after a wallet change", (source, expected) => {
+    expect(detachedInstructionsPath(source)).toBe(expected);
+    expect(sharedDestination(expected)).toBeNull();
+  });
   it("opens the individual receipt inside the same week on a phone", () => {
     const key = "acde0000-0000-4000-8000-000000000001";
     expect(sharedDestination(mobileWeeklyReceiptPath(key, "2026-11-23"))).toContain("depositWeek=2026-11-23");

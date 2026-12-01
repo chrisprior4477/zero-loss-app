@@ -13,6 +13,7 @@ import { catalogSearchTooLong, invalidCatalogSearch } from "../catalog/search-te
 import { validRetailerView } from "./retailer-view";
 import { readCategoryView } from "./category-view";
 import { parseEntryQuantity } from "../entries/quantity";
+import { policyHref } from "../auth/registration-policy";
 
 // Only visitor-facing shopping destinations can follow someone to another screen.
 // In particular, a return URL, invite token or value from an account form must
@@ -127,6 +128,10 @@ export function detachedProductPath(href: string) {
 export function detachedInstructionsPath(href: string) {
   const address = new URL(href, origin);
   const from = address.searchParams.get("from");
+  if (from === "signup" && !address.searchParams.has("offering")) {
+    const sheet = address.searchParams.get("origin") === "terms" ? "/free-entry?origin=terms" : "/free-entry";
+    return policyHref(sheet + "#free-entry-intro", true);
+  }
   if (from && !isPublicShoppingOrigin(from)) address.searchParams.delete("from");
   address.hash = "#free-entry-intro";
   return sharedDestination("/free-entry" + address.search + address.hash) ?? "/free-entry#free-entry-intro";
