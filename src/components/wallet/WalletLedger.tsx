@@ -285,9 +285,17 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
               if (anchor) { shareRestoredRows(anchor.id); sharedPositionRestored = true; }
             }
             const headerBottom = document.querySelector("header.sticky")?.getBoundingClientRect().bottom ?? 0;
-            const top = row && (list?.contains(row) || supportReturn)
-              ? window.scrollY + row.getBoundingClientRect().top - (supportReturn ? Math.max(headerBottom + 12, saved.rowTop) : saved.rowTop)
-              : saved.scrollY;
+            let top = saved.scrollY;
+            if (row && (list?.contains(row) || supportReturn)) {
+              const bounds = row.getBoundingClientRect();
+              let rowTop = saved.rowTop;
+              // A companion can follow a link while its transaction is offscreen on this device.
+              if (supportReturn || (row === exactRow && window.location.hash === "#" + row.id)) {
+                const bottom = (window.visualViewport?.height ?? window.innerHeight) - 12;
+                if (rowTop < headerBottom + 12 || rowTop + bounds.height > bottom) rowTop = headerBottom + 12;
+              }
+              top = window.scrollY + bounds.top - rowTop;
+            }
             window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
             if (saved.entryLink && !supportReturn && row && list?.contains(row)) {
               const link = Array.from(row.querySelectorAll<HTMLAnchorElement>('a[href]:not([aria-hidden="true"])'))
@@ -367,7 +375,8 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     const next = view.anchor ? { filters: view.filters, anchor: view.anchor, openRows: view.openRows, relatedRows: view.relatedRows } : null;
     setPosition(next);
     pendingPosition.current = next;
-    if (next && filterDetail === view.filters) return;
+    const onSelectedRow = selectedId && window.location.hash === "#transaction-" + selectedId;
+    if ((next || onSelectedRow) && filterDetail === view.filters) return;
     setFilter(view.filter); setSharedMatches(view.ids ? new Set(view.ids) : null);
     setQuery(""); setDraft(""); setEditing(false);
     setFrom(view.from); setThrough(view.through); setAppliedDates({ from: view.from, through: view.through });

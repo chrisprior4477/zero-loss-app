@@ -247,6 +247,22 @@ test("a guest returning from a second purchase option keeps the shared search, o
   expect(screen.getByPlaceholderText("Showing shared search results")).toHaveProperty("value", "");
 });
 
+test.each([[1800, 12], [780, 12], [180, 180]])("returning to a shared transaction keeps it visible when its saved top was %i", (rowTop, expectedTop) => {
+  const id = "funding-0";
+  window.history.replaceState({}, "", walletSupportReturnHref(id, true));
+  const saved: LedgerReturn = { walletId: "wallet-1", href: location.href, selectedId: id, filter: "all", from: "", through: "",
+    showArchived: false, offset: 0, scrollY: 1300, rowId: "transaction-" + id, rowTop, expandedRows: [] };
+  window.history.replaceState({ [ledgerReturnKey]: saved }, "");
+  vi.stubGlobal("innerHeight", 800);
+  render(<WalletLedger walletId="wallet-1" selectedId={id} entries={allEntries} />);
+  const row = document.getElementById(saved.rowId)!;
+  vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 1800, 320, 90));
+  flush();
+  expect(scrollTo).toHaveBeenLastCalledWith({ top: 1300 + 1800 - expectedTop, behavior: "instant" });
+  fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail: "ledger:all" }));
+  expect(history.state[ledgerReturnKey]).toMatchObject({ rowId: saved.rowId, rowTop });
+});
+
 test("a smaller refreshed history clamps the restored batch instead of showing a blank page", () => {
   const page = saveView();
   page.unmount();
