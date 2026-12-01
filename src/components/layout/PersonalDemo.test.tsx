@@ -488,6 +488,72 @@ test("connection loss keeps an inspected invitation actionable and never joins t
   expect(joins).toBe(1);
 });
 
+test.each(["state", "inspect", "join"])("a sign-in in another tab preserves the text when %s first reports the account change", async trigger => {
+  const originalHash = "#demo-invite=" + "2".repeat(64) + "." + "3".repeat(64);
+  history.replaceState({}, "", "/" + originalHash);
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let signedIn = false;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const { action } = JSON.parse(String(init.body));
+    if (trigger === "inspect" && action === "inspect") signedIn = true;
+    if (signedIn) return Response.json({ registered: true });
+    return Response.json(action === "inspect" ? { sharedCode: "0342" } : { code: "0123", guest: false, guests: 0, balance: 0 });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  if (trigger !== "inspect") {
+    const join = await screen.findByRole("button", { name: "Join your friend’s demo" });
+    signedIn = true;
+    if (trigger === "join") fireEvent.click(join);
+    else fireEvent(window, new Event("focus"));
+  }
+  await screen.findByRole("button", { name: "Copy invitation link" });
+  expect(location.hash).toBe(originalHash);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Demo · 0123/ })).toBeNull();
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(router.refresh).toHaveBeenCalledTimes(1);
+  if (trigger !== "inspect") {
+    signedIn = false;
+    fireEvent(window, new Event("focus"));
+    await screen.findByRole("heading", { name: "Join demo 0342?" });
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+});
+
+test("an incomplete invitation lookup retries before offering a wallet to join", async () => {
+  history.replaceState({}, "", "/#demo-invite=" + "3".repeat(64) + "." + "4".repeat(64));
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let ready = false;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (JSON.parse(String(init.body)).action === "inspect") return Response.json(ready ? { sharedCode: "0342" } : { missing: true });
+    return Response.json({ code: "0123", guest: false, guests: 0, balance: 0 });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("alert");
+  expect(screen.queryByRole("button", { name: "Join your friend’s demo" })).toBeNull();
+  ready = true;
+  fireEvent(window, new Event("focus"));
+  await screen.findByRole("heading", { name: "Join demo 0342?" });
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+});
+
+test("a guest forwarding after a cross-tab sign-in exits the old wallet without copying a link", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let signedIn = false;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (JSON.parse(String(init.body)).action === "forward") signedIn = true;
+    return Response.json(signedIn ? { registered: true } : { code: "0123", guest: true, guests: 1, balance: 0 });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  fireEvent.click(await screen.findByRole("button", { name: "Try together" }));
+  const returned = nextHistoryReturn();
+  fireEvent.click(screen.getByRole("button", { name: /Copy the link your friend texted you/ }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Try together" })).toBeNull());
+  await act(() => returned);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Link to copy" })).toBeNull();
+});
+
 test("a confirmed ended link still offers the visitor their own demo when the next read goes offline", async () => {
   history.replaceState({}, "", "/#demo-invite=" + "d".repeat(64) + "." + "f".repeat(64));
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));

@@ -137,6 +137,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     router = useRouter();
   const [demo, setDemo] = useState<Demo | null>(null),
     [panel, setPanel] = useState<Panel>("");
+  const [signedInDuringDemo, setSignedInDuringDemo] = useState(false);
+  const signedIn = registered || signedInDuringDemo;
   const interruptedTools = useRef<Panel>("");
   useLayoutEffect(() => {
     if (panel === "approve") return;
@@ -216,6 +218,27 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const refreshAfterNextRead = useRef(false);
   const retriedAccountPage = useRef<string | null>(null);
   const authPage = /^\/(login|signup|auth|reset-password|forgot-password)(\/|$)/.test(pathname);
+  // A sibling tab can finish signing in before this tab receives its new account shell.
+  const showRegisteredAccount = useCallback(() => {
+    restoreIncomingAddress(incomingToken.current);
+    copyContext.current++;
+    version.current++;
+    inspection.current?.abort();
+    current.current = null;
+    invite.current = "";
+    setDemo(null);
+    setGuest(null);
+    setOffer("");
+    setError("");
+    setMessage("");
+    setCopied(null);
+    setFundsNotice("");
+    setSignedInDuringDemo(true);
+    setPanel(hasInvitationInAddress() ? "registered-invite" : "");
+  }, [setGuest]);
+  useEffect(() => {
+    if (signedInDuringDemo && !registered) router.refresh();
+  }, [signedInDuringDemo, registered, router]);
   const showTip = useCallback((manual = false) => {
     tipSeen.current = true;
     markTipSeen();
@@ -232,7 +255,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       incomingToken.current = "";
       finishLink();
       invite.current = "";
-      if (!hasDemoAccount && !registered) {
+      if (!hasDemoAccount && !signedIn) {
         // Reload the cleaned address. A refresh of the initial shell can
         // restore the text's old fragment and offer the dismissed invite again.
         location.reload();
@@ -246,9 +269,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     setCopied(null);
     setMessage("");
     (originChip.current ?? chip.current)?.focus({ preventScroll: true });
-  }, [panel, hasDemoAccount, registered, error]);
+  }, [panel, hasDemoAccount, signedIn, error]);
   useEffect(() => {
-    if (!registered || authPage) return;
+    if (!signedIn || authPage) return;
     rememberIncoming("");
     function checkInvitation() {
       copyContext.current++;
@@ -259,7 +282,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     checkInvitation();
     window.addEventListener("hashchange", checkInvitation);
     return () => window.removeEventListener("hashchange", checkInvitation);
-  }, [registered, authPage, pathname]);
+  }, [signedIn, authPage, pathname]);
   const update = useCallback(
     (data: Demo, action = "state", declinedInvite = false) => {
       const previous = current.current;
@@ -466,9 +489,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       setMessage("");
     }
   });
+  const serverAccountActive = useEffectEvent(() => signedInDuringDemo);
   const reportReadError = useEffectEvent((failure: unknown, initial: boolean) => {
     // A background invitation lookup can retry while the owner decides whether to connect a device.
-    if (panel === "approve" || (!initial && !incomingToken.current)) return;
+    if (signedIn || panel === "approve" || (!initial && !incomingToken.current)) return;
     const token = incomingToken.current;
     if (token && invite.current === token && invitationPanel.current === "invite-ended") return;
     setError(demoConnectionError(failure, token ? "Couldn’t check the demo link. Check your connection and try again." :
@@ -496,7 +520,16 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       try {
         let data = await (initial ? startDemo() : command("state"));
         if (data.missing) data = await startDemo();
-        if (!live || epoch !== version.current || data.registered || !data.code) return;
+        if (!live || epoch !== version.current) return;
+        if (data.registered) {
+          if (!serverAccountActive()) showRegisteredAccount();
+          return;
+        }
+        if (!data.code) return;
+        if (serverAccountActive()) {
+          setSignedInDuringDemo(false);
+          setPanel(linkInAddress() ? "opening" : "");
+        }
         if (linkInAddress() && !current.current) showInvitation("opening");
         const first = !current.current;
         if (first && !incomingToken.current) setError("");
@@ -538,6 +571,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           });
           if (!offered) return;
           if (live && epoch === version.current && incomingToken.current === token) {
+            if (offered.registered) {
+              showRegisteredAccount();
+              return;
+            }
+            if (!offered.sharedCode || !/^\d{4}$/.test(offered.sharedCode))
+              throw Error("Couldn’t check the demo link. Check your connection and try again.");
             invite.current = token;
             setError("");
             if (offered.sharedCode === data.code) {
@@ -551,7 +590,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
               if (!hasDemoAccount) router.refresh();
             } else {
               invitationPanel.current = "join";
-              setOffer(offered.sharedCode ?? "");
+              setOffer(offered.sharedCode);
               showInvitation("join", checkingOpenInvite);
             }
           }
@@ -603,7 +642,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       }
       rememberIncoming(token);
       incomingToken.current = token;
-      if (token && invite.current !== token) showInvitation("opening");
+      if (!serverAccountActive() && token && invite.current !== token) showInvitation("opening");
       onFocus();
     };
     window.addEventListener("popstate", onHashChange);
@@ -619,7 +658,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       window.removeEventListener("popstate", onHashChange);
       window.removeEventListener("hashchange", onHashChange);
     };
-  }, [registered, authPage, hasDemoAccount, inviteOnly, router, update, attempt, showFunds, startRoomSwitch]);
+  }, [registered, authPage, hasDemoAccount, inviteOnly, router, update, attempt, showFunds, startRoomSwitch, showRegisteredAccount]);
   useEffect(() => {
     if (authPage || collapsed || !hasDemoAccount || !demo || panel || tipSeen.current || seenTip() || demo.guest) return;
     let seconds = 0;
@@ -675,6 +714,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     try {
       if (action === "cancel") cancelAttempt.current = current.current?.waitingId;
       const data = await command(action, value);
+      if (data.registered) return showRegisteredAccount();
       if (!data.code) throw Error("Reopen your demo and try again.");
       const latestInvite = linkInAddress() || incomingToken.current;
       if (latestInvite && latestInvite !== startedWithInvite && ["join", "leave", "home"].includes(action)) {
@@ -761,6 +801,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     setError("");
     const payload = personal
       ? command(demo?.guest ? "forward" : "share", demo?.guest ? demo.code : "").then((data) => {
+          if (data.registered) {
+            showRegisteredAccount();
+            throw Error("You’re signed in to your Zero Loss account.");
+          }
           if (!data.token) throw Error("This demo link is no longer available.");
           update(data);
           return site + "#demo-invite=" + data.token;
@@ -818,7 +862,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     if (current.current?.guest) void act("leave");
   });
   const openTryTogether = useEffectEvent(() => {
-    if (changingDemo || panel === "opening" || panel === "join") return;
+    if (signedIn || changingDemo || panel === "opening" || panel === "join") return;
     collapseTabs(false);
     if (!resolvePairing("share")) open("share");
   });
@@ -830,7 +874,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       window.removeEventListener(OPEN_TRY_TOGETHER, openTryTogether);
     };
   }, []);
-  if (authPage || registered && panel !== "registered-invite" ||
+  if (authPage || signedIn && panel !== "registered-invite" ||
       (!demo && !error && panel !== "opening" && panel !== "invite-ended" && panel !== "registered-invite")) return null;
   // The first wallet replaces the public account shell. Only offer the controls
   // once a tap or partially entered device code can survive that handoff.
@@ -868,8 +912,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   }[panel || "menu"];
   const visibleError = panel === "approve" && pairingError && pairingError.request === demo?.pending ? pairingError.message : error;
   return (
-    <div className={styles.dock} data-personal-demo-tools data-demo-wallet-starting={!registered && !hasDemoAccount && !busy || undefined}>
-      {demo && hasDemoAccount && (
+    <div className={styles.dock} data-personal-demo-tools data-demo-wallet-starting={!signedIn && !hasDemoAccount && !busy || undefined}>
+      {demo && hasDemoAccount && !signedIn && (
         <SharedDemoView
           key={demo.code + (resumedRoom === demo.code ? ":resume" : "")}
           code={demo.code}
@@ -887,13 +931,13 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         />
       )}
       <div className={styles.anchor}>
-        {demo && !registered && <button type="button" disabled={changingDemo || switchingRoom || panel === "join" || panel === "opening"} className={styles.together} aria-label={collapsed ? "Expand demo tabs" : "Try together"} aria-expanded={!collapsed && panel === "share"} onClick={event => {
+        {demo && !signedIn && <button type="button" disabled={changingDemo || switchingRoom || panel === "join" || panel === "opening"} className={styles.together} aria-label={collapsed ? "Expand demo tabs" : "Try together"} aria-expanded={!collapsed && panel === "share"} onClick={event => {
           originChip.current = event.currentTarget;
           if (collapsed) collapseTabs(false);
           else if (panel === "share") close();
           else if (!resolvePairing("share")) open("share");
         }}><LinkIcon />{!collapsed && "Try together"}</button>}
-        {!registered && <button
+        {!signedIn && <button
           ref={chip}
           className={styles.chip}
           type="button"
@@ -1203,7 +1247,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
               Collapse demo tabs
               <LinkIcon />
             </button>}
-            {(panel === "menu" || panel === "share") && demo && !registered && (
+            {(panel === "menu" || panel === "share") && demo && !signedIn && (
               <div className={styles.accountFooter} inert={changingDemo}><DemoAccountLinks replace onNavigate={() => {
                 endPanelHistory(true);
                 setPanel("");
