@@ -28,6 +28,7 @@ import {
   type ViewMessage,
 } from "@/lib/personal-demo/shared-view";
 import { rememberHomeCrewPick, rememberResultOrigin } from "@/lib/catalog/viewed-product";
+import { productBrowseReturnHref } from "@/lib/catalog/product-return";
 import { PRODUCT_SHARE_EVENT } from "@/lib/sharing/product-share";
 import { clearPageChoice } from "@/lib/personal-demo/page-choice";
 import { CARD_SAVE_CONFIRMED } from "@/lib/payments/card-save-review";
@@ -167,8 +168,13 @@ function samePublishedView(message: ViewMessage | null, view: DemoView) {
     view.mark === message.mark && view.x === message.x && view.y === message.y;
 }
 
-function returnedToLedger(opened: URL, current: string, room: string) {
-  if (opened.pathname !== "/account/wallet" || sharedDestination(opened.pathname + opened.search + opened.hash) !== room) return false;
+function returnedFromDetail(opened: URL, current: string, room: string) {
+  if (opened.origin !== location.origin || sharedDestination(opened.pathname + opened.search + opened.hash) !== room) return false;
+  if (opened.pathname.startsWith("/items/")) {
+    const back = transactionOriginHref(Object.fromEntries(opened.searchParams)) ?? productBrowseReturnHref(opened.searchParams.get("from"));
+    return sharedDestination(back) === current;
+  }
+  if (opened.pathname !== "/account/wallet") return false;
   const landed = new URL(current, location.origin);
   const transaction = landed.searchParams.get("transaction");
   if (!transaction || landed.pathname !== "/account/wallet" || landed.searchParams.get("view") !== "history" ||
@@ -292,7 +298,7 @@ export function SharedDemoView({
       initialized = false,
       localIntent = false;
     let lastRemote: DemoView | null = null;
-    let reloadedReceipt: { opened: URL; view: DemoView } | null = null;
+    let reloadedDetail: { opened: URL; view: DemoView } | null = null;
     let conflict: DemoView | null = null;
     let editedFundingDetail: string | undefined;
     let editedTicketQuantity: string | null = null;
@@ -614,10 +620,14 @@ export function SharedDemoView({
     // resuming the current room from deliberately opening another destination.
     function pagehide() {
       const currentUrl = here();
+      const room = latest.current.view;
+      const productView = currentUrl?.startsWith("/items/") && room?.url === currentUrl && room.surface === "page" &&
+        latest.current.following && !latest.current.paused && !localReview() ? { seq: room.seq, source: room.source } : undefined;
       try {
         sessionStorage.setItem(handoffKey, JSON.stringify({
           url: leavingFor !== currentUrl ? leavingFor : null,
           previous: latest.current.following && !latest.current.paused ? currentUrl : null,
+          productView,
           at: Date.now(),
         }));
       } catch {}
@@ -666,32 +676,33 @@ export function SharedDemoView({
         const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
         if (navigation?.type === "reload") {
           const opened = new URL(navigation.name);
+          const walletReceipt = opened.pathname === "/account/wallet" && (opened.searchParams.has("rewardId") || opened.searchParams.has("deposit"));
           if (remote.url === url && panel === "updates" && opened.pathname === location.pathname) {
             // The first room snapshot can predate the alert opened during reload.
             seen = remote.seq;
             lastSurface = "page";
             localIntent = true;
-          } else if (opened.pathname === "/account/wallet" && (opened.searchParams.has("rewardId") || opened.searchParams.has("deposit")) &&
+          } else if ((opened.pathname.startsWith("/items/") || walletReceipt) &&
               remote.url === sharedDestination(opened.pathname + opened.search + opened.hash)) {
-            reloadedReceipt = { opened, view: remote };
+            reloadedDetail = { opened, view: remote };
           }
         }
       }
-      if (reloadedReceipt) {
-        const { opened, view: original } = reloadedReceipt;
+      if (reloadedDetail) {
+        const { opened, view: original } = reloadedDetail;
         if (remote?.seq !== original.seq || remote.source !== original.source || !state.following || state.paused || localReview()) {
-          reloadedReceipt = null;
+          reloadedDetail = null;
         } else if (url !== original.url) {
           // The tap can precede the first poll and the route can finish after
-          // it. Only the exact return from the still-current receipt may lead.
-          if (panel === "page" && returnedToLedger(opened, url, original.url)) {
+          // it. Only the exact return from the still-current detail may lead.
+          if (panel === "page" && returnedFromDetail(opened, url, original.url)) {
             seen = remote.seq;
             lastUrl = original.url;
             target = null;
             navigating = "";
             localIntent = true;
           }
-          reloadedReceipt = null;
+          reloadedDetail = null;
         }
       }
       lastRemote = remote;
@@ -705,16 +716,29 @@ export function SharedDemoView({
         initialized = true;
         let arrived = false;
         let resumed = false;
+        const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
         try {
           const handoff = JSON.parse(sessionStorage.getItem(handoffKey) ?? "null");
           sessionStorage.removeItem(handoffKey);
           if (handoff && Date.now() - handoff.at < 30000) {
             arrived = handoff.url === url;
             resumed = handoff.previous === url;
+            // Before hydration, Back to results is a native link. Accept its
+            // landing only for the same product, same room version and actual referrer.
+            if (handoff.productView && navigation?.type === "navigate" && document.referrer && handoff.previous?.startsWith("/items/")) {
+              const referring = new URL(document.referrer);
+              // Browsers omit the fragment from the referrer. The departing
+              // tab recorded it before unloading the product.
+              referring.hash = new URL(handoff.previous, location.origin).hash;
+              if (returnedFromDetail(referring, url, handoff.previous)) {
+                resumed = true;
+                arrived = !!remote && handoff.previous === remote.url && handoff.productView.seq === remote.seq &&
+                  handoff.productView.source === remote.source && state.following && !state.paused && !localReview() && panel === "page";
+              }
+            }
           }
         } catch {}
         // A guest joining or a newly paired device can start from the presenter’s current page.
-        const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
         if ((arrived || (!state.followExistingView && !resumed && navigation?.type !== "reload")) && navigation &&
             new URL(navigation.name).pathname === location.pathname && remote) {
           seen = remote.seq;

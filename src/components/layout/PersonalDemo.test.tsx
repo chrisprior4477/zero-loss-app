@@ -442,6 +442,40 @@ test.each([
   } finally { vi.useRealTimers(); navigation.mockRestore(); }
 });
 
+test.each([
+  ["reload", false, false], ["reload", true, false], ["reload", true, true],
+  ["navigate", false, false], ["navigate", false, true],
+] as const)("Back to the selected search result during product %s (late landing %s, newer room choice %s)", async (type, late, newer) => {
+  const result = "/browse?q=Sony#prize-sony-headphones";
+  const product = "/items/sony-headphones?from=" + encodeURIComponent(result) + (type === "navigate" ? "#enter-entry" : "");
+  const key = "zl-shared-navigation-4827";
+  const view: DemoView = { seq: 8, source: "guest", surface: "page", url: product, mark: "", x: 500, y: 500 };
+  const other = { ...view, seq: 9, url: "/browse?q=Nintendo" };
+  history.replaceState({}, "", late ? product : result);
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+  const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: location.origin + (type === "reload" ? product : result), type }] as PerformanceNavigationTiming[]);
+  const referrer = vi.spyOn(document, "referrer", "get").mockReturnValue(location.origin + product.split("#")[0]);
+  const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 10 }));
+  const tree = (room: DemoView) => <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={room} />;
+  try {
+    if (type === "navigate") sessionStorage.setItem(key, JSON.stringify({ previous: product, url: newer ? result : null, productView: { seq: 8, source: "guest" }, at: Date.now() }));
+    const page = render(tree(newer && !late ? other : view));
+    if (late) {
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      history.replaceState({}, "", result);
+      if (newer) page.rerender(tree(other));
+    }
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    if (newer) {
+      expect(send).not.toHaveBeenCalled();
+      expect(router.push).toHaveBeenCalledWith(other.url);
+    } else {
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ baseSeq: 8, url: result, surface: "page" }));
+      expect(router.push).not.toHaveBeenCalledWith(product);
+    }
+  } finally { sessionStorage.removeItem(key); referrer.mockRestore(); navigation.mockRestore(); vi.useRealTimers(); }
+});
+
 test.each([false, true])("an older presenter's weekly receipt opens on the matching screen (desktop %s)", async desktop => {
   const id = "22222222-2222-4222-8222-222222222222", key = "purchase_fund_" + id;
   const url = "/account/wallet?transaction=" + id + "&view=history&weeklyDeposit=" + key + "#weekly-deposit-heading";
