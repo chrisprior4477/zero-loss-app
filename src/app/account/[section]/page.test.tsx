@@ -52,6 +52,17 @@ test.each([0, 1, 8])("Report a problem resolves exact order %i, including repeat
   expect(mocks.support).toHaveBeenCalledWith(mocks.db, "owner", orders[index].orderNumber);
 });
 
+test("a purchase's public search survives the exact report redirect and its direct Support link", async () => {
+  const shopping = "/browse?q=Dunkin#prize-dunkin-card";
+  const selection = { order: orders[0].orderNumber, rewardBrowse: shopping };
+  const props = { params: Promise.resolve({ section: "orders" }) };
+  render(await LiveAccountSection({ ...props, searchParams: Promise.resolve(selection) }));
+  const report = within(screen.getByRole("navigation", { name: "Order page actions" })).getByRole("link", { name: "Report a problem with this order" }) as HTMLAnchorElement;
+  expect(new URL(report.href).searchParams.get("rewardBrowse")).toBe(shopping);
+  await expect(LiveAccountSection({ ...props, searchParams: Promise.resolve({ ...selection, details: "1", support: "report" }) }))
+    .rejects.toMatchObject({ digest: expect.stringContaining(`/support?transaction=11111111-1111-4111-8111-111111111111&from=order&details=1&rewardBrowse=${encodeURIComponent(shopping)}#report-problem`) });
+});
+
 test("an unavailable purchase keeps its exact order visible with recovery help instead of attaching another payment", async () => {
   mocks.support.mockResolvedValue("/account/wallet?view=history&panel=transactions#transactions");
   render(await LiveAccountSection({ params: Promise.resolve({ section: "orders" }), searchParams: Promise.resolve({ order: orders[8].orderNumber, support: "report" }) }));

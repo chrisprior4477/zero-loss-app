@@ -5,7 +5,7 @@ import Link from "next/link";
 import { validNotice, type NotificationFilter } from "@/lib/account/notification-return";
 import { createPortal } from "react-dom";
 import { type CSSProperties, type PointerEvent, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { orderRewardPassHref, type FulfillmentRecord, type FulfillmentFilter } from "@/lib/account/fulfillment";
+import { orderRewardPassHref, withFulfillmentShoppingOrigin, withOrderSupportShoppingOrigin, type FulfillmentRecord, type FulfillmentFilter } from "@/lib/account/fulfillment";
 import { formatUsdFromCents } from "@/lib/wallet/money";
 import { AccountIcon } from "./AccountIcon";
 import styles from "./order-ticket-gallery.module.css";
@@ -81,7 +81,7 @@ function CopyIcon() {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" /></svg>;
 }
 
-function OrderDetails({ order, anchor, onClose, filter, phone, alertContext }: { alertContext: string; filter: FulfillmentFilter; order: FulfillmentRecord; anchor: HTMLButtonElement; onClose: () => void; phone: boolean }) {
+function OrderDetails({ order, anchor, onClose, filter, phone, alertContext, shoppingOrigin }: { shoppingOrigin?: string; alertContext: string; filter: FulfillmentFilter; order: FulfillmentRecord; anchor: HTMLButtonElement; onClose: () => void; phone: boolean }) {
   const closeDetails = onClose;
   const dismissDetails = useEffectEvent(onClose);
   const panel = useRef<HTMLElement>(null);
@@ -222,6 +222,9 @@ function OrderDetails({ order, anchor, onClose, filter, phone, alertContext }: {
     { label: order.orderNumber ? "Order number" : "Reward reference", value: order.orderNumber ?? order.rewardId },
     ...(order.entryId ? [{ label: "Entry reference", value: order.entryId }] : []),
   ];
+  const reportHref = order.orderNumber
+    ? withFulfillmentShoppingOrigin(`/account/orders?order=${encodeURIComponent(order.orderNumber)}&support=report&details=1${alertContext}${filter === "all" ? "" : `&filter=${filter}`}`, shoppingOrigin)
+    : withOrderSupportShoppingOrigin(`/support?rewardId=${encodeURIComponent(order.rewardId)}&from=order&details=1${alertContext.replace(/^&from=notifications/, "")}${filter === "all" ? "" : `&orderFilter=${filter}`}#report-problem`, shoppingOrigin);
   return createPortal(<div className={phone ? styles.mobileDetailsLayer : styles.detailsLayer} onClick={event => { if (event.target === event.currentTarget) closeDetails(); }}>
     <section ref={panel} className={styles.detailsPanel} role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={containDialogTab}>
       <div className={styles.detailsHeading}><h2 id={titleId}>{order.source === "winner" ? "Reward details" : "Order details"}</h2><button ref={close} className={styles.close} type="button" onClick={closeDetails} aria-label="Close details">×</button></div>
@@ -237,7 +240,7 @@ function OrderDetails({ order, anchor, onClose, filter, phone, alertContext }: {
       </dl>
       <Link ref={supportTrigger} className={styles.reportSupport} onNavigate={() => {
         history.replaceState({ ...history.state, zeroLossOrderSupportReturn: location.href, zeroLossOrderSupportId: order.rewardId }, "");
-      }} href={order.orderNumber ? `/account/orders?order=${encodeURIComponent(order.orderNumber)}&support=report&details=1${alertContext}${filter === "all" ? "" : `&filter=${filter}`}` : `/support?rewardId=${encodeURIComponent(order.rewardId)}&from=order&details=1${alertContext.replace(/^&from=notifications/, "")}${filter === "all" ? "" : `&orderFilter=${filter}`}#report-problem`}>Report a problem to Support<AccountIcon name="arrow" /></Link>
+      }} href={reportHref}>Report a problem to Support<AccountIcon name="arrow" /></Link>
       <button className={styles.copySupport} type="button" onClick={() => copy(orderSupportSummary(order, timeZone, locale))}><CopyIcon />Copy for Support</button>
       <p role="status" className={styles.copyStatus}>{copyStatus}</p>
       {manualCopy !== null ? <textarea className={styles.manualCopy} aria-label="Details to copy" value={manualCopy} readOnly ref={element => {
@@ -595,7 +598,7 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
       {hasPrevious ? <button type="button" className={styles.peekButton} data-direction="previous" aria-label="Show previous order tickets" aria-controls={galleryId} disabled={Boolean(selected)} onClick={event => changePage(previousPage, event.detail === 0)} /> : null}
       {hasNext ? <button type="button" className={styles.peekButton} data-direction="next" aria-label="Show next order tickets" aria-controls={galleryId} disabled={Boolean(selected)} onClick={event => changePage(nextPage, event.detail === 0)} /> : null}
       </div>
-      {selected && opened ? <OrderDetails alertContext={fromNotification ? `&from=notifications${alertContext}` : ""} key={opened.id} order={selected} filter={filter} phone={phone} anchor={opened.anchor} onClose={closeDetails} /> : null}
+      {selected && opened ? <OrderDetails shoppingOrigin={exactSelection ? shoppingOrigin : undefined} alertContext={fromNotification ? `&from=notifications${alertContext}` : ""} key={opened.id} order={selected} filter={filter} phone={phone} anchor={opened.anchor} onClose={closeDetails} /> : null}
     </div>
     <nav className={styles.paging} aria-label="Order tickets"><span role="status">{range} of {orders.length}</span><div><button type="button" aria-label="Previous tickets" aria-controls={galleryId} disabled={Boolean(selected)} aria-disabled={!hasPrevious || undefined} onClick={event => { if (hasPrevious) changePage(previousPage, event.detail === 0); }}><AccountIcon name="chevron" /></button><button type="button" aria-label="Next tickets" aria-controls={galleryId} disabled={Boolean(selected)} aria-disabled={!hasNext || undefined} onClick={event => { if (hasNext) changePage(nextPage, event.detail === 0); }}><AccountIcon name="chevron" /></button></div></nav>
   </div>;

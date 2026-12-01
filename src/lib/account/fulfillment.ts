@@ -30,6 +30,18 @@ export function withFulfillmentShoppingOrigin(href: string, shoppingOrigin?: str
   return url.pathname + url.search + url.hash;
 }
 
+/** Carry an order's public shopping return through its private Support page. */
+export function withOrderSupportShoppingOrigin(href: string, shoppingOrigin?: string | null) {
+  if (!shoppingOrigin || !href.startsWith("/support?")) return href;
+  const url = new URL(href, "https://navigation.invalid");
+  if (!url.searchParams.has("rewardId") && !url.searchParams.has("transaction")) return href;
+  const origin = receiptShoppingOrigin(shoppingOrigin);
+  if (!origin) return href;
+  url.searchParams.set("from", "order");
+  url.searchParams.set("rewardBrowse", origin);
+  return url.pathname + url.search + url.hash;
+}
+
 export function fulfillmentHref(rewardId?: string, filter: FulfillmentFilter = "all", details = false, focusReward?: string, notification?: { filter: NotificationFilter; notice?: string }) {
   const query = new URLSearchParams();
   if (filter !== "all") query.set("filter", filter);

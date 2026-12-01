@@ -6,7 +6,7 @@ import { PageContainer } from "@/components/layout/PageContainer";
 import { AccountSecurityDashboard } from "@/components/account/AccountSecurityDashboard";
 import { OrdersFulfillment } from "@/components/account/OrdersFulfillment";
 import { getAccountContext } from "@/lib/account/context";
-import { fulfillmentFilter } from "@/lib/account/fulfillment";
+import { fulfillmentFilter, withOrderSupportShoppingOrigin } from "@/lib/account/fulfillment";
 import { notificationFilter, validNotice } from "@/lib/account/notification-return";
 import { getOrderSupportHref, walletTransactionHelpHref } from "@/lib/account/order-support";
 import { createClient } from "@/lib/personal-demo/shopper";
@@ -129,8 +129,12 @@ export default async function LiveAccountSection({
     const notice = fromNotification && validNotice(query?.notice) ? query.notice : undefined;
     const reportContext = `${filter === "all" ? "" : `&orderFilter=${filter}`}${alerts ? `&alerts=${alerts}` : ""}${notice ? `&notice=${encodeURIComponent(notice)}` : ""}`;
     const reportHref = supportHref.replace("#report-problem", `${reportContext}#report-problem`);
-    if (query?.support === "report" && selectedOrder && supportHref !== walletTransactionHelpHref) redirect(query.details === "1" ? reportHref.replace("#report-problem", "&from=order&details=1#report-problem") : reportHref);
-    return <OrdersFulfillment state={account.orders} filter={filter} filterReset={query?.filterReset === "1"} focusRewardId={focusRewardId} selectedRewardId={selectedRewardId} selectedOrderNumber={selectedOrderNumber} shoppingOrigin={receiptShoppingOrigin(query?.rewardBrowse) ?? undefined} fromNotification={fromNotification} alerts={alerts} notice={notice} openSelectionDetails={query?.details === "1" && query.support !== "report"} supportHref={reportHref} supportUnavailable={query?.support === "report" && Boolean(selectedOrder) && supportHref === walletTransactionHelpHref} overview={{ balanceLabel: account.balanceLabel, fundingEnabled: account.fundingEnabled, activity: account.activity }} />;
+    const shoppingOrigin = receiptShoppingOrigin(query?.rewardBrowse) ?? undefined;
+    if (query?.support === "report" && selectedOrder && supportHref !== walletTransactionHelpHref) {
+      const report = query.details === "1" ? reportHref.replace("#report-problem", "&from=order&details=1#report-problem") : reportHref;
+      redirect(withOrderSupportShoppingOrigin(report, shoppingOrigin));
+    }
+    return <OrdersFulfillment state={account.orders} filter={filter} filterReset={query?.filterReset === "1"} focusRewardId={focusRewardId} selectedRewardId={selectedRewardId} selectedOrderNumber={selectedOrderNumber} shoppingOrigin={shoppingOrigin} fromNotification={fromNotification} alerts={alerts} notice={notice} openSelectionDetails={query?.details === "1" && query.support !== "report"} supportHref={withOrderSupportShoppingOrigin(reportHref, shoppingOrigin)} supportUnavailable={query?.support === "report" && Boolean(selectedOrder) && supportHref === walletTransactionHelpHref} overview={{ balanceLabel: account.balanceLabel, fundingEnabled: account.fundingEnabled, activity: account.activity }} />;
   }
 
   return (

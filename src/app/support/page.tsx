@@ -12,9 +12,10 @@ import { SupportForm } from "@/components/support/SupportForm";
 import { AuthDestinationLink } from "@/components/auth/LoginForm";
 import { createClient } from "@/lib/personal-demo/shopper";
 import { getAccountContext } from "@/lib/account/context";
-import { exactOrderHref, fulfillmentFilter, fulfillmentHref } from "@/lib/account/fulfillment";
+import { exactOrderHref, fulfillmentFilter, fulfillmentHref, withFulfillmentShoppingOrigin } from "@/lib/account/fulfillment";
 import { walletTransactionsHref, type RewardStatus } from "@/lib/account/activity";
 import { transactionOriginHref, walletSupportReturnHref } from "@/lib/wallet/ledger-return";
+import { receiptShoppingOrigin } from "@/lib/personal-demo/shared-view";
 import { getSupportOrder } from "@/lib/account/order-support";
 import type { AccountOrderStatus } from "@/lib/account/orders";
 import { isPreviewDataEnvironment } from "@/lib/preview/environment";
@@ -134,7 +135,7 @@ function SupportReceipt({ title, detail, image, amount, timestamp, timeZone, sta
   </aside>;
 }
 
-export default async function SupportPage({ searchParams }: { searchParams: Promise<{ case?: string | string[]; transaction?: string; rewardId?: string; deposit?: string; view?: string; from?: string; fromOrders?: string; orderFilter?: string; page?: string; messages?: string; messageAnchor?: string; rewardReturn?: string; walletView?: string; details?: string; alerts?: string; notice?: string; checkoutReturn?: string; entryReturn?: string; depositList?: string; fromUpdates?: string; updateCategory?: string; topic?: string }> }) {
+export default async function SupportPage({ searchParams }: { searchParams: Promise<{ case?: string | string[]; transaction?: string; rewardId?: string; deposit?: string; view?: string; from?: string; fromOrders?: string; orderFilter?: string; page?: string; messages?: string; messageAnchor?: string; rewardReturn?: string; rewardBrowse?: string; walletView?: string; details?: string; alerts?: string; notice?: string; checkoutReturn?: string; entryReturn?: string; depositList?: string; fromUpdates?: string; updateCategory?: string; topic?: string }> }) {
   const raw = await searchParams;
   const query = { ...raw, case: matchingQueryValue(raw.case) ?? raw.case };
   const account = await getAccountContext();
@@ -165,6 +166,8 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
   const entryReturn = entryFundingReturnPath(query.entryReturn) ?? undefined;
   const depositList = query.depositList === "1";
   const depositContext = `${checkoutReturn ? `&checkoutReturn=${encodeURIComponent(checkoutReturn)}` : ""}${entryReturn ? `&entryReturn=${encodeURIComponent(entryReturn)}` : ""}${depositList ? "&depositList=1" : ""}`;
+  const shoppingOrigin = query.from === "order" ? receiptShoppingOrigin(query.rewardBrowse) : null;
+  const shoppingContext = shoppingOrigin ? `&rewardBrowse=${encodeURIComponent(shoppingOrigin)}` : "";
   const returnToDetails = query.from === "order" && query.details === "1";
   const walletContext = query.from === "wallet" ? "&from=wallet" : "";
   const walletView = query.walletView === "1";
@@ -241,11 +244,11 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
       : null;
     const savedOrder = !ledgerLink?.error && typeof ledgerLink?.data?.source_event === "string"
       ? await getSupportOrder(db, account.userId, ledgerLink.data.source_event, account.orders.orders) : undefined;
-    const orderReturn = savedOrder && exactOrderHref(savedOrder.orderNumber, savedFilter, reopenDetails && fromOrder, Boolean(alerts), alerts, notice);
+    const orderReturn = savedOrder && withFulfillmentShoppingOrigin(exactOrderHref(savedOrder.orderNumber, savedFilter, reopenDetails && fromOrder, Boolean(alerts), alerts, notice), shoppingOrigin);
     const caseContext = `${inboxContext}${fromWallet ? `&from=wallet${savedWalletFilter ? `&fromOrders=1&orderFilter=${savedWalletFilter}` : ""}` : fromOrder ? `&from=order${savedFilter !== "all" ? `&orderFilter=${savedFilter}` : ""}${reopenDetails ? "&details=1" : ""}` : ""}${walletView ? "&walletView=1" : ""}`;
     const headerContext = query.fromUpdates === "1" ? `&fromUpdates=1${query.updateCategory === "support" ? "&updateCategory=support" : ""}` : "";
     const contactOrigin = ownerCase && query.from === "contact";
-    const linkedCaseContext = `${caseContext}${contactOrigin && !fromWallet && !fromOrder ? "&from=contact" : ""}${headerContext}${ownerCase ? alertContext : ""}${ownerCase && !supportCase.ledger_entry_id ? depositContext : ""}`;
+    const linkedCaseContext = `${caseContext}${ownerCase && fromOrder && !fromWallet ? shoppingContext : ""}${contactOrigin && !fromWallet && !fromOrder ? "&from=contact" : ""}${headerContext}${ownerCase ? alertContext : ""}${ownerCase && !supportCase.ledger_entry_id ? depositContext : ""}`;
     const caseHref = `/support?case=${validCase}${linkedCaseContext}`;
     if (messagePage > 0 && !events.error && messages.length === 0) redirect(`${caseHref}#conversation`);
     const rewardOpening = /^Reward reference: ([a-f0-9-]{36})\n(?:Reward opened from: (?:all|processing|fulfilled|exceptions|payment)\n)?(?:Reward return: ([^\n]{1,500})\n)?\n/i.exec(openingBody);
@@ -265,7 +268,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
         {orderReturn && <Link href={orderReturn} data-demo-return-order-reward={reopenDetails && fromOrder ? savedOrder?.rewardId : undefined}>Back to this order</Link>}
         {ownerCase && (!orderReturn || !fromOrder) && <Link href={transactionOriginHref({ transaction: supportCase.ledger_entry_id, walletView: walletView ? "1" : undefined, fromOrders: savedWalletFilter ? "1" : undefined, orderFilter: savedWalletFilter, alerts, notice }) ?? walletSupportReturnHref(supportCase.ledger_entry_id, walletView, false, savedWalletFilter)}>Back to this transaction</Link>}
       </div>}
-      {reward && <p className={`${note} mt-3 text-sm`}><Link href={reopenDetails && fromOrder ? fulfillmentHref(rewardId, savedFilter, true, undefined, alerts ? { filter: alerts, notice } : undefined) : savedRewardReturn ?? `/account/wallet?rewardId=${rewardId}#reward-pass`}>Back to this reward · {reward.title}</Link></p>}
+      {reward && <p className={`${note} mt-3 text-sm`}><Link href={reopenDetails && fromOrder ? withFulfillmentShoppingOrigin(fulfillmentHref(rewardId, savedFilter, true, undefined, alerts ? { filter: alerts, notice } : undefined), shoppingOrigin) : savedRewardReturn ?? `/account/wallet?rewardId=${rewardId}#reward-pass`}>Back to this reward · {reward.title}</Link></p>}
       {deposit && <p className={`${note} mt-3 text-sm`}><Link href={depositRecoveryHref(deposit.idempotencyKey, depositList, false, checkoutReturn, entryReturn)}>Back to this deposit · {formatUsdFromCents(deposit.amount)}</Link></p>}
       <p className={`mt-3 text-sm ${styles.muted}`}>Check this case for the next reply. If more information is needed, you can add it below. No email is sent by this preview.</p>
       {events.error ? <p role="alert" className="mt-5">We couldn’t load the conversation. Refresh to try again.</p> : <ol className="my-6 space-y-4">{messages.map(event => <li key={event.id} id={`support-message-${event.id}`} tabIndex={-1} data-staff={event.actor_kind === "staff"} className={`${styles.ticket} ${styles.message}`}>
@@ -295,8 +298,9 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
     : linkedReward?.rewardStatus ? rewardStatuses[linkedReward.rewardStatus] : undefined;
   const deposit = validDeposit && account.wallet?.scope === "demo"
     ? await new DemoPaymentProvider(db).getRequest(validDeposit).catch(() => null) : undefined;
-  const caseBase = validTransaction ? `/support?transaction=${validTransaction}${walletContext}${walletOrdersContext || orderContext}${returnToDetails ? "&from=order&details=1" : ""}${alertContext}${walletView ? "&walletView=1" : ""}`
-    : validReward ? `/support?rewardId=${validReward}${orderContext}${rewardReturnQuery}${returnToDetails ? "&from=order&details=1" : ""}${alertContext}`
+  const orderReturnContext = returnToDetails ? "&from=order&details=1" : shoppingOrigin ? "&from=order" : "";
+  const caseBase = validTransaction ? `/support?transaction=${validTransaction}${walletContext}${walletOrdersContext || orderContext}${orderReturnContext}${shoppingContext}${alertContext}${walletView ? "&walletView=1" : ""}`
+    : validReward ? `/support?rewardId=${validReward}${orderContext}${rewardReturnQuery}${orderReturnContext}${shoppingContext}${alertContext}`
     : validDeposit ? depositSupportHref(validDeposit, checkoutReturn, depositList, entryReturn).split("#")[0] : "/support";
   const casesRetryHref = inbox ? caseInboxHref : `${caseBase}${casePage ? `${caseBase.includes("?") ? "&" : "?"}page=${casePage + 1}` : ""}#case-list`;
   const failedCases = <p role="alert" className="mt-4">We couldn’t load cases. <AccountReadRetryLink className="font-bold text-cyan-300 underline" href={casesRetryHref}>Try again.</AccountReadRetryLink></p>;
@@ -336,14 +340,14 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
             amount={charge.amount} timestamp={charge.timestamp} timeZone={account.timezone}
             status={linkedOrder ? orderStatuses[linkedOrder.status] ?? "Posted" : "Posted"}
             orderRewardId={returnToDetails ? returnOrder?.rewardId : undefined}
-            href={returnOrder ? exactOrderHref(returnOrder.orderNumber, orderFilter, returnToDetails, Boolean(alerts), alerts, notice) : transactionOriginHref({ transaction: validTransaction, walletView: walletView ? "1" : undefined, fromOrders: ordersWalletFilter ? "1" : undefined, orderFilter: ordersWalletFilter, alerts, notice }) ?? walletSupportReturnHref(validTransaction, walletView, false, ordersWalletFilter)}
+            href={returnOrder ? withFulfillmentShoppingOrigin(exactOrderHref(returnOrder.orderNumber, orderFilter, returnToDetails, Boolean(alerts), alerts, notice), shoppingOrigin) : transactionOriginHref({ transaction: validTransaction, walletView: walletView ? "1" : undefined, fromOrders: ordersWalletFilter ? "1" : undefined, orderFilter: ordersWalletFilter, alerts, notice }) ?? walletSupportReturnHref(validTransaction, walletView, false, ordersWalletFilter)}
             returnLabel={returnOrder ? "Back to this order" : "Back to this transaction"} /> : null}
           {validReward ? <SupportReceipt
             title={linkedReward?.title ?? "Saved reward"} image={linkedReward?.image}
             amount={linkedReward ? formatUsdFromCents(linkedReward.priceCents) : undefined}
             timestamp={reward?.data?.created_at} timeZone={account.timezone} status={rewardStatus}
             reference={`Reward reference: ${validReward}`}
-            href={returnToDetails ? fulfillmentHref(validReward, orderFilter, true, undefined, alerts ? { filter: alerts, notice } : undefined) : rewardReturn ?? `/account/wallet?rewardId=${validReward}${orderContext}#reward-pass`} returnLabel="Back to this reward" /> : null}
+            href={returnToDetails ? withFulfillmentShoppingOrigin(fulfillmentHref(validReward, orderFilter, true, undefined, alerts ? { filter: alerts, notice } : undefined), shoppingOrigin) : rewardReturn ?? `/account/wallet?rewardId=${validReward}${orderContext}#reward-pass`} returnLabel="Back to this reward" /> : null}
           {deposit ? <SupportReceipt
             title={deposit.reconciliation === "reconciled" ? "Funds added" : "Deposit request"}
             amount={`${formatUsdFromCents(deposit.amount)} USD`} timestamp={deposit.postedAt ?? deposit.created_at}
@@ -353,7 +357,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
           {account.personalDemo ? <div>
             <p>Sign in to send a private support request. You can browse help without an account.</p>
             <AuthDestinationLink page="/login" returnTo={demoHelpReturn} className={`${button} mt-4`}>Sign in to get help</AuthDestinationLink>
-          </div> : <SupportForm ownerId={account.userId} topic={topic} key={validTransaction ?? validReward ?? validDeposit ?? "new-case"} requestKey={randomUUID()} transactionId={validTransaction ?? undefined} rewardId={validReward ?? undefined} deposit={deposit ? { key: deposit.idempotencyKey, id: deposit.id, amount: deposit.amount } : undefined} caseContext={returnOrder || (validReward && returnToDetails) ? `&from=order${orderContext}${returnToDetails ? "&details=1" : ""}${alertContext}` : `${walletContext}${walletOrdersContext}${walletView && validTransaction ? "&walletView=1" : ""}${deposit ? depositContext : ""}${alertContext}`} transactionOrigin={returnOrder || (validReward && returnToDetails) ? `order:${orderFilter}${returnToDetails && returnOrder ? ":details" : ""}` : rewardReturn ? `reward:${rewardReturn}` : ordersWalletFilter ? `wallet:orders:${ordersWalletFilter}` : walletContext ? "wallet" : undefined} allowRecordPicker={!validTransaction && !validReward && !validDeposit} timeZone={account.timezone} reauthReturnTo={next === "/support" ? "/support#report-problem" : next} />}
+          </div> : <SupportForm ownerId={account.userId} topic={topic} key={validTransaction ?? validReward ?? validDeposit ?? "new-case"} requestKey={randomUUID()} transactionId={validTransaction ?? undefined} rewardId={validReward ?? undefined} deposit={deposit ? { key: deposit.idempotencyKey, id: deposit.id, amount: deposit.amount } : undefined} caseContext={returnOrder || (validReward && returnToDetails) ? `&from=order${orderContext}${returnToDetails ? "&details=1" : ""}${shoppingContext}${alertContext}` : `${walletContext}${walletOrdersContext}${walletView && validTransaction ? "&walletView=1" : ""}${deposit ? depositContext : ""}${alertContext}`} transactionOrigin={returnOrder || (validReward && returnToDetails) ? `order:${orderFilter}${returnToDetails && returnOrder ? ":details" : ""}` : rewardReturn ? `reward:${rewardReturn}` : ordersWalletFilter ? `wallet:orders:${ordersWalletFilter}` : walletContext ? "wallet" : undefined} allowRecordPicker={!validTransaction && !validReward && !validDeposit} timeZone={account.timezone} reauthReturnTo={next === "/support" ? "/support#report-problem" : next} />}
         </>}
       </section> : null}
       <section id="case-list" tabIndex={-1} className={`${card} ${styles.anchor} ${inbox ? "lg:col-span-2" : ""}`}><h2 tabIndex={-1} className="text-xl font-black">{inbox ? "Support inbox" : "Your support cases"}</h2>

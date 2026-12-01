@@ -115,6 +115,18 @@ test.each([
     .toBe("/login?next=" + encodeURIComponent("/support?topic=" + topic + "#report-problem"));
 });
 
+test("a demo visitor returns from private reward help to the same fulfillment and shopping search", async () => {
+  const shopping = "/browse?q=Dunkin#prize-dunkin-card";
+  mocks.account.mockResolvedValue({ userId: own, personalDemo: true, wallet: { scope: "demo" } });
+  mocks.from.mockImplementation(table => table === "customer_rewards" ? query({ id: caseId }) : query([]));
+  render(await SupportPage({ searchParams: Promise.resolve({ rewardId: caseId, from: "order", details: "1", orderFilter: "fulfilled", rewardBrowse: shopping }) }));
+  const back = new URL((screen.getByRole("link", { name: "Back to this reward" }) as HTMLAnchorElement).href);
+  expect(back.pathname).toBe("/account/orders");
+  expect(Object.fromEntries(back.searchParams)).toEqual({ rewardId: caseId, filter: "fulfilled", details: "1", rewardBrowse: shopping });
+  expect(screen.getByRole("link", { name: "Sign in to get help" }).getAttribute("href"))
+    .toBe(`/login?next=${encodeURIComponent("/support?topic=reward#report-problem")}`);
+});
+
 test('reward prefill authorizes ownership and never uses a wallet transaction',async()=>{
  const reward=query({id:caseId});mocks.from.mockImplementation(table=>table==='customer_rewards'?reward:query([]));
  render(await SupportPage({searchParams:Promise.resolve({rewardId:caseId})}));

@@ -242,6 +242,17 @@ test('a winning reward opens a direct support form with its own reward reference
  expect(within(dialog).getByRole('button',{name:'Copy for Support'})).toBeTruthy();
 });
 
+test.each([false, true])("an exact selection carries the public search through the details report (purchase %s)", purchase => {
+  const shopping = "/browse?q=Dunkin#prize-dunkin-card";
+  const item = purchase ? record(1) : record(1, { source: "winner", orderNumber: null, rewardId: "11111111-1111-4111-8111-111111111111" });
+  render(<OrderTicketGallery orders={[item]} exactSelection shoppingOrigin={shopping} />);
+  fireEvent.click(screen.getByRole("button", { name: /^(Order|Reward) details for / }));
+  const href = new URL((within(screen.getByRole("dialog")).getByRole("link", { name: "Report a problem to Support" }) as HTMLAnchorElement).href);
+  expect(href.pathname).toBe(purchase ? "/account/orders" : "/support");
+  expect(href.searchParams.get("rewardBrowse")).toBe(shopping);
+  expect(href.searchParams.get(purchase ? "order" : "rewardId")).toBe(purchase ? item.orderNumber : item.rewardId);
+});
+
 test.each([0, 1])("rotation keeps the selected order from a later phone page open (card %i)", async offset => {
   const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   let phone = true;

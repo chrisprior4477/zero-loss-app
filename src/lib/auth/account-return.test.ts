@@ -9,6 +9,14 @@ test("an exact fulfillment return can keep the original public search after sign
   expect(accountReturnPath("/account/orders?rewardBrowse=" + browse)).toBeNull();
   expect(accountReturnPath(href.replace(browse, encodeURIComponent("/account/security")))).toBeNull();
 });
+test("only an exact fulfillment report carries its public shopping origin through Support", () => {
+  const browse = encodeURIComponent("/browse?q=Dunkin#prize-dunkin-card");
+  const report = `/support?rewardId=${id}&from=order&details=1&rewardBrowse=${browse}#report-problem`;
+  expect(accountReturnPath(report)).toBe(report);
+  expect(accountReturnPath(report.replace("from=order", "from=wallet"))).toBeNull();
+  expect(accountReturnPath(report.replace(browse, encodeURIComponent("/account/wallet")))).toBeNull();
+  expect(accountReturnPath(report.replace(`rewardId=${id}&`, ""))).toBeNull();
+});
 const destinations = [
   "/account/entries/ent_11111111111111111111111111111111?fromUpdates=1&updateCategory=entries",
   "/account/purchase-options/publix?option=ent_11111111111111111111111111111111&fromUpdates=1&updateCategory=entries",
