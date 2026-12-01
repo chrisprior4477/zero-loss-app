@@ -1524,6 +1524,11 @@ const checkoutCards = sharedDestination(`/account/wallet?checkout=card-one&recei
 const productEntry = "/items/card-one#entry-action";
 const freeEntrySheet = "/free-entry?offering=card-one#free-entry-intro";
 const entryFunding = "/account/wallet?from=card-one&view=history#add-funds";
+const receivedPrize = "/account/favorites?share=11111111-1111-4111-8111-111111111111&tab=shared";
+const declinedList = "/account/favorites?tab=shared&view=declined";
+const declinedPrize = receivedPrize + "&view=declined";
+const receivedProduct = sharedDestination("/items/card-one?from=" + encodeURIComponent(receivedPrize))!;
+const declinedProduct = sharedDestination("/items/card-one?from=" + encodeURIComponent(declinedPrize))!;
 
 test.each([
   [purchaseReceipt, purchasedCard, "navigate", true, false],
@@ -1552,6 +1557,12 @@ test.each([
   ["/free-entry?origin=terms", "/browse#search-results", "navigate", true, false],
   ["/free-entry", "/legal#free-entry-legal-link", "reload", true, false],
   ["/free-entry?origin=terms", "/terms#free-entry", "reload", true, true],
+  [receivedPrize, receivedProduct, "navigate", true, false],
+  [receivedPrize, receivedProduct, "reload", true, false],
+  [declinedList, declinedProduct, "navigate", true, false],
+  [declinedPrize, declinedProduct, "reload", true, false],
+  [declinedList, declinedProduct, "reload", true, true],
+  [receivedPrize, receivedProduct, "navigate", false, false],
 ] as const)("a displayed journey link hands off after refresh (%s to %s, %s, displayed %s, friend moved %s)", async (origin, destination, type, displayed, moved) => {
   const key = "zl-shared-navigation-4827";
   const original: DemoView = { source: "friend", seq: 21, url: origin, surface: "page", mark: "", x: 500, y: 500 };
