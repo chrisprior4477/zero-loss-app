@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { mobileWeeklyReceiptPath } from "@/lib/personal-demo/shared-view";
+import { mobileWeeklyReceiptPath, walletDepositSelection } from "@/lib/personal-demo/shared-view";
 import { AccountSettingsLandingScroll } from "@/components/account/AccountSettingsLandingScroll";
 import { useAccountLocale } from "@/components/account/TimeZoneProvider";
 import { useMenuViewport } from "@/components/layout/useMenuViewport";
@@ -93,12 +93,13 @@ function DepositChart({ requests, hiddenIds, hideArchived, asOf, timeZone, resto
     const next = start === openWeek ? null : start;
     setOpenWeek(next);
     if (!personalDemo) return;
-    const url = new URL(location.href);
-    url.searchParams.delete("weeklyDeposit");
+    const current = new URL(location.href);
+    const url = walletDepositSelection(current.href, "weekly");
     if (next === null) url.searchParams.delete("depositWeek");
     else url.searchParams.set("depositWeek", new Date(next).toISOString().slice(0, 10));
-    url.hash = "weekly-deposit-heading";
-    router.replace(url.pathname + url.search + url.hash, { scroll: false });
+    const href = url.pathname + url.search + url.hash;
+    if (current.searchParams.has("transaction") || current.searchParams.has("deposit")) router.push(href, { scroll: false });
+    else router.replace(href, { scroll: false });
   }
   const [restoredReceipt, setRestoredReceipt] = useState<string | null>(null);
   const dismissedReceipt = useRef<string | null>(null);

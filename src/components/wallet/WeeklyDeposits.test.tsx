@@ -1,10 +1,11 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { WeeklyDeposits } from "./WeeklyDeposits";
 import type { DemoFundingRequest } from "@/lib/payments/demo-provider";
 
 vi.mock("@/components/layout/useMenuViewport", () => ({ useMenuViewport: () => "desktop" }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 afterEach(cleanup);
 
 const request = (id: string, amount: number): DemoFundingRequest => ({
@@ -35,4 +36,14 @@ test("the selected week's receipt links to its credit with the same week", () =>
   const href = document.querySelector("details[data-demo-weekly-receipt] a[data-deposit-credit]")?.getAttribute("href");
   expect(href).toContain("transaction=" + paid.ledgerId);
   expect(href).toContain("depositWeek=2026-11-16");
+});
+
+test("opening a week from a specific transaction leaves a Back step to that transaction", () => {
+  const previous = location.href, state = history.state;
+  try {
+    history.replaceState({}, "", "/account/wallet?view=history&transaction=acde0000-0000-4000-8000-000000000001#transaction-acde0000-0000-4000-8000-000000000001");
+    render(<WeeklyDeposits personalDemo requests={[request("current", 2400)]} asOf="2026-11-20T12:00:00Z" />);
+    fireEvent.click(screen.getByRole("button", { name: /\$24.*in posted deposits/ }));
+    expect(router.push).toHaveBeenCalledWith("/account/wallet?view=history&depositWeek=2026-11-16#weekly-deposit-heading", { scroll: false });
+  } finally { history.replaceState(state, "", previous); }
 });

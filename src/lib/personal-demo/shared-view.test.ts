@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { detachedInstructionsPath, detachedProductPath, entrySelectionMark, mobileWeeklyReceiptPath, readEntrySelectionMark, readViewMessage, retryExplicitView, sharedDestination, type ViewMessage } from "./shared-view";
+import { detachedInstructionsPath, detachedProductPath, entrySelectionMark, mobileWeeklyReceiptPath, readEntrySelectionMark, readViewMessage, retryExplicitView, sharedDestination, walletDepositSelection, type ViewMessage } from "./shared-view";
 import { purchaseDetail, matchingPurchaseChoice, purchaseReviewDetail } from "./purchase-view";
 import { readLedgerView } from "./ledger-view";
 import { retailerView } from "./retailer-view";
@@ -164,6 +164,24 @@ describe("shopping views shared between demo devices", () => {
     const key = "acde0000-0000-4000-8000-000000000001";
     expect(sharedDestination(mobileWeeklyReceiptPath(key, "2026-11-23"))).toContain("depositWeek=2026-11-23");
     expect(mobileWeeklyReceiptPath(key)).toBe("/account/wallet?view=history&panel=deposits&depositRow=" + key + "#payment-deposits");
+  });
+  it("opens a new deposit from a selected transaction and keeps the returning checkout and week", () => {
+    const id = "acde0000-0000-4000-8000-000000000001";
+    const receipt = "purchase_fund_" + id;
+    const entry = "ent_" + "1".repeat(32);
+    const selected = "/account/wallet?view=history&transaction=" + id + "&walletView=1&review=entry&entry=" + entry +
+      "&depositWeek=2026-11-23&deposit=old&depositList=1#transaction-" + id;
+    const weekly = walletDepositSelection(selected, "weekly", receipt);
+    expect(weekly.hash).toBe("#weekly-deposit-heading");
+    expect(weekly.searchParams.get("weeklyDeposit")).toBe(receipt);
+    expect(weekly.searchParams.get("entry")).toBe(entry);
+    expect(weekly.searchParams.get("depositWeek")).toBe("2026-11-23");
+    for (const stale of ["transaction", "deposit", "depositList"]) expect(weekly.searchParams.has(stale)).toBe(false);
+    const mobile = walletDepositSelection(weekly.href, "deposits", receipt);
+    expect(mobile.hash).toBe("#payment-deposits");
+    expect(mobile.searchParams.get("depositRow")).toBe(receipt);
+    expect(mobile.searchParams.has("weeklyDeposit")).toBe(false);
+    expect(walletDepositSelection(mobile.href, "deposits").searchParams.has("depositRow")).toBe(false);
   });
   it("keeps exact reward and weekly receipt returns only on their intended pages", () => {
     const id = "acde0000-0000-4000-8000-000000000001";

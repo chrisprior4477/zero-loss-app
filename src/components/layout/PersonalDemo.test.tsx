@@ -442,6 +442,18 @@ test.each([
   } finally { vi.useRealTimers(); navigation.mockRestore(); }
 });
 
+test.each([false, true])("an older presenter's weekly receipt opens on the matching screen (desktop %s)", async desktop => {
+  const id = "22222222-2222-4222-8222-222222222222", key = "purchase_fund_" + id;
+  const url = "/account/wallet?transaction=" + id + "&view=history&weeklyDeposit=" + key + "#weekly-deposit-heading";
+  history.replaceState({}, "", "/browse");
+  vi.stubGlobal("matchMedia", () => ({ matches: desktop }));
+  const view: DemoView = { seq: 12, source: "friend", surface: "page", url, mark: "", x: 500, y: 500 };
+  render(<SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={vi.fn()} view={view} />);
+  const destination = desktop ? "/account/wallet?view=history&weeklyDeposit=" + key + "#weekly-deposit-heading"
+    : "/account/wallet?depositRow=" + key + "&panel=deposits&view=history#payment-deposits";
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith(destination));
+});
+
 test("the owner reopening their own personal link follows the guest's current shopping page", async () => {
   const link = "7".repeat(64) + "." + "8".repeat(64);
   history.replaceState({}, "", "/#demo-invite=" + link);

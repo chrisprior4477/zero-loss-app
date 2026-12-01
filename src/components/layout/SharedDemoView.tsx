@@ -13,6 +13,7 @@ import {
   DEMO_FUNDING_CONTINUATION,
   DEMO_REVIVE_CONTINUATION,
   mobileWeeklyReceiptPath,
+  walletDepositSelection,
   SHARED_FUNDING_SHORTFALL,
   SHARED_PURCHASE_RESULT,
   SHARED_SHOPPING_DESTINATION,
@@ -441,28 +442,18 @@ export function SharedDemoView({
       }
       const receipt = el.closest<HTMLDetailsElement>("details[data-demo-weekly-receipt],details[data-demo-deposit-row]");
       if (el.tagName === "SUMMARY" && receipt && latest.current.following && location.pathname === "/account/wallet") {
-        const destination = new URL(location.href);
-        const deposit = receipt.dataset.demoDepositRow;
-        if (deposit) {
-          destination.searchParams.set("view", "history");
-          destination.searchParams.set("panel", "deposits");
-          destination.searchParams.delete("weeklyDeposit");
-          destination.searchParams.delete("depositAction");
-          if (receipt.open) destination.searchParams.delete("depositRow");
-          else destination.searchParams.set("depositRow", deposit);
-          destination.hash = "payment-deposits";
-          history.replaceState(history.state, "", destination);
-        } else {
-          if (receipt.open) destination.searchParams.delete("weeklyDeposit");
-          else destination.searchParams.set("weeklyDeposit", receipt.dataset.demoWeeklyReceipt!);
-          destination.hash = "weekly-deposit-heading";
-        }
+        const previous = new URL(location.href);
+        const section = receipt.dataset.demoDepositRow ? "deposits" : "weekly";
+        const key = receipt.dataset.demoDepositRow ?? receipt.dataset.demoWeeklyReceipt;
+        const destination = walletDepositSelection(previous.href, section, receipt.open ? undefined : key);
         const url = sharedDestination(destination.pathname + destination.search + destination.hash);
         if (url) {
           localIntent = false;
           target = pendingTap = lastPulse = null;
           navigating = "";
           publish(url, "page", null);
+          if (previous.searchParams.has("transaction") || previous.searchParams.has("deposit")) history.pushState(history.state, "", destination);
+          else history.replaceState(history.state, "", destination);
           return;
         }
       }
@@ -804,7 +795,17 @@ export function SharedDemoView({
               remote.detail !== detail && (skipped || remote.mark === "choices" || target)) showWaiting();
           target = remote;
           // Mobile has the same deposit in Payment deposits, without the weekly chart.
-          const address = new URL(remote.url, location.origin);
+          let address = new URL(remote.url, location.origin);
+          // An already-open tab on the previous release can still send the
+          // old credit alongside the new receipt. The explicit section wins.
+          if (address.pathname === "/account/wallet" && (address.searchParams.has("transaction") || address.searchParams.has("deposit")) &&
+              (address.hash === "#weekly-deposit-heading" || address.hash === "#payment-deposits")) {
+            const weekly = address.hash === "#weekly-deposit-heading";
+            const receipt = address.searchParams.get(weekly ? "weeklyDeposit" : "depositRow");
+            address = walletDepositSelection(address.href, weekly ? "weekly" : "deposits", receipt ?? undefined);
+            const cleaned = sharedDestination(address.pathname + address.search + address.hash);
+            if (cleaned) target = { ...remote, url: cleaned };
+          }
           if (address.pathname === "/account/wallet" && (address.searchParams.has("depositWeek") || address.hash === "#weekly-deposit-heading") &&
               !["weeklyDeposit", "transaction", "depositRow", "deposit"].some(key => address.searchParams.has(key))) {
             const desktop = window.matchMedia("(min-width: 1024px)").matches;

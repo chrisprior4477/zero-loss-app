@@ -97,6 +97,19 @@ export function mobileWeeklyReceiptPath(key: string, week?: string | null) {
   return "/account/wallet?" + params + "#payment-deposits";
 }
 
+/** Choosing a receipt or week leaves the previously selected credit, while
+ * preserving the checkout or shopping journey that brought the visitor here. */
+export function walletDepositSelection(href: string, section: "weekly" | "deposits", receipt?: string) {
+  const url = new URL(href, origin);
+  for (const key of ["transaction", "deposit", "depositList", "depositRow", "depositAction", "weeklyDeposit"]) url.searchParams.delete(key);
+  url.searchParams.set("view", "history");
+  if (section === "deposits") url.searchParams.set("panel", "deposits");
+  else if (url.searchParams.get("panel") === "deposits") url.searchParams.delete("panel");
+  if (receipt) url.searchParams.set(section === "weekly" ? "weeklyDeposit" : "depositRow", receipt);
+  url.hash = section === "weekly" ? "weekly-deposit-heading" : "payment-deposits";
+  return url;
+}
+
 /** Detach the public product from the wallet that the visitor just left. */
 export function detachedProductPath(href: string) {
   const url = new URL(href, origin);
