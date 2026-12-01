@@ -5,8 +5,11 @@ import type { FulfillmentRecord } from "@/lib/account/fulfillment";
 import { activityHref } from "@/lib/account/activity";
 import { storedActivityFixture } from "@/lib/account/activity.test-fixture";
 import { TimeZoneProvider } from "./TimeZoneProvider";
+import { PersonalDemo } from "@/components/layout/PersonalDemo";
 
 vi.mock("next/image", () => ({ default: () => null }));
+const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn() }));
+vi.mock("next/navigation", () => ({ usePathname: () => location.pathname, useRouter: () => router }));
 beforeEach(() => { window.history.replaceState({}, "", "/account/orders"); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); window.history.replaceState({}, "", "/"); });
 const record = (id: number, changes: Partial<FulfillmentRecord> = {}): FulfillmentRecord => ({
@@ -160,6 +163,60 @@ test("Tab and Shift+Tab wrap within the open details", () => {
   expect(document.activeElement).toBe(last);
   fireEvent.keyDown(last, { key: "Tab" });
   expect(document.activeElement).toBe(close);
+});
+
+test.each(["Try together", "Demo · 4827"])("the %s tools take keyboard focus over order details and give it back on Escape", async trigger => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([new DOMRect(0, 0, 1, 1)] as unknown as DOMRectList);
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ code: "4827", guest: false, guests: 0, sharing: false, balance: 0, pending: null, notice: null })));
+  render(<><PersonalDemo hasDemoAccount /><OrderTicketGallery orders={[record(1)]} /></>);
+  const tab = await screen.findByRole("button", { name: trigger });
+  fireEvent.click(screen.getByRole("button", { name: /^Order details for / }));
+  const order = screen.getByRole("dialog", { name: "Order details" });
+  const copy = within(order).getByRole("button", { name: "Copy order number" });
+  copy.focus();
+  fireEvent.click(tab);
+  const dismiss = await screen.findByRole("button", { name: "Close demo tools" });
+  expect(order.parentElement?.hidden).toBe(true);
+  expect(document.activeElement).toBe(dismiss);
+  fireEvent.keyDown(dismiss, { key: "Tab", shiftKey: true });
+  expect(document.activeElement?.closest("#personal-demo-panel")).toBeTruthy();
+  expect(document.activeElement).not.toBe(dismiss);
+  fireEvent.keyDown(document.activeElement!, { key: "Tab" });
+  expect(document.activeElement).toBe(dismiss);
+  const returned = new Promise<void>(resolve => window.addEventListener("popstate", () => resolve(), { once: true }));
+  fireEvent.keyDown(dismiss, { key: "Escape" });
+  await act(async () => { await returned; });
+  expect(screen.queryByRole("button", { name: "Close demo tools" })).toBeNull();
+  expect(screen.getByRole("dialog", { name: "Order details" })).toBe(order);
+  expect(order.parentElement?.hidden).toBe(false);
+  expect(document.activeElement).toBe(copy);
+});
+
+test("a device request can be declined on a phone without dismissing its open order", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let pending: string | null = null;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (JSON.parse(String(init.body)).action === "deny") pending = null;
+    return Response.json({ code: "4827", guest: false, guests: 0, balance: 0, pending });
+  }));
+  render(<><PersonalDemo hasDemoAccount /><OrderTicketGallery orders={[record(2)]} /></>);
+  await screen.findByRole("button", { name: "Demo · 4827" });
+  fireEvent.click(screen.getByRole("button", { name: /^Order details for / }));
+  const order = screen.getByRole("dialog", { name: "Order details" });
+  pending = "aaaaaaa1-1111-4111-8111-111111111111";
+  fireEvent(window, new Event("focus"));
+  const decline = await screen.findByRole("button", { name: "Decline" });
+  expect(order.parentElement?.hidden).toBe(true);
+  expect(document.activeElement?.closest("#personal-demo-panel")).toBeTruthy();
+  fireEvent.click(decline);
+  await screen.findByRole("heading", { name: "Demo tools" });
+  const returned = new Promise<void>(resolve => window.addEventListener("popstate", () => resolve(), { once: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+  await act(async () => { await returned; });
+  await waitFor(() => expect(order.parentElement?.hidden).toBe(false));
+  expect(pending).toBeNull();
+  expect(screen.getByRole("dialog", { name: "Order details" })).toBe(order);
 });
 
 test("a complete single page has no extra-ticket edges", () => {

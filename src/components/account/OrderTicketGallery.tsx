@@ -127,18 +127,55 @@ function OrderDetails({ order, anchor, onClose, filter, phone, alertContext }: {
   }, [anchor, phone]);
 
   useLayoutEffect(() => {
+    const layer = panel.current?.parentElement;
+    if (!layer) return;
+    const dock = document.querySelector("[data-personal-demo-tools]");
+    let tools: HTMLElement | null = null;
+    let lastFocused: HTMLElement | null = null;
+    // An incoming device approval or a desktop sharing tab can open over the
+    // ticket. Keep its exact order and focus while yielding the phone backdrop.
+    const syncDemoPanel = () => {
+      const next = dock?.querySelector<HTMLElement>("#personal-demo-panel") ?? null;
+      if (next === tools) return;
+      tools?.removeAttribute("role");
+      tools?.removeAttribute("aria-modal");
+      tools = next;
+      layer.toggleAttribute("hidden", Boolean(tools));
+      if (tools) {
+        tools.setAttribute("role", "dialog");
+        tools.setAttribute("aria-modal", "true");
+        if (!tools.contains(document.activeElement) && !document.querySelector("dialog[open]")) {
+          tools.querySelector<HTMLElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+        }
+      } else if (!document.querySelector("dialog[open]")) {
+        (lastFocused?.isConnected ? lastFocused : close.current)?.focus({ preventScroll: true });
+      }
+    };
     function keepFocus(event: FocusEvent) {
-      if (event.target instanceof Node && panel.current?.contains(event.target)) return;
-      close.current?.focus({ preventScroll: true });
+      if (tools || document.querySelector("dialog[open]")) return;
+      if (event.target instanceof HTMLElement && panel.current?.contains(event.target)) {
+        lastFocused = event.target;
+        return;
+      }
+      (lastFocused?.isConnected ? lastFocused : close.current)?.focus({ preventScroll: true });
     }
     const returningFromSupport = history.state?.zeroLossOrderSupportReturn === location.href && history.state?.zeroLossOrderSupportId === order.rewardId;
     const initialFocus = returningFromSupport ? supportTrigger.current : close.current;
-    initialFocus?.focus({ preventScroll: true });
-    if (initialFocus === supportTrigger.current) initialFocus?.scrollIntoView({ block: "nearest" });
     document.addEventListener("focusin", keepFocus);
+    const observer = new MutationObserver(syncDemoPanel);
+    if (dock) observer.observe(dock, { childList: true, subtree: true });
+    syncDemoPanel();
+    if (!layer.hidden) {
+      initialFocus?.focus({ preventScroll: true });
+      if (initialFocus === supportTrigger.current) initialFocus?.scrollIntoView({ block: "nearest" });
+    }
     return () => {
+      observer.disconnect();
+      tools?.removeAttribute("role");
+      tools?.removeAttribute("aria-modal");
+      layer.removeAttribute("hidden");
       document.removeEventListener("focusin", keepFocus);
-      if (anchor.isConnected) anchor.focus({ preventScroll: true });
+      if (!tools && anchor.isConnected) anchor.focus({ preventScroll: true });
     };
   }, [anchor, order.rewardId]);
 
@@ -156,7 +193,7 @@ function OrderDetails({ order, anchor, onClose, filter, phone, alertContext }: {
 
   useEffect(() => {
     function dismiss(event: KeyboardEvent) {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || panel.current?.parentElement?.hidden || document.querySelector("dialog[open]")) return;
       event.preventDefault();
       dismissDetails();
     }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useSta
 import { usePathname, useRouter } from "next/navigation";
 import { ACCOUNT_REFRESH_RELEASED_EVENT, isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import { useDialogBack } from "@/components/account/useDialogBack";
+import { containDialogTab } from "@/components/account/dialog-keyboard";
 import { SharedDemoView } from "./SharedDemoView";
 import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
 import { OPEN_PRIVATE_DEMO, OPEN_TRY_TOGETHER, usePersonalDemoGuest } from "./PersonalDemoSession";
@@ -884,6 +885,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           <section
             ref={tip}
             id="personal-demo-panel"
+            onKeyDown={containDialogTab}
             data-account-footer={panel === "menu" || panel === "share" ? "" : undefined}
             className={panel === "tip" ? styles.tip : [styles.panel, panel === "share" && styles.sharePanel].filter(Boolean).join(" ")}
             aria-label={title}
