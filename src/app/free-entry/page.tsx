@@ -83,8 +83,8 @@ export default async function FreeEntryPage({ searchParams }: Props) {
     <h1 id="free-entry-intro" tabIndex={-1} className="text-2xl font-black">Check your free-entry quantity</h1>
     <HelpLandingScroll target="free-entry-intro" focusOnArrival />
     <p role="status" className="mt-3">{recheckPaidQuantity ? "Your paid-entry quantity needs review. You can continue with one free entry." : "This link does not contain a valid whole-number entry quantity."}</p>
-    <Link href={freeEntryHref(product.slug, browseReturn, 1, sharedToken) + (recheckPaidQuantity ? "&quantity=1&recheck=1" : "") + "#free-entry-intro"} className="mt-4 inline-flex min-h-11 items-center font-bold text-cyan-300 underline">Continue with one entry</Link>
-    <Link href={returnToProduct} className="ml-4 inline-flex min-h-11 items-center font-bold text-cyan-300 underline">Back to {product.title}</Link>
+    <Link data-demo-journey-link href={freeEntryHref(product.slug, browseReturn, 1, sharedToken) + (recheckPaidQuantity ? "&quantity=1&recheck=1" : "") + "#free-entry-intro"} className="mt-4 inline-flex min-h-11 items-center font-bold text-cyan-300 underline">Continue with one entry</Link>
+    <Link data-demo-journey-link href={returnToProduct} className="ml-4 inline-flex min-h-11 items-center font-bold text-cyan-300 underline">Back to {product.title}</Link>
   </div>;
   const account = await getAccountContext();
   const legalName = [account?.legalFirstName, account?.legalLastName].filter(Boolean).join(" ");
@@ -95,7 +95,7 @@ export default async function FreeEntryPage({ searchParams }: Props) {
   return (
     <FreeEntryPrintCard offeringTitle={product.title} offeringSlug={product.slug} initialLegalName={legalName} initialAccountReference={demoAccountReference}
       signInHref={account ? undefined : authNavigationHref("/login", instructionsHref)} intro={<>
-        <Link href={returnToProduct} scroll={false} className="inline-flex min-h-8 items-center text-sm font-bold text-cyan-300 hover:text-white sm:min-h-0">← Back to {product.title}</Link>
+        <Link data-demo-journey-link href={returnToProduct} scroll={false} className="inline-flex min-h-8 items-center text-sm font-bold text-cyan-300 hover:text-white sm:min-h-0">← Back to {product.title}</Link>
         <AccountSettingsLandingScroll target="free-entry-intro" focusTarget="free-entry-intro" visitKey={product.slug} restrictToTargetHash allScreens settleAfterNavigation skipForHistoryKey="zeroLossPrintInstructions" />
         <FreeEntryInstructions prizeSelected />
       </>} footer={

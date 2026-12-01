@@ -1502,6 +1502,9 @@ const purchaseReceiptId = "342f4ee4-f69b-4e27-910d-d65fae418805";
 const purchaseReceipt = "/account/purchase-options/card-one?receipt=" + purchaseReceiptId;
 const purchasedCard = sharedDestination(`/account/wallet?reward=card-one&rewardId=${issuedCardId}&via=purchase&receipt=${purchaseReceiptId}#reward-pass`)!;
 const checkoutCards = sharedDestination(`/account/wallet?checkout=card-one&receipt=${purchaseReceiptId}&card=${issuedCardId}#checkout-gift-cards`)!;
+const productEntry = "/items/card-one#entry-action";
+const freeEntrySheet = "/free-entry?offering=card-one#free-entry-intro";
+const entryFunding = "/account/wallet?from=card-one&view=history#add-funds";
 
 test.each([
   [purchaseReceipt, purchasedCard, "navigate", true, false],
@@ -1516,7 +1519,16 @@ test.each([
   ["/account/orders", "/about", "navigate", true, false],
   ["/account/orders", "/faq", "reload", false, false],
   ["/account/orders", "/about", "reload", true, true],
-] as const)("a displayed checkout or footer link hands off after refresh (%s to %s, %s, displayed %s, friend moved %s)", async (origin, destination, type, displayed, moved) => {
+  [productEntry, freeEntrySheet, "reload", true, false],
+  [productEntry, freeEntrySheet, "navigate", true, false],
+  [freeEntrySheet, productEntry, "reload", true, false],
+  [freeEntrySheet, productEntry, "navigate", true, false],
+  [productEntry, freeEntrySheet, "reload", false, false],
+  [freeEntrySheet, productEntry, "navigate", true, true],
+  [entryFunding, productEntry, "reload", true, false],
+  [entryFunding, productEntry, "navigate", true, false],
+  [entryFunding, productEntry, "reload", true, true],
+] as const)("a displayed journey link hands off after refresh (%s to %s, %s, displayed %s, friend moved %s)", async (origin, destination, type, displayed, moved) => {
   const key = "zl-shared-navigation-4827";
   const original: DemoView = { source: "friend", seq: 21, url: origin, surface: "page", mark: "", x: 500, y: 500 };
   const send = vi.fn().mockImplementation(async msg => ({ ...msg, seq: 23 }));
@@ -1527,9 +1539,10 @@ test.each([
   const timing = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "navigate", name: location.href }] as PerformanceNavigationTiming[]);
   const referrer = vi.spyOn(document, "referrer", "get").mockReturnValue(location.href.split("#")[0]);
   try {
-    const links = origin === "/account/orders"
-      ? <footer id="footer"><a href={displayed ? destination : "/browse"}>Learn more</a></footer>
-      : <div data-demo-checkout-receipt={purchaseReceiptId}><a href={displayed ? destination : "/browse"}>Open gift card</a></div>;
+    const href = displayed ? destination : "/browse";
+    let links = <div data-demo-checkout-receipt={purchaseReceiptId}><a href={href}>Open gift card</a></div>;
+    if (origin === "/account/orders") links = <footer id="footer"><a href={href}>Learn more</a></footer>;
+    if (origin === productEntry || origin === freeEntrySheet || origin === entryFunding) links = <a data-demo-journey-link href={href}>Continue</a>;
     const previous = render(<>{links}{room(original)}</>);
     await act(() => vi.advanceTimersByTimeAsync(350));
     fireEvent(window, new Event("pagehide"));

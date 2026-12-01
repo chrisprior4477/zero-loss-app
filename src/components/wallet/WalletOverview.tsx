@@ -64,6 +64,7 @@ export function WalletOverview({ personalDemo = false, wallet, ledgerEntries, de
   const pendingCents = requests?.filter(request => request.reconciliation === "credit_pending").reduce((sum, request) => sum + request.amount, 0);
   const recentCount = wallet ? Math.max(0, wallet.transactionCount - (demoHistoryVisibility?.ledgerEntryIds.length ?? 0)) : undefined;
   const canFund = Boolean(fundingEnabled && demo && wallet?.fundingAvailable);
+  const sharedPrizeReturn = returnToProduct?.href.startsWith("/items/") || undefined;
   const allCardsSaved = Boolean(savedCards && DEMO_CARD_FIXTURES.every(fixture => savedCards.some(card => card.token === fixture.token)));
   const addFundsHref = recoveryKey && requests?.find(request => request.idempotencyKey === recoveryKey)?.reconciliation === "reconciled"
     ? "/account/wallet?view=history&panel=funding#add-funds" : "#add-funds";
@@ -114,7 +115,7 @@ export function WalletOverview({ personalDemo = false, wallet, ledgerEntries, de
             <p className={styles.balanceNote}>{wallet ? "Ready to use for entries." : "Balance could not be verified."}</p>
             <div className={styles.balanceActions}>
               {canFund ? <Link href={addFundsHref} className={styles.primaryAction}>Add funds<AccountIcon name="arrow" /></Link> : null}
-              {returnToProduct?.entryQuantity ? <Link href={returnToProduct.href} className={styles.entryReturn}>
+              {returnToProduct?.entryQuantity ? <Link data-demo-journey-link={sharedPrizeReturn} href={returnToProduct.href} className={styles.entryReturn}>
                 Back to {returnToProduct.entryQuantity} selected {returnToProduct.entryQuantity === 1 ? "entry" : "entries"}
               </Link> : null}
               <div className={styles.fundingActions}>
@@ -155,7 +156,7 @@ export function WalletOverview({ personalDemo = false, wallet, ledgerEntries, de
             ? returnToProduct.rewardSource === "winner" ? `You won ${returnToProduct.title}. Check your reward status.` : `Your purchase of ${returnToProduct.title} is complete. Check your gift card status.`
             : returnToProduct.label === "Back to purchase option" && canFund
               ? `Add funds to complete your purchase of ${returnToProduct.title}. After your deposit, you’ll return to confirm the purchase.`
-              : returnToProduct.title}</p><Link href={returnToProduct.href}>{returnToProduct.label ?? "Back to this prize"} <span aria-hidden="true">→</span></Link></div> : null}
+              : returnToProduct.title}</p><Link data-demo-journey-link={sharedPrizeReturn} href={returnToProduct.href}>{returnToProduct.label ?? "Back to this prize"} <span aria-hidden="true">→</span></Link></div> : null}
         {returnUnavailable === "entry" ? <p role="status" className={styles.fundingReturn}>We couldn’t find that saved entry in your account. <Link href="/account/entries?filter=active#my-activity-filters">View your open entries →</Link></p>
           : returnUnavailable ? <p role="status" className={styles.fundingReturn}>We couldn’t find that purchase option in your account. <Link href="/account/entries?filter=completion">View your purchase options →</Link></p> : null}
         {recoveryKey ? <p className={styles.fundingReturn}>Check the selected deposit before adding more funds. <a href="#purchase-deposit">Check this deposit →</a></p> : canFund ? <DemoFundingForm key={returnToProduct?.href ?? "wallet-funding"} displayName={displayName} timeZone={timeZone} balanceLabel={balance} requestKey={requestKey} walletId={wallet!.walletAccountId!} savedCard={savedCard} savedCards={savedCards} cardUnavailable={cardUnavailable} requests={requests} continueTo={returnToProduct} /> : <div className={styles.unavailable}><div><h3>Add funds is unavailable</h3><p>This account cannot start a deposit right now. Your balance and payment history remain available above.</p></div><button type="button" aria-label="Add funds unavailable" disabled>Add funds</button></div>}

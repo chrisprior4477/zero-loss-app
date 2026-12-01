@@ -115,6 +115,7 @@ test("existing active entries return to their own review, never a purchase optio
   render(await WalletPage({ searchParams: Promise.resolve({ view: "history", from: "playstation-5-slim", entry: purchaseEntry, quantity: "23", review: "entry" }) }));
   expect(screen.getByRole("link", { name: "Back to entry review" }).getAttribute("href")).toBe(`/account/entries/${purchaseEntry}?quantity=23&review=entry#additional-entry-checkout`);
   expect(screen.getByRole("link", { name: "Back to 23 selected entries" }).getAttribute("href")).toBe(`/account/entries/${purchaseEntry}?quantity=23&review=entry#additional-entry-checkout`);
+  expect(screen.getByRole("link", { name: "Back to 23 selected entries" }).hasAttribute("data-demo-journey-link")).toBe(false);
   expect(screen.queryByRole("link", { name: "Back to purchase option" })).toBeNull();
 });
 
@@ -140,6 +141,7 @@ test("funding keeps shopping filters through expired-session login and Back to t
   expect(screen.getByRole("link", { name: "Back to this prize" }).getAttribute("href"))
     .toBe(`/items/samsung-m70h-tv?quantity=4&from=${encodeURIComponent(browse)}#entry-action`);
   expect(screen.getByRole("link", { name: "Back to 4 selected entries" }).closest("#balance")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Back to 4 selected entries" }).hasAttribute("data-demo-journey-link")).toBe(true);
 });
 
 test.each([{ browse: "https://evil.test/browse" }, { browse: ["/browse?category=electronics", "/browse?category=gas"] }])("invalid shopping context is not forwarded: %j", async ({ browse }) => {

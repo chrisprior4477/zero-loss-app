@@ -55,7 +55,7 @@ export function FreeEntryLink({ slug, from, share, className, children }: {
   const context = useContext(EntrySelection);
   const quantity = context && context.selection[2] === null ? Math.min(context.selection[0], context.maximum) : undefined;
   const link = useRef<HTMLAnchorElement>(null);
-  return <Link ref={link} scroll={false} data-history-return onNavigate={() => {
+  return <Link ref={link} scroll={false} data-history-return data-demo-journey-link onNavigate={() => {
     if (link.current) rememberAccountHistoryReturn(link.current);
   }} href={freeEntryHref(slug, from, quantity, share) + (context?.selection[2] != null ? "&recheck=1" : "") + "#free-entry-intro"} className={className}>{children}</Link>;
 }

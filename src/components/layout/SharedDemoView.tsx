@@ -242,9 +242,10 @@ function displayedCheckoutLinks() {
 
 function displayedHandoffLinks() {
   const links = new Set(displayedCheckoutLinks());
-  for (const link of document.querySelectorAll<HTMLAnchorElement>("#footer a[href]")) {
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("#footer a[href], a[data-demo-journey-link][href]")) {
     const url = new URL(link.href);
-    if (url.origin !== location.origin || !["/faq", "/about", "/browse"].includes(url.pathname)) continue;
+    if (url.origin !== location.origin) continue;
+    if (!link.hasAttribute("data-demo-journey-link") && !["/faq", "/about", "/browse"].includes(url.pathname)) continue;
     const destination = sharedDestination(url.pathname + url.search + url.hash);
     if (destination) links.add(destination);
   }
