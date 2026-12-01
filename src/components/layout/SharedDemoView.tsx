@@ -211,18 +211,34 @@ function returnedFromDetail(opened: URL, current: string, room: string) {
   return opened.searchParams.has("deposit") && !!receipt && sharedDestination(receipt.pathname + receipt.search + receipt.hash) === room;
 }
 
-function traversedShoppingLink(previous: string, current: string, links?: string[]) {
-  if (links?.includes(current)) return true;
+function missingPrizeOrigin(current: string | null, requested: unknown) {
+  if (!current?.startsWith("/browse") || !current.endsWith("#search-results") || typeof requested !== "string") return null;
+  const original = receiptShoppingOrigin(requested);
+  if (!original || !/#prize-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(original)) return null;
+  return original.split("#")[0] === current.split("#")[0] ? original : null;
+}
+
+function reachedShoppingLink(links: string[] | undefined, current: string) {
+  if (!links) return false;
+  if (links.includes(current)) return true;
+  const missing = missingPrizeOrigin(current, history.state?.missingPrizeHref);
+  return missing !== null && links.includes(missing);
+}
+
+function traversedShoppingLink(handoff: NavigationHandoff, previous: string, current: string) {
+  if (reachedShoppingLink(handoff.displayedLinks, current)) return true;
   const from = new URL(previous, location.origin);
   if (returnedFromDetail(from, current, previous)) return true;
   const to = new URL(current, location.origin);
   // When history restores a funding form, ticket or offer, the catalog we
   // just left cannot link to that personal record. Verify its return link
   // on the restored page against the shopping origin carried by the record.
-  if (receiptShoppingOrigin(to.searchParams.get("browse")) === previous) {
+  const originKey = to.pathname === "/account/wallet" && to.searchParams.has("rewardId") ? "rewardBrowse" : "browse";
+  const origin = receiptShoppingOrigin(to.searchParams.get(originKey));
+  if (origin && (origin === previous || origin === handoff.missingPrize)) {
     const returns = document.querySelectorAll<HTMLAnchorElement>("a[data-demo-shopping-return][href]");
     if (Array.from(returns).some(link =>
-      link.origin === location.origin && sharedDestination(link.pathname + link.search + link.hash) === previous)) return true;
+      link.origin === location.origin && sharedDestination(link.pathname + link.search + link.hash) === origin)) return true;
   }
   if (from.pathname !== "/account/wallet" || to.pathname !== from.pathname) return false;
   const section = from.searchParams.get("panel") === "methods" && from.hash === "#payment-methods" ||
@@ -288,7 +304,7 @@ function displayedHandoffLinks() {
   return links.size ? [...links] : undefined;
 }
 
-type NavigationHandoff = { url: string | null; previous: string | null; view?: Pick<DemoView, "seq" | "source">; displayedLinks?: string[] };
+type NavigationHandoff = { url: string | null; previous: string | null; missingPrize: string | null; view?: Pick<DemoView, "seq" | "source">; displayedLinks?: string[] };
 
 function takeNavigationHandoff(key: string): NavigationHandoff | null {
   try {
@@ -301,6 +317,7 @@ function takeNavigationHandoff(key: string): NavigationHandoff | null {
     return {
       url: typeof stored.url === "string" ? stored.url : null,
       previous: typeof stored.previous === "string" ? stored.previous : null,
+      missingPrize: typeof stored.previous === "string" ? missingPrizeOrigin(stored.previous, stored.missingPrize) : null,
       displayedLinks: Array.isArray(displayedLinks) && displayedLinks.every((url: unknown) => typeof url === "string") ? displayedLinks : undefined,
       view: view && Number.isSafeInteger(view.seq) && typeof view.source === "string" ? view : undefined,
     };
@@ -766,6 +783,7 @@ export function SharedDemoView({
           previous: latest.current.following && !latest.current.paused ? currentUrl : null,
           view,
           displayedLinks: view ? displayedLinks : undefined,
+          missingPrize: view ? missingPrizeOrigin(currentUrl, history.state?.missingPrizeHref) : null,
           at: Date.now(),
         }));
       } catch {}
@@ -859,7 +877,7 @@ export function SharedDemoView({
         } else if (url !== original.url) {
           // The tap can precede the first poll and the route can finish after
           // it. Only the exact return from the still-current detail may lead.
-          if (panel === "page" && (reloadedDetail.displayedLinks?.includes(url) || returnedFromDetail(opened, url, original.url))) {
+          if (panel === "page" && (reachedShoppingLink(reloadedDetail.displayedLinks, url) || returnedFromDetail(opened, url, original.url))) {
             seen = remote.seq;
             lastUrl = original.url;
             target = null;
@@ -890,7 +908,7 @@ export function SharedDemoView({
           // shown to this shopper or the recorded return from that detail,
           // while the room still shows the exact revision the shopper left.
           if (navigation?.type === "back_forward" && handoff.previous && handoff.view &&
-              traversedShoppingLink(handoff.previous, url, handoff.displayedLinks)) {
+              traversedShoppingLink(handoff, handoff.previous, url)) {
             resumed = true;
             arrived = remote?.url === handoff.previous && remote.seq === handoff.view.seq &&
               remote.source === handoff.view.source && remote.surface === "page" &&
@@ -902,7 +920,7 @@ export function SharedDemoView({
             const referring = new URL(document.referrer);
             // Browsers omit the fragment from the referrer.
             referring.hash = new URL(handoff.previous, location.origin).hash;
-            const displayedReturn = handoff.displayedLinks?.includes(url) && referring.origin === location.origin &&
+            const displayedReturn = reachedShoppingLink(handoff.displayedLinks, url) && referring.origin === location.origin &&
               sharedDestination(referring.pathname + referring.search + referring.hash) === handoff.previous;
             if (displayedReturn || (referring.pathname.startsWith("/items/") || isOrdersHandoff(referring)) && returnedFromDetail(referring, url, handoff.previous)) {
               resumed = true;

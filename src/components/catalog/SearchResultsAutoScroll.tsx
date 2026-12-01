@@ -221,7 +221,11 @@ export function SearchResultsAutoScroll({
       const groceryCard = hashId.startsWith("grocery-idea-") ? document.getElementById(hashId) : null;
       if (oldTailPrizes?.includes(hashId.slice(6)) && !document.getElementById(hashId)) return;
       const missingPrize = /^prize-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(hashId) && !document.getElementById(hashId);
-      if (missingPrize) window.history.replaceState(window.history.state, "", "#search-results");
+      if (missingPrize) {
+        // Keep the exact public link that opened this history entry when its prize has closed.
+        const missingPrizeHref = location.pathname + location.search + location.hash;
+        window.history.replaceState({ ...window.history.state, missingPrizeHref }, "", "#search-results");
+      }
       const footerField = hashId === "browse-search-input" || hashId === "ending-soon-search-input"
         ? document.getElementById(hashId) : null;
       const footerHeading = footerField ? hashId.replace(/-input$/, "-again") : null;

@@ -142,6 +142,16 @@ test("desktop category and retailer browsing retains its existing scroll positio
   act(() => vi.runAllTimers()); expect(scroll).not.toHaveBeenCalled();
 });
 
+test("an unavailable prize keeps its exact shopping link on the results history entry", () => {
+  const requested = "/browse?q=Dunkin#prize-dunkin-25-gift-card";
+  window.history.replaceState({ frameworkState: "keep" }, "", requested);
+  render(<><h2 id="browse-results-heading" /><div id="search-results" /><SearchResultsAutoScroll searchKey="Dunkin" /></>);
+  document.getElementById("search-results")!.scrollIntoView = vi.fn();
+  act(() => vi.runAllTimers());
+  expect(location.search + location.hash).toBe("?q=Dunkin#search-results");
+  expect(history.state).toMatchObject({ frameworkState: "keep", missingPrizeHref: requested });
+});
+
 test("desktop category return normalizes a repeated results anchor and lands on the results", () => {
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false })));
   window.history.replaceState({ frameworkState: "keep" }, "", "/browse?category=electronics#search-results#search-results");
