@@ -25,7 +25,7 @@ import {
   type Surface,
   type ViewMessage,
 } from "@/lib/personal-demo/shared-view";
-import { rememberResultOrigin } from "@/lib/catalog/viewed-product";
+import { rememberHomeCrewPick, rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import { PRODUCT_SHARE_EVENT } from "@/lib/sharing/product-share";
 import { clearPageChoice } from "@/lib/personal-demo/page-choice";
 import { CARD_SAVE_CONFIRMED } from "@/lib/payments/card-save-review";
@@ -839,6 +839,7 @@ export function SharedDemoView({
           } else if (panel !== "page" || destination.pathname + destination.search === location.pathname + location.search) {
             router.replace(target.url);
           } else {
+            rememberHomeCrewPick(destination);
             router.push(target.url);
           }
         } else if (Date.now() - navigateStarted > 8000) {

@@ -5,6 +5,25 @@ const storageKey = "zero-loss-viewed-product-v1";
 export const SHOPPING_REMINDER_EVENT = "zero-loss-shopping-reminder-changed";
 export type ViewedProduct = { slug: string; browseReturn?: string; savedAt: number };
 
+/** Keep the open homepage Crew pick in this tab's Back entry, including when following a friend. */
+export function rememberHomeCrewPick(product: URL) {
+  if (location.pathname !== "/" || product.origin !== location.origin || !product.pathname.startsWith("/items/")) return;
+  const origin = productBrowseReturnPath(product.searchParams.get("from"));
+  if (!origin?.startsWith("/?crew-person=")) return;
+  const source = new URL(origin, location.origin);
+  const slug = source.searchParams.get("crew-prize");
+  if (product.pathname !== "/items/" + slug) return;
+  const links = document.querySelectorAll<HTMLAnchorElement>("a[data-crew-home-prize]");
+  for (const link of links) {
+    if (link.dataset.crewHomePrize !== slug) continue;
+    const local = productBrowseReturnPath(new URL(link.href).searchParams.get("from"));
+    if (local && sharedDestination(local) === sharedDestination(origin)) {
+      history.replaceState(history.state, "", local);
+      return;
+    }
+  }
+}
+
 function valid(value: unknown): value is ViewedProduct {
   if (!value || typeof value !== "object") return false;
   const hint = value as Partial<ViewedProduct>;

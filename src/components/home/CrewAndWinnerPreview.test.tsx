@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { CrewAndWinnerPreview } from "./CrewAndWinnerPreview";
+import { rememberHomeCrewPick } from "@/lib/catalog/viewed-product";
 
 const actions = vi.hoisted(() => ({
   inviteToCrew: vi.fn(), inviteToCrewById: vi.fn(), inviteToCrewByPhone: vi.fn(), searchCrewByName: vi.fn(),
@@ -76,6 +77,26 @@ test("the orange discovery panel and green prize panel replace one another in pl
   fireEvent.click(screen.getByRole("button", { name: "See Daniel's prizes" }));
   expect(screen.queryByRole("region", { name: "Add to Your Crew discovery" })).toBeNull();
   expect(screen.getByRole("region", { name: "Daniel's shared activity" })).toBeTruthy();
+});
+
+test.each([false, true])("returning to a Crew pick focuses the matching prize (discovery %s)", async discovery => {
+  const slug = "nike-court-shot-shoes";
+  try {
+    const open = render(<CrewAndWinnerPreview />);
+    if (discovery) fireEvent.click(screen.getAllByRole("button", { name: "Add to Your Crew" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: discovery ? "See Maya's sample prizes" : "See Maya's prizes" }));
+    const pick = screen.getByRole("link", { name: /Nike Court Shot Shoes/ }) as HTMLAnchorElement;
+    const product = new URL(pick.href);
+    const length = history.length;
+    rememberHomeCrewPick(product);
+    expect(location.pathname + location.search + location.hash).toBe(product.searchParams.get("from"));
+    expect(history.length).toBe(length);
+    open.unmount();
+    render(<CrewAndWinnerPreview />);
+    await waitFor(() => expect((document.activeElement as HTMLElement).dataset.crewHomePrize).toBe(slug));
+  } finally {
+    history.replaceState({}, "", "/");
+  }
 });
 
 test("Crew push-downs stay open for their own controls and close after tapping elsewhere", () => {

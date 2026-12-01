@@ -107,13 +107,6 @@ export function CrewAndWinnerPreview() {
     };
   }, []);
   useEffect(() => {
-    const prize = new URLSearchParams(location.search).get("crew-prize");
-    if (!selectedCrew || !prize || location.hash !== "#find-your-crew-heading") return;
-    const link = Array.from(activityPanelRef.current?.querySelectorAll<HTMLAnchorElement>("[data-crew-home-prize]") ?? []).find(item => item.dataset.crewHomePrize === prize);
-    link?.scrollIntoView({ block: "center", inline: "nearest" });
-    link?.focus({ preventScroll: true });
-  }, [selectedCrew]);
-  useEffect(() => {
     if (!selectedCrew && !crewSearchOpen) return;
     const closeWhenOutside = (event: globalThis.PointerEvent) => {
       const target = event.target;

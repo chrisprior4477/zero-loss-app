@@ -7,7 +7,8 @@ import Image from "next/image";
 import { DemoOutcomeLetter } from "@/components/catalog/DemoOutcomeLetter";
 import Link from "next/link";
 import { productHrefWithBrowseReturn } from "@/lib/catalog/product-return";
-import { type MouseEvent, type PointerEvent, type RefObject, useRef } from "react";
+import { rememberHomeCrewPick } from "@/lib/catalog/viewed-product";
+import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useRef } from "react";
 import { sampleCrewPeople, type SampleCrewName } from "@/lib/crew/sample-preview";
 import styles from "./SharedPicksConcept.module.css";
 
@@ -96,6 +97,20 @@ export function SharedPicksConcept({ person, onClose, picks, avatarUrl, loading 
   const railRef = useRef<HTMLDivElement>(null);
   const edges = useHorizontalScrollEdges(railRef, visiblePicks.length > 0);
   const drag = useRef({ active: false, moved: false, x: 0, scrollLeft: 0 });
+  useEffect(() => {
+    if (accountMode || window.location.pathname !== "/" || window.location.hash !== "#find-your-crew-heading") return;
+    const params = new URLSearchParams(window.location.search);
+    const prize = params.get("crew-prize");
+    if (!prize || params.get("crew-person") !== person || discovery !== (params.get("crew-panel") === "discovery")) return;
+    const frame = requestAnimationFrame(() => {
+      const links = railRef.current?.querySelectorAll<HTMLAnchorElement>("[data-crew-home-prize]");
+      const link = Array.from(links ?? []).find(item => item.dataset.crewHomePrize === prize);
+      if (!link) return;
+      link.scrollIntoView?.({ block: "center", inline: "center", behavior: "instant" });
+      link.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [accountMode, discovery, person]);
 
   function startDrag(event: PointerEvent<HTMLDivElement>) {
     if (peopleFirst || event.pointerType !== "mouse" || event.button !== 0 || !railRef.current) return;
@@ -142,10 +157,14 @@ export function SharedPicksConcept({ person, onClose, picks, avatarUrl, loading 
     </div>
     {visiblePicks.length ? <>
       <div ref={railRef} className={styles.rail} aria-label={`${person}'s shared items`} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={stopDrag} onPointerCancel={() => { drag.current.active = false; drag.current.moved = false; if (railRef.current) { railRef.current.style.scrollBehavior = ""; railRef.current.style.scrollSnapType = ""; } }} onClickCapture={preventDraggedClick} onDragStart={(event) => event.preventDefault()}>
-        {visiblePicks.map((pick, index) => <Link href={accountMode ? `/items/${pick.slug}` : productHrefWithBrowseReturn(pick.slug, `/?${new URLSearchParams({ "crew-person": person, "crew-prize": pick.slug, ...(discovery ? { "crew-panel": "discovery" } : {}), ...(search ? { "crew-search": search } : {}) })}#find-your-crew-heading`)} data-crew-home-prize={pick.slug} key={`${pick.slug}-${index}`} className={styles.pickCard} draggable={false}>
-          <span className={styles.productArt}><Image src={pick.image} alt="" fill draggable={false} sizes={peopleFirst ? "(max-width: 640px) 45vw, (max-width: 900px) 42vw, 350px" : "(max-width: 650px) 165px, 200px"} className={styles.productImage} /><DemoOutcomeLetter product={pick.slug} dark={!peopleFirst} /></span>
-          <span className={styles.pickCopy}><small>{pick.retailer}</small><strong>{pick.title}</strong>{pick.note ? <em>{pick.note}</em> : null}<span className={styles.viewLink}>View product →</span></span>
-        </Link>)}
+        {visiblePicks.map((pick, index) => {
+          const href = accountMode ? `/items/${pick.slug}` : productHrefWithBrowseReturn(pick.slug, `/?${new URLSearchParams({ "crew-person": person, "crew-prize": pick.slug, ...(discovery ? { "crew-panel": "discovery" } : {}), ...(search ? { "crew-search": search } : {}) })}#find-your-crew-heading`);
+          return <Link href={href} onNavigate={accountMode ? undefined : () => rememberHomeCrewPick(new URL(href, location.origin))}
+            data-crew-home-prize={pick.slug} key={`${pick.slug}-${index}`} className={styles.pickCard} draggable={false}>
+            <span className={styles.productArt}><Image src={pick.image} alt="" fill draggable={false} sizes={peopleFirst ? "(max-width: 640px) 45vw, (max-width: 900px) 42vw, 350px" : "(max-width: 650px) 165px, 200px"} className={styles.productImage} /><DemoOutcomeLetter product={pick.slug} dark={!peopleFirst} /></span>
+            <span className={styles.pickCopy}><small>{pick.retailer}</small><strong>{pick.title}</strong>{pick.note ? <em>{pick.note}</em> : null}<span className={styles.viewLink}>View product →</span></span>
+          </Link>;
+        })}
       </div>
       <div className={styles.railFooter}><span>{peopleFirst ? "" : "Swipe to explore · "}{visiblePicks.length} {sample ? "sample " : ""}{visiblePicks.length === 1 ? "item" : "items"}</span>{!peopleFirst ? <div><button type="button" aria-label="Previous shared item" className="disabled:pointer-events-none disabled:opacity-30" disabled={!edges.left} onClick={() => moveRail(-1)}>‹</button><button type="button" aria-label="Next shared item" className="disabled:pointer-events-none disabled:opacity-30" disabled={!edges.right} onClick={() => moveRail(1)}>›</button></div> : null}</div>
     </> : <p className={styles.empty} role={loading ? "status" : undefined}>{loading ? "Loading shared activity…" : "No activity shared with Crew yet."}</p>}
