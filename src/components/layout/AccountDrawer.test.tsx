@@ -57,6 +57,37 @@ test.each(["page", "query"])("account drawer closes and releases scrolling on %s
   expect(screen.getByRole("dialog")).toBeTruthy();
 });
 
+test.each([false, true])("a same-page demo invitation clears the account drawer without navigating back (personal demo %s)", personalDemo => {
+  render(<AccountDrawer {...props} personalDemo={personalDemo} />);
+  fireEvent.click(screen.getByLabelText("Open account menu"));
+  history.pushState({}, "", "/#balance");
+  fireEvent(window, new HashChangeEvent("hashchange"));
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  const invite = "#demo-invite=" + "1".repeat(64) + "." + "2".repeat(64);
+  history.pushState({}, "", "/" + invite);
+  fireEvent(window, new HashChangeEvent("hashchange"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(location.hash).toBe(invite);
+  expect(document.body.style.overflow).not.toBe("hidden");
+});
+
+test("a private confirmation keeps focus until it closes before revealing an incoming demo invitation", () => {
+  render(<AccountDrawer {...props} />);
+  fireEvent.click(screen.getByLabelText("Open account menu"));
+  const review = document.createElement("dialog");
+  document.body.append(review);
+  review.setAttribute("open", "");
+  try {
+    history.pushState({}, "", "/#demo-invite=" + "3".repeat(64) + "." + "4".repeat(64));
+    fireEvent(window, new HashChangeEvent("hashchange"));
+    expect(screen.getByLabelText("Close account menu")).toBeTruthy();
+    review.removeAttribute("open");
+    review.remove();
+    fireEvent(review, new Event("close"));
+    expect(screen.queryByLabelText("Close account menu")).toBeNull();
+  } finally { review.remove(); }
+});
+
 test.each([true, false])("long-pressing the photo=%s trigger opens Profile without opening the drawer", showPhotoInMenu => {
   vi.useFakeTimers();
   render(<AccountDrawer {...props} showPhotoInMenu={showPhotoInMenu} />);

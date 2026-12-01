@@ -104,6 +104,25 @@ test("a first visitor choosing their own demo carries that choice into the walle
   expect(screen.queryByText("Join demo 2222?")).toBeNull();
 });
 
+test("Escape in a private confirmation preserves the invitation underneath it", async () => {
+  history.replaceState({}, "", "/#demo-invite=" + "c".repeat(64) + "." + "1".repeat(64));
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) =>
+    Response.json(JSON.parse(String(init.body)).action === "inspect" ? { sharedCode: "2222" }
+      : { code: "4827", guests: 0, guest: false, balance: 0 })));
+  render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("heading", { name: "Join demo 2222?" });
+  const review = document.createElement("dialog");
+  review.setAttribute("open", "");
+  document.body.append(review);
+  try {
+    fireEvent.keyDown(review, { key: "Escape" });
+    expect(screen.getByRole("heading", { name: "Join demo 2222?" })).toBeTruthy();
+  } finally { review.remove(); }
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(location.hash).toBe("");
+});
+
 test("a guest dismissing an unopened text releases its lookup so their original room can keep updating", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   let signal: AbortSignal | null = null;

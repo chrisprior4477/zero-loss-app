@@ -26,6 +26,7 @@ import { useAccountProfileShortcut } from "./useAccountProfileShortcut";
 import { useDialogBack } from "@/components/account/useDialogBack";
 import { restoreDialogTrigger } from "@/components/account/dialog-keyboard";
 import { rememberWalletSelection, useWalletFundingContext } from "@/lib/wallet/wallet-funding-context";
+import { hasInvitationInAddress } from "@/lib/personal-demo/incoming-invite";
 
 const drawerReturnKey = "zero-loss-account-menu-focus";
 
@@ -216,12 +217,29 @@ export function AccountDrawer({ isSignedIn, personalDemo, ownerId, displayName, 
       }
     };
 
+    let review: HTMLDialogElement | null = null;
+    function revealInvitation() {
+      review?.removeEventListener("close", revealInvitation);
+      review = null;
+      if (!hasInvitationInAddress()) return;
+      review = document.querySelector<HTMLDialogElement>("dialog[open]");
+      if (review) {
+        review.addEventListener("close", revealInvitation, { once: true });
+        return;
+      }
+      // The text opened a new history entry. Dismissing the drawer with Back would discard the text.
+      navigating.current = true;
+      setOpen(false);
+    }
+    window.addEventListener("hashchange", revealInvitation);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.cancelAnimationFrame(focusFrame);
       document.body.style.overflow = previousOverflow;
       document.documentElement.style.overflow = previousRootOverflow;
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("hashchange", revealInvitation);
+      review?.removeEventListener("close", revealInvitation);
       if (!navigating.current) (previouslyFocused?.isConnected ? previouslyFocused : trigger)?.focus();
     };
   }, [open, dismiss]);

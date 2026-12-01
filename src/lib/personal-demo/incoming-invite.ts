@@ -5,6 +5,10 @@ export function linkInAddress() {
   return new URLSearchParams(location.hash.slice(1)).get("demo-invite") ?? "";
 }
 
+export function hasInvitationInAddress() {
+  return validInvite.test(linkInAddress());
+}
+
 export function rememberIncoming(token: string) {
   try {
     if (validInvite.test(token)) {

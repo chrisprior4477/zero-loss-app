@@ -8,7 +8,7 @@ import { SharedDemoView } from "./SharedDemoView";
 import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
 import { OPEN_PRIVATE_DEMO, OPEN_TRY_TOGETHER, usePersonalDemoGuest } from "./PersonalDemoSession";
 import { detachedInstructionsPath, detachedProductPath, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
-import { linkInAddress, rememberIncoming, restoreIncomingAddress, resumeIncoming } from "@/lib/personal-demo/incoming-invite";
+import { hasInvitationInAddress, linkInAddress, rememberIncoming, restoreIncomingAddress, resumeIncoming } from "@/lib/personal-demo/incoming-invite";
 import { clearViewedProduct, rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import styles from "./personal-demo.module.css";
 
@@ -237,11 +237,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     if (!registered || authPage) return;
     rememberIncoming("");
     function checkInvitation() {
-      const token = linkInAddress();
       copyContext.current++;
       setCopied(null);
       setMessage("");
-      setPanel(/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(token) ? "registered-invite" : "");
+      setPanel(hasInvitationInAddress() ? "registered-invite" : "");
     }
     checkInvitation();
     window.addEventListener("hashchange", checkInvitation);
@@ -716,7 +715,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   useEffect(() => {
     if (!panel) return;
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") dismissOnEscape();
+      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector("dialog[open]")) dismissOnEscape();
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
