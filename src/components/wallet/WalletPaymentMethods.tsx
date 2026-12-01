@@ -322,7 +322,7 @@ export function WalletPaymentMethods({ savedCards = emptyCards, displayName, ena
       </article>;
       })}</div>
       {!unavailable && !enabled ? <p>Payment method changes are unavailable for this wallet.</p> : !unavailable && !cards.length ? <p>No saved cards yet. Add a card to get started.</p> : null}
-      <div className={`${styles.actions} ${styles.pairedActions}`}><Link href={walletBalanceHref} scroll={false} className={styles.secondary}>Back to wallet</Link><Link href={shoppingHref} className={styles.confirm}>Continue Shopping</Link></div>
+      <div className={`${styles.actions} ${styles.pairedActions}`}><Link href={walletBalanceHref} scroll={false} className={styles.secondary}>Back to wallet</Link><Link data-demo-journey-link href={shoppingHref} className={styles.confirm}>Continue Shopping</Link></div>
     </>}
   </section>;
 }

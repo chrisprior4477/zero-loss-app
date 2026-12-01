@@ -165,7 +165,9 @@ test("an open shared funding review reflects the remaining need and requires fre
 test("leaving the funding screen without depositing returns to the original prize in Browse", () => {
   const shoppingHref = "/browse?category=electronics#prize-instax-mini-12-camera";
   const { unmount } = render(<DemoFundingForm requestKey="return_to_category_01" continueTo={{ title: "Fujifilm instax mini 12", href: "/items/instax-mini-12-camera", shoppingHref }} />);
-  expect(screen.getByRole("link", { name: "Continue Shopping" }).getAttribute("href")).toBe(shoppingHref);
+  const exit = screen.getByRole("link", { name: "Continue Shopping" });
+  expect(exit.getAttribute("href")).toBe(shoppingHref);
+  expect(exit.hasAttribute("data-demo-journey-link")).toBe(true);
   unmount();
 });
 

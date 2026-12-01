@@ -1863,6 +1863,7 @@ test.each([
   [declinedPrize, declinedProduct, "reload", true, false],
   [declinedList, declinedProduct, "reload", true, true],
   [receivedPrize, receivedProduct, "navigate", false, false],
+  ["/account/wallet?view=history#add-funds", "/browse?category=electronics#prize-instax-mini-12-camera", "reload", true, false],
   [postedDebit, debitProduct, "reload", true, false],
   ["/account/notifications?filter=activity", postedDebit, "reload", true, false],
   ["/account/notifications?filter=activity", postedDebit, "navigate", true, false],
