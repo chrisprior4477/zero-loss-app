@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { WalletLedger } from "./WalletLedger";
 import { WalletHistoryLandingScroll } from "./WalletLandingScroll";
-import { ledgerReturnKey, walletSupportReturnHref, type LedgerReturn } from "@/lib/wallet/ledger-return";
+import { ledgerReturnKey, rememberLedgerSupportReturn, walletSupportReturnHref, type LedgerReturn } from "@/lib/wallet/ledger-return";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("next/image", () => ({ default: () => null }));
@@ -261,6 +261,21 @@ test.each([[1800, 12], [780, 12], [180, 180]])("returning to a shared transactio
   expect(scrollTo).toHaveBeenLastCalledWith({ top: 1300 + 1800 - expectedTop, behavior: "instant" });
   fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail: "ledger:all" }));
   expect(history.state[ledgerReturnKey]).toMatchObject({ rowId: saved.rowId, rowTop });
+});
+
+test.each(["offer", "wallet"])("a reload of the %s restores the correct wallet bookmark", source => {
+  const id = "funding-0";
+  window.history.replaceState({}, "", walletSupportReturnHref(id, true));
+  const oldView: LedgerReturn = { walletId: "wallet-1", href: location.href, selectedId: id, filter: "all", from: "", through: "",
+    showArchived: false, offset: 0, scrollY: 375, rowId: "", rowTop: 0, expandedRows: [] };
+  sessionStorage.setItem("zero-loss-wallet-view:wallet-1", JSON.stringify({ [ledgerReturnKey]: oldView }));
+  rememberLedgerSupportReturn({ ...oldView, rowId: "transaction-" + id, rowTop: 150 }, id);
+  const name = source === "offer" ? location.origin + "/account/purchase-options/test-prize" : location.href.split("#")[0];
+  vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "reload", name } as PerformanceNavigationTiming]);
+  render(<WalletLedger walletId="wallet-1" selectedId={id} entries={allEntries} />);
+  vi.spyOn(document.getElementById("transaction-" + id)!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 1800, 320, 90));
+  flush();
+  expect(scrollTo).toHaveBeenLastCalledWith({ top: source === "offer" ? 2950 : 375, behavior: "instant" });
 });
 
 test("a smaller refreshed history clamps the restored batch instead of showing a blank page", () => {

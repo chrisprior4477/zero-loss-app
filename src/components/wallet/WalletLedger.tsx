@@ -233,7 +233,9 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
       restoredView.current = viewKey;
       let saved = readLedgerReturn(window.history.state, walletId!, window.location.href, selectedId);
       const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-      if (!saved && bookmarkKey && navigation?.type === "reload") try {
+      // A reload of the offer still appears in Navigation Timing after a client-side return to the wallet.
+      const reloadedThisPage = navigation?.type === "reload" && navigation.name.split("#")[0] === window.location.href.split("#")[0];
+      if (!saved && bookmarkKey && reloadedThisPage) try {
         saved = readLedgerReturn(JSON.parse(sessionStorage.getItem(bookmarkKey) ?? "null"), walletId!, window.location.href, selectedId);
       } catch { /* The list remains available. */ }
       const supportReturn = !saved && readLedgerSupportReturn(walletId!, window.location.href, selectedId);
