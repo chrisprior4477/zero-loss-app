@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { HelpLandingScroll } from "@/components/help/HelpLandingScroll";
 import { hasAccountHistoryReturn } from "@/components/account/AccountHistoryReturn";
@@ -9,13 +10,13 @@ import { readLedgerReturn, readLedgerSupportReturn } from "@/lib/wallet/ledger-r
 import { openWalletPanel, revealWalletSection } from "./WalletCardEditor";
 import { AccountIcon } from "@/components/account/AccountIcon";
 
-export function WalletTransactionsLink({ className }: { className?: string }) {
-  return <a href="#transactions" data-demo-journey-link className={className} onClick={event => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+export function WalletTransactionsLink({ className, href = "#transactions" }: { className?: string; href?: string }) {
+  return <Link href={href} scroll={false} data-demo-journey-link className={className} onClick={event => {
+    if (href !== "#transactions" || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     openWalletPanel("#transactions");
     revealWalletSection("transactions", "transactions", true);
-  }}>View transactions <AccountIcon name="arrow" /></a>;
+  }}>View transactions <AccountIcon name="arrow" /></Link>;
 }
 
 function subscribeToHistory(callback: () => void) {

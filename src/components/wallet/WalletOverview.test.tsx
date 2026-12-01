@@ -79,6 +79,14 @@ test.each(["reconciled", "credit_pending"] as const)("Add funds handles the sele
   expect(screen.queryByRole("form", { name: "Add funds" })).toBeNull();
 });
 
+test("leaving a selected record opens the chosen section and carries the Orders history filter", () => {
+  const record = { id: "11111111-1111-4111-8111-111111111111", entry_type: "DEPOSIT", amount: 100, created_at: "2026-11-20T12:00:00Z" };
+  render(<WalletOverview wallet={{ ...empty, scope: "demo", entries: [record] }} ordersFilter="fulfilled"
+    selectedTransaction={{ requested: true, entry: record }} />);
+  expect(screen.getByRole("link", { name: "View payment methods" }).getAttribute("href")).toBe("/account/wallet?view=history&panel=methods#payment-methods");
+  expect(screen.getByRole("link", { name: "View transactions" }).getAttribute("href")).toBe("/account/wallet?view=history&panel=transactions&fromOrders=1&orderFilter=fulfilled#transactions");
+});
+
 test("wallet tickets reuse real account counts and direct destinations", () => {
   render(<WalletOverview wallet={empty} activity={storedActivityFixture()} requests={[]} />);
   expect(screen.getByRole("link", { name: "Playable Wallet: $0.00" }).getAttribute("href")).toBe("#balance");

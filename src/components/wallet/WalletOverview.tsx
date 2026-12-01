@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { LedgerEntryRow, WalletSnapshot } from "@/lib/wallet/snapshot";
 import { formatUsdFromCents } from "@/lib/wallet/money";
-import { readyWalletRewards, walletRewardHref, type AccountActivity } from "@/lib/account/activity";
+import { readyWalletRewards, walletRewardHref, walletTransactionListHref, type AccountActivity } from "@/lib/account/activity";
 import { accountRoutes } from "@/lib/account/navigation";
 import { DemoFundingForm, DemoFundingRequests } from "./DemoFundingForm";
 import type { DemoFundingRequest } from "@/lib/payments/demo-provider";
@@ -66,7 +66,10 @@ export function WalletOverview({ personalDemo = false, wallet, ledgerEntries, de
   const canFund = Boolean(fundingEnabled && demo && wallet?.fundingAvailable);
   const sharedPrizeReturn = returnToProduct?.href.startsWith("/items/") || undefined;
   const allCardsSaved = Boolean(savedCards && DEMO_CARD_FIXTURES.every(fixture => savedCards.some(card => card.token === fixture.token)));
-  const addFundsHref = recoveryKey && requests?.find(request => request.idempotencyKey === recoveryKey)?.reconciliation === "reconciled"
+  const postedReceipt = recoveryKey && requests?.find(request => request.idempotencyKey === recoveryKey)?.reconciliation === "reconciled";
+  const leaveRecord = !returnToProduct && (selectedTransaction?.requested || postedReceipt);
+  const methodsHref = leaveRecord ? "/account/wallet?view=history&panel=methods#payment-methods" : "#payment-methods";
+  const addFundsHref = postedReceipt
     ? "/account/wallet?view=history&panel=funding#add-funds" : "#add-funds";
   const canResetHistory = canFund && demoHistoryVisibility != null;
   const depositsByLedgerId = new Map<string, { requestKey: string; amount: number; cardLabel?: string; requestId?: string; receiptDate?: string }>();
@@ -120,9 +123,9 @@ export function WalletOverview({ personalDemo = false, wallet, ledgerEntries, de
               </Link> : null}
               <div className={styles.fundingActions}>
                 {canFund ? <Link href={allCardsSaved ? "#payment-methods" : "#wallet-add-card"} className={styles.cardAction}><AccountIcon name="wallet" />{allCardsSaved ? "Choose saved card" : "Add Card"}</Link> : <button disabled type="button" className={styles.cardAction}><AccountIcon name="wallet" />Add Card</button>}
-                {demo && !cardUnavailable ? <Link data-demo-journey-link href="#payment-methods" className={styles.cardAction}><AccountIcon name="layers" />View payment methods</Link> : <button disabled type="button" className={styles.cardAction}><AccountIcon name="layers" />View payment methods</button>}
+                {demo && !cardUnavailable ? <Link data-demo-journey-link href={methodsHref} className={styles.cardAction}><AccountIcon name="layers" />View payment methods</Link> : <button disabled type="button" className={styles.cardAction}><AccountIcon name="layers" />View payment methods</button>}
               </div>
-              <WalletTransactionsLink className={styles.transactionsLink} />
+              <WalletTransactionsLink className={styles.transactionsLink} href={leaveRecord ? walletTransactionListHref(ordersFilter) : undefined} />
             </div>
           </div>
         </article>
