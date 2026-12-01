@@ -860,11 +860,12 @@ export function SharedDemoView({
         panel === "page" && !localReview() && state.following && !state.paused;
       editedFundingDetail = undefined;
       editedTicketQuantity = null;
-      // Closing a followed postcard note consumes its browser history step.
-      // Echoing that same side could override the reader immediately pressing Forward.
-      const followedPostcard = isPostcardView(detail) && remote?.detail === detail &&
+      // Closing a followed note or order consumes a browser history step. An
+      // echo can overwrite the next page the person leading has already opened.
+      const historyDetail = isPostcardView(detail) || (location.pathname === "/account/orders" && detail?.startsWith("order-page:"));
+      const followedHistoryDetail = historyDetail && remote && remote.detail === detail &&
         remote.source !== source && remote.url === url && remote.surface === panel;
-      if (pendingTap || (localIntent && moved && !followedPostcard) || committedAmount) {
+      if (pendingTap || (localIntent && moved && !followedHistoryDetail) || committedAmount) {
         if (committedAmount && pendingTap?.mark.startsWith("fund")) pendingTap = null;
         if (pendingTap) {
           lastPulse = pendingTap;

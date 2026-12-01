@@ -970,12 +970,14 @@ test.each([true, false])("a shared ticket switches in place only when the curren
   }
 });
 
-test("a followed postcard dismissal leaves the next browser Forward free to reopen the note", async () => {
-  const url = "/free-entry?offering=airpods";
+test.each([
+  { url: "/free-entry?offering=airpods", open: "postcard:note", closed: "postcard:artwork" },
+  { url: "/account/orders", open: "order:342f4ee4-f69b-4e27-910d-d65fae418805", closed: "order-page:342f4ee4-f69b-4e27-910d-d65fae418805" },
+])("following a dismissal on $url keeps the next browser Forward available without sending the friend back", async ({ url, open, closed }) => {
   history.replaceState({}, "", url);
-  const view: DemoView = { seq: 8, source: "other-browser", surface: "page", url, detail: "postcard:note", mark: "", x: 500, y: 500 };
+  const view: DemoView = { seq: 8, source: "other-browser", surface: "page", url, detail: open, mark: "", x: 500, y: 500 };
   const send = vi.fn().mockResolvedValue(null);
-  const page = (current: DemoView) => <><section data-demo-page-detail="postcard:note" /><SharedDemoView code="4827" canLeadInitially={false}
+  const page = (current: DemoView) => <><section data-demo-page-detail={open} /><SharedDemoView code="4827" canLeadInitially={false}
     followExistingView following paused={false} send={send} view={current} onShortfall={() => {}} /></>;
   vi.useFakeTimers();
   const mounted = render(page(view));
@@ -988,14 +990,14 @@ test("a followed postcard dismissal leaves the next browser Forward free to reop
   window.addEventListener("zl-demo-follow-page-detail", follow);
   try {
     await act(() => vi.advanceTimersByTimeAsync(300));
-    mounted.rerender(page({ ...view, seq: 9, detail: "postcard:artwork" }));
+    mounted.rerender(page({ ...view, seq: 9, detail: closed }));
     await act(() => vi.advanceTimersByTimeAsync(450));
-    expect(card.dataset.demoPageDetail).toBe("postcard:artwork");
+    expect(card.dataset.demoPageDetail).toBe(closed);
     expect(send).not.toHaveBeenCalled();
-    card.dataset.demoPageDetail = "postcard:note";
+    card.dataset.demoPageDetail = open;
     fireEvent(window, new PopStateEvent("popstate"));
     await act(() => vi.advanceTimersByTimeAsync(150));
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({ detail: "postcard:note", baseSeq: 9 }));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ detail: open, baseSeq: 9 }));
   } finally {
     window.removeEventListener("zl-demo-follow-page-detail", follow);
     vi.useRealTimers();
