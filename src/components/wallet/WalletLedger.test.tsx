@@ -4,7 +4,38 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 import { WalletLedger } from "./WalletLedger";
 import { storedActivityFixture } from "@/lib/account/activity.test-fixture";
 import type { LedgerEntryRow } from "@/lib/wallet/snapshot";
+import { followLedgerLink, readLedgerSupportReturn, walletSupportReturnHref } from "@/lib/wallet/ledger-return";
+import { sharedDestination } from "@/lib/personal-demo/shared-view";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+test("following a result saves this wallet's filtered list for a return from either device", () => {
+  const id = "22222222-2222-4222-8222-222222222222";
+  const item = { ...storedActivityFixture().activity[0], entryId: "ent_" + "4".repeat(32),
+    status: "completed" as const, rewardId: "33333333-3333-4333-8333-333333333333", rewardStatus: "ready" as const };
+  const ledger = [{ id, entry_type: "PURCHASE_DEBIT", amount: -9900, created_at: "2026-11-05T17:00:00Z", entryIds: [item.entryId] }];
+  const initialHref = window.location.href;
+  const initialState = window.history.state;
+  try {
+    window.history.replaceState({}, "", "/account/wallet?view=history");
+    render(<WalletLedger entries={ledger} walletId="following-wallet" activity={[item]} />);
+    fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail: "ledger:purchases:::" + id }));
+    const result = screen.getByRole("link", { name: "View result" }).getAttribute("href")!;
+    const follow = (destination: string) => fireEvent(window, new CustomEvent(followLedgerLink, { detail: sharedDestination(destination) }));
+    const returned = new URL(sharedDestination(walletSupportReturnHref(id, true))!, location.origin).href;
+    follow(result.replace(id, "22222222-2222-4222-8222-222222222229"));
+    expect(readLedgerSupportReturn("following-wallet", returned, id)).toBeNull();
+    follow(result);
+    expect(readLedgerSupportReturn("following-wallet", returned, id)).toMatchObject({
+      rowId: "transaction-" + id, query: "", filter: "purchases", sharedMatches: [id], href: returned,
+    });
+    expect(readLedgerSupportReturn("another-wallet", returned, id)).toBeNull();
+    expect(readLedgerSupportReturn("following-wallet", returned.replace("view=history", "view=other"), id)).toBeNull();
+  } finally {
+    window.history.replaceState(initialState, "", initialHref);
+    sessionStorage.removeItem("zero-loss-wallet-support:following-wallet:" + id);
+    sessionStorage.removeItem("zero-loss-wallet-view:following-wallet");
+  }
+});
 
 test("starts on Purchases from Confirmed payments and still allows all transactions", () => {
   render(<WalletLedger ordersFilter="payment" entries={[

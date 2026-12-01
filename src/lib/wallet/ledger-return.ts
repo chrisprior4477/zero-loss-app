@@ -5,6 +5,7 @@ import { shareUuid } from "@/lib/sharing/saved-shares";
 export type LedgerFilter = "all" | "funding" | "entries" | "purchases" | "refunds";
 
 export const ledgerReturnKey = "zeroLossWalletLedgerReturn";
+export const followLedgerLink = "zl-demo-leaving-transaction-list";
 
 export function walletSupportReturnHref(transactionId: string, restoreView: boolean, depositList: boolean | "receipt" = false, ordersFilter?: FulfillmentFilter) {
   const id = encodeURIComponent(transactionId);
@@ -53,7 +54,15 @@ export function readLedgerSupportReturn(walletId: string, href: string, selected
     url.searchParams.delete("alerts");
   }
   try {
-    return readLedgerReturn(JSON.parse(sessionStorage.getItem(supportReturnKey(walletId, selectedId)) ?? "null"), walletId, url.href, selectedId);
+    const orders = url.searchParams.get("fromOrders") === "1" ? fulfillmentFilter(url.searchParams.get("orderFilter")) : undefined;
+    const expected = new URL(walletSupportReturnHref(selectedId, true, false, orders), url.origin);
+    const state = JSON.parse(sessionStorage.getItem(supportReturnKey(walletId, selectedId)) ?? "null");
+    const saved = readLedgerReturn(state, walletId, expected.href, selectedId);
+    // The shared route sorts query parameters. Restore against the actual
+    // address so the scroll and focus checks also work on the following device.
+    url.searchParams.sort();
+    expected.searchParams.sort();
+    return saved && url.href === expected.href ? { ...saved, href } : null;
   } catch { return null; }
 }
 

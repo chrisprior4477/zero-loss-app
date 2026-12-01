@@ -16,7 +16,7 @@ import { useTicketBatches } from "@/components/account/useTicketBatches";
 import { TicketBatchControls } from "@/components/account/TicketBatchControls";
 import { useMenuViewport } from "@/components/layout/useMenuViewport";
 import { WalletColumnHeadings } from "./WalletColumnHeadings";
-import { ledgerReturnKey, readLedgerReturn, readLedgerSupportReturn, rememberLedgerSupportReturn, type LedgerFilter, type LedgerReturn } from "@/lib/wallet/ledger-return";
+import { followLedgerLink, ledgerReturnKey, readLedgerReturn, readLedgerSupportReturn, rememberLedgerSupportReturn, type LedgerFilter, type LedgerReturn } from "@/lib/wallet/ledger-return";
 import { ledgerSearchMonth, ledgerShowsOrderReference, postedAmountQuery, searchLedger } from "@/lib/wallet/ledger-search";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { VoiceSearchControl } from "@/components/home/VoiceSearchButton";
@@ -24,6 +24,7 @@ import { useVoiceSearch } from "@/components/search/useVoiceSearch";
 import { transactionDateRange } from "@/lib/wallet/date-presets";
 import { depositRecoveryHref, withDepositWeek } from "@/lib/wallet/funding-navigation";
 import { readLedgerView } from "@/lib/personal-demo/ledger-view";
+import { sharedDestination } from "@/lib/personal-demo/shared-view";
 import { ledgerGroups } from "@/lib/wallet/ledger-groups";
 
 const filters: readonly [LedgerFilter, string][] = [["all", "All"], ["funding", "Funding"], ["entries", "Entries"], ["purchases", "Purchases"], ["refunds", "Refunds"]];
@@ -417,6 +418,10 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     if (compact || !walletId || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
     if (!(anchor instanceof HTMLAnchorElement) || anchor.target && anchor.target !== "_self") return;
+    rememberLink(anchor);
+  }
+  function rememberLink(anchor: HTMLAnchorElement) {
+    if (!walletId) return;
     const row = anchor.closest("li");
     const href = anchor.getAttribute("href");
     const saved: LedgerReturn = {
@@ -436,6 +441,24 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     if (transactionId && (anchor.hasAttribute("data-wallet-support") || rewardResult || entryResult || destination.pathname.startsWith("/items/"))) rememberLedgerSupportReturn(saved, transactionId, anchor.hasAttribute("data-wallet-support") || destination.searchParams.get("fromOrders") === "1" ? ordersFilter : undefined);
     if (anchor.hasAttribute("data-wallet-deposit") && row?.id.startsWith("transaction-")) rememberLedgerSupportReturn(saved, row.id.slice("transaction-".length));
   }
+  const rememberFollowedLink = useEffectEvent((event: Event) => {
+    const destination = (event as CustomEvent<string>).detail;
+    if (typeof destination !== "string") return;
+    // Match an actual link in this visitor's wallet. No click or form action
+    // is replayed, and the bookmark keeps this browser's own search text.
+    for (const link of listRef.current?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? []) {
+      if (link.origin === location.origin && sharedDestination(link.pathname + link.search + link.hash) === destination) {
+        rememberLink(link);
+        return;
+      }
+    }
+  });
+  useEffect(() => {
+    if (compact || !walletId) return;
+    const remember = (event: Event) => rememberFollowedLink(event);
+    window.addEventListener(followLedgerLink, remember);
+    return () => window.removeEventListener(followLedgerLink, remember);
+  }, [compact, walletId]);
   function applySearch(next: string) {
     window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
     setSharedMatches(null);

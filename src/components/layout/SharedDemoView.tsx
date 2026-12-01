@@ -31,6 +31,7 @@ import { PRODUCT_SHARE_EVENT } from "@/lib/sharing/product-share";
 import { clearPageChoice } from "@/lib/personal-demo/page-choice";
 import { CARD_SAVE_CONFIRMED } from "@/lib/payments/card-save-review";
 import { revealBelowHeader } from "@/lib/account/landing-position";
+import { followLedgerLink, transactionOriginHref } from "@/lib/wallet/ledger-return";
 import styles from "./personal-demo.module.css";
 
 // Only these read-only disclosures can open on the other screen. Every
@@ -163,6 +164,22 @@ function samePublishedView(message: ViewMessage | null, view: DemoView) {
   return message !== null && view.source === message.source && view.url === message.url &&
     view.surface === message.surface && (view.detail ?? "") === (message.detail ?? "") &&
     view.mark === message.mark && view.x === message.x && view.y === message.y;
+}
+
+function returnedToLedger(opened: URL, current: string, room: string) {
+  if (opened.pathname !== "/account/wallet" || sharedDestination(opened.pathname + opened.search + opened.hash) !== room) return false;
+  const landed = new URL(current, location.origin);
+  const transaction = landed.searchParams.get("transaction");
+  if (!transaction || landed.pathname !== "/account/wallet" || landed.searchParams.get("view") !== "history" ||
+      landed.searchParams.get("walletView") !== "1" || landed.hash !== "#transaction-" + transaction) return false;
+  if (opened.searchParams.has("rewardId")) {
+    const back = transactionOriginHref(Object.fromEntries(opened.searchParams));
+    return Boolean(back && sharedDestination(back) === current);
+  }
+  // A deposit receipt has a request key instead of a transaction id. The
+  // selected credit must link back to that exact receipt in this wallet.
+  const receipt = document.getElementById("transaction-" + transaction)?.querySelector<HTMLAnchorElement>("a[data-wallet-deposit]");
+  return opened.searchParams.has("deposit") && !!receipt && sharedDestination(receipt.pathname + receipt.search + receipt.hash) === room;
 }
 
 function submittedShoppingPage(event: Event) {
@@ -652,15 +669,22 @@ export function SharedDemoView({
         // The last presenter left. Seed the room from this remaining owner's screen.
         publish(url, panel, null);
       }
-      if (!seen && !lastRemote && remote?.surface === "page" && remote.url === url && panel === "updates" &&
+      if (!seen && !lastRemote && remote?.surface === "page" &&
           state.following && !state.paused && !localReview()) {
         const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-        if (navigation?.type === "reload" && new URL(navigation.name).pathname === location.pathname) {
-          // The alert can be opened before this tab finishes reconnecting. The
-          // first snapshot of the underlying page predates that local choice.
-          seen = remote.seq;
-          lastSurface = "page";
-          localIntent = true;
+        if (navigation?.type === "reload") {
+          const opened = new URL(navigation.name);
+          if (remote.url === url && panel === "updates" && opened.pathname === location.pathname) {
+            // The first room snapshot can predate the alert opened during reload.
+            seen = remote.seq;
+            lastSurface = "page";
+            localIntent = true;
+          } else if (panel === "page" && returnedToLedger(opened, url, remote.url)) {
+            // Back to this transaction can finish before sharing reconnects.
+            seen = remote.seq;
+            lastUrl = remote.url;
+            localIntent = true;
+          }
         }
       }
       lastRemote = remote;
@@ -832,6 +856,9 @@ export function SharedDemoView({
         if (navigating !== target.url) {
           navigating = target.url;
           navigateStarted = Date.now();
+          if (panel === "page" && location.pathname === "/account/wallet" && document.getElementById("wallet-transaction-list")) {
+            window.dispatchEvent(new CustomEvent(followLedgerLink, { detail: target.url }));
+          }
           if (panel === "filters" || panel === "categories" || panel === "retailers") {
             const accepted = !window.dispatchEvent(new CustomEvent("zl-demo-leave-browse-panel", { detail: target.url, cancelable: true }));
             if (accepted) return;
