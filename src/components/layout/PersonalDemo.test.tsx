@@ -1101,12 +1101,14 @@ test.each(["reload", "different page", "other wallet", "new visit", "private dra
 const guestSelections = {
   share: ["/account/favorites?tab=shared", "/account/favorites?share=11111111-1111-4111-8111-111111111111&tab=shared"],
   item: ["/account/favorites", "/account/favorites?item=nike-court-shot-shoes"],
+  available: ["/account/favorites?tab=shared&view=declined", "/account/favorites?tab=shared"],
+  favorites: ["/account/favorites?tab=shared&view=declined", "/account/favorites"],
   filter: ["/account/notifications?filter=action#notification-tickets-filters", "/account/notifications?filter=crew#notification-tickets-filters"],
 } as const;
 
-test.each(["share", "item", "notification filter", "friend moved", "guest went back"])("an early guest selection before the first room read (%s)", async scenario => {
+test.each(["share", "item", "available", "favorites", "notification filter", "friend moved", "guest went back"])("an early guest selection before the first room read (%s)", async scenario => {
   const filter = scenario === "notification filter";
-  const [list, detail] = guestSelections[filter ? "filter" : scenario === "item" ? "item" : "share"];
+  const [list, detail] = scenario in guestSelections ? guestSelections[scenario as keyof typeof guestSelections] : guestSelections[filter ? "filter" : "share"];
   const room: DemoView = { source: "owner", seq: 12, url: scenario === "friend moved" ? "/browse" : list,
     surface: "page", mark: "", x: 500, y: 500 };
   history.replaceState({}, "", list);

@@ -120,12 +120,11 @@ function roomShowsSelectionOrigin(room: DemoView) {
     return typeof previous === "string" && sharedDestination(previous) === room.url && room.url !== here();
   }
   if (location.pathname !== "/account/favorites") return false;
-  // On the first tap after joining, the server can still be showing the very
-  // list that opened this prize. Keep the tap only while both ends match.
-  const selected = new URLSearchParams(location.search);
+  // A visitor can change a list, filter, or prize before the first room read.
+  // Keep that choice only when the room is still at its exact starting point.
   const list = history.state?.zeroLossPreviousFavorites;
-  return (selected.has("share") || selected.has("item")) && typeof list === "string" &&
-    list.split("?")[0] === "/account/favorites" && sharedDestination(list) === room.url.split("#")[0];
+  const previous = typeof list === "string" && list.split("?")[0] === "/account/favorites" && sharedDestination(list);
+  return Boolean(previous && previous !== here() && previous === room.url.split("#")[0]);
 }
 function markerId(el: HTMLElement) {
   if (el.hasAttribute("data-demo-add-more-funds")) return "addfunds";

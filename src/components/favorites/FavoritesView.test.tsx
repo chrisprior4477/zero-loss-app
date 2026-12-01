@@ -77,6 +77,19 @@ test("personal favorites are the default and the two tabs replace the introducto
   expect(screen.getByText("From Alex")).toBeTruthy(); expect(window.location.search).toBe("?tab=shared"); expect(mocks.toggle).not.toHaveBeenCalled();
   expect(push).toHaveBeenLastCalledWith({ zeroLossPreviousFavorites: "/account/favorites" }, "", "/account/favorites?tab=shared"); push.mockRestore();
 });
+test.each([true, false])("list choices signal the exact destination only in a personal demo (demo=%s)", demo => {
+  render(<PersonalDemoSession active={demo}><FavoritesView availability={null} initialAlerts={{}} emailEnabled initialShares={[share]} /></PersonalDemoSession>);
+  const tabs = screen.getByRole("tablist");
+  fireEvent.click(screen.getByRole("tab", { name: /Shared with You/ }));
+  expect(tabs.dataset.demoPickedView).toBe(demo ? "/account/favorites?tab=shared" : undefined);
+  fireEvent.click(screen.getByRole("button", { name: /Declined/ }));
+  expect(tabs.dataset.demoPickedView).toBe(demo ? "/account/favorites?tab=shared&view=declined" : undefined);
+  fireEvent.click(screen.getByRole("button", { name: /Available/ }));
+  expect(tabs.dataset.demoPickedView).toBe(demo ? "/account/favorites?tab=shared" : undefined);
+  fireEvent.click(screen.getByRole("tab", { name: /Your Favorites/ }));
+  expect(tabs.dataset.demoPickedView).toBe(demo ? "/account/favorites" : undefined);
+});
+
 test("declining moves the shared card to Declined and never changes personal favorites", async () => {
   window.history.replaceState({}, "", "/account/favorites?tab=shared");
   show({ initialTab: "shared" }); fireEvent.click(screen.getByRole("button", { name: /View prize/ }));

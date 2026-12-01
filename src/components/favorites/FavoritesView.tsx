@@ -66,6 +66,9 @@ function favoritesLocationKey(url: URL) {
   query.sort();
   return url.pathname + (query.size ? "?" + query : "");
 }
+function replaceFavoritesLocation(href: string) {
+  if (new URL(href, window.location.origin).href !== window.location.href) window.history.replaceState(null, "", href);
+}
 function pushFavoritesLocation(href: string, position?: ListPosition) {
   window.history.pushState({
     zeroLossPreviousFavorites: favoritesLocationKey(new URL(window.location.href)),
@@ -230,11 +233,10 @@ export function FavoritesView({ accountId, availability, hiddenSlugs, notificati
       return remaining.length === Object.keys(current).length ? current : Object.fromEntries(remaining);
     });
   }, [initialAlerts, alertsReadAt, alertOverrides]);
-  // Let Next.js copy its internal state so a server action keeps the active tab URL.
-  function location(href: string, push = false) {
+  function pushSelection(href: string, position?: ListPosition) {
     if (new URL(href, window.location.origin).href === window.location.href) return;
-    if (push) pushFavoritesLocation(href);
-    else window.history.replaceState(null, "", href);
+    if (personalDemo && tabs.current) tabs.current.dataset.demoPickedView = href;
+    pushFavoritesLocation(href, position);
   }
   function revealHeading() { requestAnimationFrame(() => document.getElementById("saved-items-heading")?.scrollIntoView?.({ block: "start", behavior: "instant" })); }
   const lastSavedDetail = useRef<string | null>(null);
@@ -249,25 +251,25 @@ export function FavoritesView({ accountId, availability, hiddenSlugs, notificati
     setSelected(null);
     setSkipFreshLanding(true);
     setMessage("Removed from Favorites.");
-    location(favoritesHref(favoriteFilter));
+    replaceFavoritesLocation(favoritesHref(favoriteFilter));
     revealHeading();
   }, [available, favoriteFilter, savedSlugs, selection?.slug, slugs, tab]);
   function chooseTab(next: "favorites" | "shared") {
     clearListFeedback();
     listPosition.current = null;
     setSkipFreshLanding(false);
-    setTab(next); setSelected(null); setMessage(""); location(next === "shared" ? savedShareHref(undefined, sharedView) : favoritesHref(favoriteFilter), true);
+    setTab(next); setSelected(null); setMessage(""); pushSelection(next === "shared" ? savedShareHref(undefined, sharedView) : favoritesHref(favoriteFilter));
     revealHeading();
   }
   function chooseFavoriteFilter(next: FavoriteFilter) {
     setFavoriteFilter(next);
-    if (next !== favoriteFilter) location(favoritesHref(next), true);
+    if (next !== favoriteFilter) pushSelection(favoritesHref(next));
   }
   function chooseSharedView(next: SharedView) {
     clearListFeedback();
     listPosition.current = null;
     setSharedView(next); setSelected(null); setMessage("");
-    location(savedShareHref(undefined, next), true);
+    pushSelection(savedShareHref(undefined, next));
   }
   function isViewingShare(id: string) {
     return window.location.pathname === "/account/favorites" && new URLSearchParams(window.location.search).get("share")?.toLowerCase() === id;
@@ -391,8 +393,7 @@ export function FavoritesView({ accountId, availability, hiddenSlugs, notificati
     setSelected(shareId ? { shareId } : { slug }); setMessage("");
     // Keep the list in history; Next.js copies its router state into this entry.
     const href = shareId ? savedShareHref(shareId, sharedView) : favoritesHref(favoriteFilter, slug);
-    if (personalDemo && tabs.current) tabs.current.dataset.demoPickedView = href;
-    pushFavoritesLocation(href, listPosition.current);
+    pushSelection(href, listPosition.current);
     if (shareId) void setReceivedProductState(shareId, "viewed").then(result => applyShareResult(shareId, result, true))
       .catch(() => { if (isViewingShare(shareId)) setMessage("The item is available, but its viewed status could not be saved."); });
   }
@@ -427,7 +428,7 @@ export function FavoritesView({ accountId, availability, hiddenSlugs, notificati
     setSelected(null);
     if (message) setMessage(message);
     if (tab === "shared") setSharedView(nextView);
-    location(href);
+    replaceFavoritesLocation(href);
     restoreListPosition(target, productReturn?.top, productReturn?.artwork);
   }
   async function changeShare(share: SavedProductShare, state: "declined" | "restore", checkOnly = false) {
@@ -455,7 +456,7 @@ export function FavoritesView({ accountId, availability, hiddenSlugs, notificati
         if (latest && latest.declinedAt !== result.declinedAt) {
           if (window.location.href === previewHref) {
             setSharedView(latest.declinedAt ? "declined" : "available");
-            location(savedShareHref(share.id, latest.declinedAt ? "declined" : "available"));
+            replaceFavoritesLocation(savedShareHref(share.id, latest.declinedAt ? "declined" : "available"));
           }
           setShareOverrides(current => ({ ...current, [share.id]: { declinedAt: latest.declinedAt, viewedAt: latest.viewedAt } }));
           setMessage("This share was updated in another tab.");
