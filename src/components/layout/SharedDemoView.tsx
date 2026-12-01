@@ -439,7 +439,7 @@ export function SharedDemoView({
         return;
       const el = event.target.closest<HTMLElement>(targets);
       if (!el) return;
-      if (el.matches('dialog[open] button[aria-label="Close browse options"]') && waitingBehindBrowsePicker()) return;
+      if (el.matches('button[aria-label="Close browse options"]') && waitingBehindBrowsePicker()) return;
       // The first + opens a private explanation. Only accepting it changes the count.
       if (location.pathname.startsWith("/items/") && el.matches('fieldset[data-demo-page-detail] button[aria-haspopup="dialog"]')) return;
       cardReceiptUntil = 0;
@@ -614,8 +614,10 @@ export function SharedDemoView({
       back();
     }
     function key(event: KeyboardEvent) {
+      // Closing a native dialog can unmount it during this same key event.
+      // The held destination still belongs to the friend after focus returns.
       if (event.target instanceof Element && waitingBehindBrowsePicker() &&
-          (event.key === "Escape" && event.target.closest("dialog[open]") ||
+          (event.key === "Escape" ||
            event.key === "Enter" && event.target.closest('button[aria-label="Close browse options"]'))) return;
       if (!localReview() && event.isTrusted && (event.key === "Escape" || event.key === "Enter")) back();
     }

@@ -450,7 +450,7 @@ test.each([
   } finally { sessionStorage.removeItem(key); visible.mockRestore(); navigation.mockRestore(); vi.useRealTimers(); }
 });
 
-test.each(["close", "escape", "back", "enter"])("dismissing a focused retailer picker with %s follows the friend's chosen results", async action => {
+test.each(["close", "escape", "back", "enter", "closed escape", "closed click"])("dismissing a focused retailer picker with %s follows the friend's chosen results", async action => {
   const url = "/browse?q=Sony", chosen = "/browse?q=Sony&retailer=Publix#search-results";
   history.replaceState({}, "", url);
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
@@ -481,9 +481,15 @@ test.each(["close", "escape", "back", "enter"])("dismissing a focused retailer p
     page.rerender(tree(next, true));
     await act(() => vi.advanceTimersByTimeAsync(200));
     expect(router.push).not.toHaveBeenCalled();
-    if (action === "close") trusted("click", close, { button: 0 });
+    // A dialog's capture handler can close it before the document sees the same event.
+    if (action.startsWith("closed ")) {
+      input.closest("dialog")!.removeAttribute("open");
+      page.rerender(tree(next, false));
+    }
+    if (action === "close" || action === "closed click") trusted("click", close, { button: 0 });
     else if (action === "back") fireEvent.popState(window);
-    else trusted("keydown", action === "escape" ? input : close, { key: action === "escape" ? "Escape" : "Enter" });
+    else if (action.endsWith("escape")) trusted("keydown", input, { key: "Escape" });
+    else trusted("keydown", close, { key: "Enter" });
     input.blur();
     page.rerender(tree(next, false));
     await act(() => vi.advanceTimersByTimeAsync(200));
