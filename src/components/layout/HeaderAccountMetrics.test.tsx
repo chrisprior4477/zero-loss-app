@@ -31,6 +31,14 @@ test("the fit marker follows balance updates in both directions without changing
   expect(wallet.textContent).toBe("$999.99");
 });
 
+test("an unavailable session offers recovery and a verified signed-out session offers sign-in", () => {
+  const view = render(<HeaderAccountMetrics accountUnavailable isSignedIn={false} liveBalance={null} activityState={activityState} />);
+  expect(screen.getByRole("button", { name: "Retry account connection" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull();
+  view.rerender(<HeaderAccountMetrics isSignedIn={false} liveBalance={null} activityState={activityState} />);
+  expect(screen.getByRole("link", { name: "Sign in" })).toBeTruthy();
+});
+
 test("signed-out headers never enable balance fitting", () => {
   const { container } = render(<HeaderAccountMetrics isSignedIn={false} liveBalance="$1000" activityState={activityState} />);
   expect(container.querySelector("[data-header-large-balance]")).toBeNull();

@@ -1,3 +1,4 @@
+import { AccountSessionRetry } from "@/components/account/AccountSessionRetry";
 import { HelpLandingScroll } from "@/components/help/HelpLandingScroll";
 import { SharedProductControls } from "@/components/product/SharedProductControls";
 import { shareUuid } from "@/lib/sharing/saved-shares";
@@ -64,7 +65,7 @@ export default async function ItemPage({ params, searchParams }: PageProps) {
     }
     permanentRedirect(`/items/${product.slug}${params.size ? `?${params}` : ""}${repeatedQuantity ? "#enter-entry" : ""}`);
   }
-  const { account, availability, hidden, unavailable, unverifiedSlugs } = await getShoppingCatalog();
+  const { account, accountUnavailable, availability, hidden, unavailable, unverifiedSlugs } = await getShoppingCatalog();
   const savedResult = resolvedProductDestination(account?.activity, product.slug);
   const hiddenPool = hidden.has(product.slug);
   const current = availability?.[product.slug];
@@ -84,6 +85,7 @@ export default async function ItemPage({ params, searchParams }: PageProps) {
     : { ready: true, requestId: null };
   // A holder of the last ticket still needs the existing confirm and undo controls.
   if (hiddenPool && ((!unavailable && !unverifiedSlugs?.has(product.slug)) || savedResult) && requestHead.ready && !requestHead.validating) {
+    if (accountUnavailable) return <AccountSessionRetry />;
     if (savedResult) {
       const origin = transactionOriginParams(query);
       const destination = new URL(savedResult.href, "https://navigation.invalid");
@@ -131,7 +133,7 @@ export default async function ItemPage({ params, searchParams }: PageProps) {
   const isGiftCardOffering = /gift card|shopping reward/i.test(product.title);
   const entryPrice = current ? current.entryPriceCents / 100 : product.entryPrice;
   const participationPanel = (
-    <DemoParticipationPanel ownerId={account?.userId} compact key={account?.personalDemo ? `${selectionKey}:${account.userId}` : selectionKey} productSlug={product.slug} shareToken={shareToken} browseReturnHref={query.from === undefined && !transactionReturn ? undefined : browseReturnHref} requestKey={randomUUID()} requestHead={requestHead} productTitle={product.title} retailer={product.retailer} productValue={product.value} entryPrice={entryPrice} sold={current?.sold ?? product.sold} capacity={current?.capacity ?? product.capacity} initialQuantity={initialQuantity} bookmarkedQuantityMessage={bookmarkedQuantityMessage} availabilityConfirmed={Boolean(current)} balanceLabel={account?.balanceLabel ?? "Sign in to view"} balanceCents={account?.wallet?.balanceCents ?? null} isDemoWallet={account?.wallet?.scope === "demo"} isPreviewExperience={isPreviewDataEnvironment()} isSignedIn={Boolean(account)} highlightAfterFunding={query.funded === "1"} extraEntryExplainerAcknowledged={account?.extraEntryExplainerAcknowledged} signedOutCompact={!account} />
+    <DemoParticipationPanel ownerId={account?.userId} accountUnavailable={accountUnavailable} compact key={account?.personalDemo ? `${selectionKey}:${account.userId}` : selectionKey} productSlug={product.slug} shareToken={shareToken} browseReturnHref={query.from === undefined && !transactionReturn ? undefined : browseReturnHref} requestKey={randomUUID()} requestHead={requestHead} productTitle={product.title} retailer={product.retailer} productValue={product.value} entryPrice={entryPrice} sold={current?.sold ?? product.sold} capacity={current?.capacity ?? product.capacity} initialQuantity={initialQuantity} bookmarkedQuantityMessage={bookmarkedQuantityMessage} availabilityConfirmed={Boolean(current)} balanceLabel={account?.balanceLabel ?? "Sign in to view"} balanceCents={account?.wallet?.balanceCents ?? null} isDemoWallet={account?.wallet?.scope === "demo"} isPreviewExperience={isPreviewDataEnvironment()} isSignedIn={Boolean(account)} highlightAfterFunding={query.funded === "1"} extraEntryExplainerAcknowledged={account?.extraEntryExplainerAcknowledged} signedOutCompact={!account} />
   );
   const productDetails = (
     <section className={entryStyles.productInfoContent} aria-label={`${product.title} information`}>

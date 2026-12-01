@@ -1,5 +1,6 @@
 "use client";
 
+import { AccountReadRetryButton } from "@/components/account/AccountReadRetryButton";
 import { remainingEntryUndoMilliseconds } from "@/lib/entries/request";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -52,6 +53,7 @@ type Props = {
   isDemoWallet?: boolean;
   isPreviewExperience?: boolean;
   isSignedIn?: boolean;
+  accountUnavailable?: boolean;
   highlightAfterFunding?: boolean;
   extraEntryExplainerAcknowledged?: boolean;
   signedOutCompact?: boolean;
@@ -79,6 +81,7 @@ export function DemoParticipationPanel({
   isDemoWallet = false,
   isPreviewExperience = false,
   isSignedIn = false,
+  accountUnavailable = false,
   highlightAfterFunding = false,
   extraEntryExplainerAcknowledged,
   signedOutCompact = false,
@@ -113,13 +116,15 @@ export function DemoParticipationPanel({
   const uncertain = state.status === "error" && state.code === "outcome_unknown";
   const awaitingReceipt = state.status === "request" && state.request.status === "pending" && requestReceipt?.requestId !== state.request.requestId;
   const entryBusy = pending || awaitingReceipt || state.status === "succeeded" || requestReceipt?.status === "pending";
-  const canAdjustQuantity = availabilityConfirmed && !entryBusy && !uncertain;
+  const personalDemo = usePersonalDemoSession();
+  // A prefetched product can still contain the guest form after the shell restores its demo.
+  const retryAccount = accountUnavailable || (personalDemo && !isSignedIn);
+  const canAdjustQuantity = availabilityConfirmed && !retryAccount && !entryBusy && !uncertain;
   const quantity = canAdjustQuantity ? Math.min(selectedQuantity, Math.max(1, remaining)) : selectedQuantity;
   const quantityReduced = quantity < selectedQuantity;
   const [typedLimit, setTypedLimit] = useState<number | null>(null);
   const [adjustedQuantity, setAdjustedQuantity] = useState<{ requested: number; available: number } | null>(null);
   const [additionalEntryNoticeOpen, setAdditionalEntryNoticeOpen] = useState(false);
-  const personalDemo = usePersonalDemoSession();
   const explanationVisit = useRef(0);
   const requestedQuantity = useRef<number | null>(null);
   const quantityTyped = useRef(false);
@@ -530,7 +535,7 @@ export function DemoParticipationPanel({
   const resetButton = isPreviewExperience && isDemoWallet && isSignedIn && (skipFutureExplainer || compact) ? <button type="button" onClick={() => void resetExplanation()} disabled={preferenceSaving || preferenceResetting} className={`${compact ? compactStyles.reset : "mt-1"} inline-block text-xs font-semibold text-cyan-300 underline underline-offset-2 hover:text-cyan-100 disabled:opacity-60`}>{preferenceResetting ? "Resetting…" : "Reset Entry Toast"}</button> : null;
 
   return (
-    <aside id="enter-entry" tabIndex={-1} className={compact ? compactStyles.panel : `scroll-mt-[calc(var(--site-header-height,163px)+17px)] rounded-2xl border border-cyan-300/30 bg-[#001b3d] p-4 shadow-[0_24px_70px_rgba(0,0,0,.24)] sm:p-5 md:scroll-mt-32 ${signedOutCompact && !isSignedIn ? "mt-0" : "mt-3"}`}>
+    <aside id="enter-entry" data-account-session-retry={retryAccount || undefined} tabIndex={-1} className={compact ? compactStyles.panel : `scroll-mt-[calc(var(--site-header-height,163px)+17px)] rounded-2xl border border-cyan-300/30 bg-[#001b3d] p-4 shadow-[0_24px_70px_rgba(0,0,0,.24)] sm:p-5 md:scroll-mt-32 ${signedOutCompact && !isSignedIn ? "mt-0" : "mt-3"}`}>
       {compact ? <>
         <div className={compactStyles.price}><strong>${entryPrice.toFixed(2)}</strong><span>per entry</span></div>
         <div className={compactStyles.progress}>
@@ -564,7 +569,7 @@ export function DemoParticipationPanel({
           <strong className="block text-[#8aff6f]">{selectedTicketsToast} tickets selected</strong>
           <span>Separate chances. Nothing is entered until you press Enter for ${(selectedTicketsToast * entryPrice).toFixed(2)}.</span>
         </div> : null}
-        <fieldset disabled={uncertain || !availabilityConfirmed} data-demo-page-detail={canAdjustQuantity && invalidQuantity === null ? entrySelectionMark(quantity, totalCents) ?? undefined : undefined} data-testid="entry-quantity-ticket" className={`${quantityTicketStyles.ticket} ${compact ? compactStyles.quantity : ""}`}>
+        <fieldset disabled={retryAccount || uncertain || !availabilityConfirmed} data-demo-page-detail={canAdjustQuantity && invalidQuantity === null ? entrySelectionMark(quantity, totalCents) ?? undefined : undefined} data-testid="entry-quantity-ticket" className={`${quantityTicketStyles.ticket} ${compact ? compactStyles.quantity : ""}`}>
           <p className={quantityTicketStyles.label}>Add extra entries</p>
           <div className="flex shrink-0 items-center gap-2">
             <button type="button" onClick={() => { const next = Math.max(1, quantity - 1); setInvalidQuantity(null); chooseQuantity(next); setSelectedTicketsToast(null); setAdjustedQuantity(null); setTypedLimit(null); }} disabled={quantity === 1 || entryBusy} className="grid h-10 w-10 place-items-center rounded-full border border-[#91b2cf] text-xl transition hover:border-[#0b1940] hover:bg-white disabled:cursor-not-allowed disabled:opacity-35" aria-label="Remove one entry">−</button>
@@ -616,6 +621,8 @@ export function DemoParticipationPanel({
         <p role="status" className="mt-3 text-sm">Checking your reserved entry… <button type="button" onClick={() => router.refresh()} className="font-bold text-cyan-300 underline">Refresh status</button></p>
       ) : remaining === 0 && !uncertain ? (
         <button type="button" disabled className="mt-3 w-full rounded-xl bg-[#0b668b] px-5 py-3 text-base font-extrabold text-white/60">No entries remaining</button>
+      ) : retryAccount ? (
+        <AccountReadRetryButton id="entry-action" label="Retry wallet connection" className={`${compact ? compactStyles.enter : "mt-3"} min-h-12 w-full rounded-xl bg-[#00b9ff] px-5 py-3 text-base font-extrabold text-[#00132e]`} />
       ) : isSignedIn ? (
         <form ref={entryFormRef} action={action} onSubmit={(event) => {
           setSelectedTicketsToast(null);
@@ -659,11 +666,11 @@ export function DemoParticipationPanel({
       )}
 
       <div className={`${compact ? compactStyles.wallet : signedOutCompact && !isSignedIn ? "mt-2" : "mt-3"} flex items-center justify-between gap-3 rounded-xl border border-white/10 px-3 py-2 text-xs sm:text-sm`}>
-        <span><span className="text-white/60">{isDemoWallet ? "Demo Playable Balance" : "Playable Balance"}</span> <strong className="ml-2" data-testid="product-wallet-balance">{balanceLabel}</strong></span>
-        <Link href={isSignedIn ? addFundsHref : `/login?next=${encodeURIComponent(addFundsHref)}&focus=email#login-form`} onClick={event => {
+        <span><span className="text-white/60">{isDemoWallet ? "Demo Playable Balance" : "Playable Balance"}</span> <strong className="ml-2" data-testid="product-wallet-balance">{retryAccount ? "Unavailable" : balanceLabel}</strong></span>
+        {retryAccount ? <span aria-disabled="true" className="font-bold text-white/60">Add funds</span> : <Link href={isSignedIn ? addFundsHref : `/login?next=${encodeURIComponent(addFundsHref)}&focus=email#login-form`} onClick={event => {
           if (invalidQuantity !== null) { event.preventDefault(); restoreDialogTrigger(entryQuantityRef.current, true); return; }
           if (fundingForEntry) rememberFundingEntry();
-        }} className="font-bold text-cyan-300 hover:text-cyan-100">Add funds</Link>
+        }} className="font-bold text-cyan-300 hover:text-cyan-100">Add funds</Link>}
       </div>
 
       {state.status !== "idle" && state.status !== "request" && !serverBalanceError ? (
@@ -676,7 +683,7 @@ export function DemoParticipationPanel({
 
       {showBalanceNotice ? <InsufficientBalanceToast quantity={quantity} totalCents={totalCents} balanceCents={serverBalanceError ? null : knownBalance} fundingHref={addFundsHref} onAddFunds={rememberFundingEntry} onClose={closeBalanceNotice} /> : null}
 
-      {additionalEntryNoticeOpen ? <ExtraEntryExplanation
+      {additionalEntryNoticeOpen && !retryAccount ? <ExtraEntryExplanation
         productTitle={productTitle} productValue={productValue} retailer={retailer} entryPrice={entryPrice}
         isSignedIn={isSignedIn} remember={rememberExplanation} saving={preferenceSaving || preferenceResetting} error={preferenceError}
         initialExpanded={expandedOnReturn} onExpandedChange={personalDemo ? setExpandedOnReturn : undefined}

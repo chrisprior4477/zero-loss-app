@@ -25,7 +25,7 @@ function indexDepartmentTopics() {
 let departmentTopics: ReturnType<typeof indexDepartmentTopics> | undefined;
 
 export async function SiteHeader() {
-  const { account, availability, hidden, unavailable } = await getShoppingCatalog();
+  const { account, accountUnavailable, availability, hidden, unavailable } = await getShoppingCatalog();
   const activityState = account?.activity ?? { isPreview: false, activity: [], activeCount: null, source: "unavailable" as const };
   const endingSoonItems = demoProducts.filter(product => !hidden.has(product.slug)).map((product) => {
     const current = availability?.[product.slug];
@@ -53,7 +53,7 @@ export async function SiteHeader() {
             priority
           />
         </Link>}
-      metrics={<HeaderAccountMetrics isSignedIn={Boolean(account)} liveBalance={account?.balanceLabel ?? null} activityState={activityState} />}
+      metrics={<HeaderAccountMetrics accountUnavailable={accountUnavailable} isSignedIn={Boolean(account)} liveBalance={account?.balanceLabel ?? null} activityState={activityState} />}
       accountMenu={<AccountDrawer
             key={account?.userId ?? "signed-out"}
             isSignedIn={Boolean(account)}

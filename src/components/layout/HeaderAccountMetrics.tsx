@@ -1,5 +1,6 @@
 "use client";
 
+import { AccountReadRetryButton } from "@/components/account/AccountReadRetryButton";
 import { HeaderNotifications } from "@/components/notifications/HeaderNotifications";
 import Link from "next/link";
 import { authNavigationHref, signInReturnPath } from "@/lib/auth/entry-return";
@@ -16,10 +17,12 @@ function CreditIcon() {
 
 export function HeaderAccountMetrics({
   isSignedIn,
+  accountUnavailable = false,
   liveBalance,
   activityState,
 }: {
   isSignedIn: boolean;
+  accountUnavailable?: boolean;
   liveBalance: string | null;
   activityState: AccountActivity;
 }) {
@@ -34,6 +37,10 @@ export function HeaderAccountMetrics({
   }
   const state = activityState;
   const walletFunding = useWalletFundingContext();
+
+  if (accountUnavailable) return <div data-header-auth className="flex items-center gap-2">
+    <AccountReadRetryButton label="Retry account connection" className="grid min-h-9 place-items-center rounded-full bg-cyan-300 px-3 text-xs font-black text-[#00132e] sm:px-4 sm:text-sm" />
+  </div>;
 
   if (!isSignedIn) {
     return (

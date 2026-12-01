@@ -8,8 +8,8 @@ import { HeaderAccountMetrics } from "@/components/layout/HeaderAccountMetrics";
 import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { readEntryIntent, saveEntryIntent } from "@/lib/entries/return-intent";
 import { readViewedProduct, rememberViewedProduct } from "@/lib/catalog/viewed-product";
-const actionMocks = vi.hoisted(() => ({ acknowledge: vi.fn(), reset: vi.fn(), enter: vi.fn(), list: vi.fn(), resolve: vi.fn(), confirm: vi.fn(), replace: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: actionMocks.replace, refresh: vi.fn() }) }));
+const actionMocks = vi.hoisted(() => ({ acknowledge: vi.fn(), reset: vi.fn(), enter: vi.fn(), list: vi.fn(), resolve: vi.fn(), confirm: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: actionMocks.replace, refresh: actionMocks.refresh }) }));
 vi.mock("@/lib/entries/actions", () => ({ createPreviewEntry: actionMocks.enter, listPendingEntryRequests: actionMocks.list, acknowledgeExtraEntryExplainer: actionMocks.acknowledge, resetExtraEntryExplainer: actionMocks.reset, resolvePendingEntryRequest: actionMocks.resolve, confirmPendingEntryRequest: actionMocks.confirm }));
 afterEach(() => { cleanup(); sessionStorage.clear(); vi.resetAllMocks(); vi.unstubAllGlobals(); Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal"); Reflect.deleteProperty(HTMLDialogElement.prototype, "close"); });
 beforeEach(() => {
@@ -358,6 +358,28 @@ test("product urgency follows counts and identifies a full pool", () => {
   rerender(<DemoParticipationPanel {...props} sold={20} capacity={20} />);
   expect(screen.getByText(/Pool full/)).toBeTruthy();
   expect(screen.getByText(/No entries left/)).toBeTruthy();
+});
+
+test.each([
+  { activeDemo: false, accountUnavailable: true },
+  { activeDemo: true, accountUnavailable: false },
+])("a temporarily unverified wallet retries the existing selection without starting sign-in ($activeDemo, $accountUnavailable)", ({ activeDemo, accountUnavailable }) => {
+  const panel = (recovered: boolean) => <PersonalDemoSession active={activeDemo}>
+    <DemoParticipationPanel {...props} initialQuantity={2} isSignedIn={recovered}
+      accountUnavailable={!recovered && accountUnavailable} balanceLabel={recovered ? "$4" : "Sign in to view"} />
+  </PersonalDemoSession>;
+  const { rerender, container } = render(panel(false));
+  expect(container.querySelector("[data-account-session-retry]")).toBeTruthy();
+  expect(screen.queryByRole("link", { name: /sign in|add funds/i })).toBeNull();
+  expect(screen.getByTestId("product-wallet-balance").textContent).toBe("Unavailable");
+  fireEvent.click(screen.getByRole("button", { name: "Retry wallet connection" }));
+  expect(actionMocks.refresh).toHaveBeenCalledTimes(1);
+  expect(actionMocks.enter).not.toHaveBeenCalled();
+  rerender(panel(true));
+  expect(container.querySelector("[data-account-session-retry]")).toBeNull();
+  expect(screen.getByRole("button", { name: "Enter for $2.00" })).toBeTruthy();
+  expect(screen.getByTestId("product-wallet-balance").textContent).toBe("$4");
+  expect(screen.getByRole("link", { name: "Add funds" }).getAttribute("href")).not.toContain("/login");
 });
 
 test("unavailable inventory offers refresh instead of accepting a purchase against sample counts", () => {

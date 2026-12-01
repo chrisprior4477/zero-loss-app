@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import ItemPage from "./page";
+import { AccountSessionRetry } from "@/components/account/AccountSessionRetry";
 import { storedActivityFixture } from "@/lib/account/activity.test-fixture";
 
 const mocks = vi.hoisted(() => ({ account: vi.fn(), availability: vi.fn(), requestHead: vi.fn() }));
@@ -9,11 +10,27 @@ vi.mock("@/lib/catalog/availability-reader", () => ({ getOfferingAvailabilityRep
 vi.mock("@/lib/entries/request-head", () => ({ getEntryRequestHead: mocks.requestHead }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("@/lib/sharing/receiving-reader", () => ({ getSharedProductContext: vi.fn(async () => null) }));
-vi.mock("@/components/product/DemoParticipationPanel", () => ({ DemoParticipationPanel: ({ browseReturnHref }: { browseReturnHref?: string }) => <div data-browse-return={browseReturnHref}>Entry form</div> }));
+vi.mock("@/components/product/DemoParticipationPanel", () => ({ DemoParticipationPanel: ({ browseReturnHref, accountUnavailable }: { browseReturnHref?: string; accountUnavailable?: boolean }) => <div data-browse-return={browseReturnHref} data-account-unavailable={accountUnavailable || undefined}>Entry form</div> }));
 vi.mock("@/components/product/ProductGallery", () => ({ ProductGallery: () => <div>Product gallery</div> }));
 vi.mock("@/components/product/GiftCardFulfillmentNotice", () => ({ GiftCardFulfillmentNotice: () => null, SignedOutRewardSummary: () => null }));
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+test("a failed account read reaches the product as unavailable", async () => {
+  const slug = "instax-mini-12-camera";
+  mocks.account.mockResolvedValue("unavailable");
+  mocks.availability.mockResolvedValue({ [slug]: { capacity: 300, sold: 150, remaining: 150, entryPriceCents: 100 } });
+  render(await ItemPage({ params: Promise.resolve({ id: slug }), searchParams: Promise.resolve({}) }));
+  expect(screen.getByText("Entry form").getAttribute("data-account-unavailable")).toBe("true");
+});
+
+test("a closed offering waits for the wallet lookup before sending the holder away from a saved result", async () => {
+  const slug = "instax-mini-12-camera";
+  mocks.account.mockResolvedValue("unavailable");
+  mocks.availability.mockResolvedValue({ [slug]: { capacity: 300, sold: 300, remaining: 0, entryPriceCents: 100 } });
+  const page = await ItemPage({ params: Promise.resolve({ id: slug }), searchParams: Promise.resolve({}) });
+  expect(page.type).toBe(AccountSessionRetry);
+});
 
 test("the product passes the same validated shopping destination to entry and Back controls", async () => {
   const from = "/browse?category=electronics&sort=fewest-left";
