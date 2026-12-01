@@ -112,6 +112,35 @@ test("an explicit return reveals an alert beyond the first batch, even after it 
   expect(scrollTo).toHaveBeenCalled();
 });
 
+test.each([[280, 400, 1092], [50, 890, 1142]])("an exact alert return keeps its description and action in view when space permits (%i, %i)", (rowTop, linkBottom, expectedTop) => {
+  const url = href + "?filter=orders&notice=order-0#notification-tickets-filters";
+  window.history.replaceState({}, "", url);
+  vi.stubGlobal("innerHeight", 710);
+  const page = render(<PersonalDemoSession active><header className="sticky" /><Page /></PersonalDemoSession>);
+  const rect = (top: number, bottom: number) => ({ top, bottom } as DOMRect);
+  vi.spyOn(page.container.querySelector("header")!, "getBoundingClientRect").mockReturnValue(rect(0, 120));
+  const link = document.getElementById("notification-link-order-0")!;
+  vi.spyOn(link, "getBoundingClientRect").mockReturnValue(rect(linkBottom - 40, linkBottom));
+  vi.spyOn(link.closest("article")!, "getBoundingClientRect").mockReturnValue(rect(rowTop, linkBottom + 10));
+  flush();
+  expect(scrollTo).toHaveBeenLastCalledWith({ top: expectedTop, behavior: "instant" });
+  expect(document.activeElement).toBe(link);
+});
+
+test("returning to the same alert after trying a different filter restores its action again", () => {
+  const exact = href + "?filter=orders&notice=order-0#notification-tickets-filters";
+  window.history.replaceState({}, "", exact);
+  render(<PersonalDemoSession active><Page /></PersonalDemoSession>);
+  flush();
+  expect(document.activeElement?.id).toBe("notification-link-order-0");
+  fireEvent.click(screen.getByRole("button", { name: /Activity2/ }));
+  flush();
+  window.history.replaceState({}, "", exact);
+  act(() => window.dispatchEvent(new PopStateEvent("popstate")));
+  flush();
+  expect(document.activeElement?.id).toBe("notification-link-order-0");
+});
+
 test("order Back preserves the category, expanded batches, internal scroll and page position", () => {
   const { page, saved, link } = depart();
   expect(saved.frameworkState).toBe("keep");

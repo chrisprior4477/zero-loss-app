@@ -180,8 +180,12 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
   const movedNotice = focusedNotice && noticeIndex < 0 ? enabledNotifications.find(notice => notice.id === focusedNotice) : undefined;
   const incompleteFeed = !preferencesKnown || !(live?.activityAvailable ?? activityAvailable) || !(live?.walletAvailable ?? walletAvailable) || !(live?.crewAvailable ?? crewAvailable) || !(live?.ordersAvailable ?? ordersAvailable) || (supportEnabled && !(live?.supportAvailable ?? supportAvailable));
   useEffect(() => {
-    if (!focusedNotice || focusedReturn.current === focusedNotice) return;
+    if (!focusedNotice) {
+      focusedReturn.current = undefined;
+      return;
+    }
     if (noticeIndex < 0) {
+      focusedReturn.current = undefined;
       const frame = requestAnimationFrame(() => {
         if (!noticeFallback.current) return;
         revealBelowHeader(noticeFallback.current);
@@ -189,6 +193,7 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
       });
       return () => cancelAnimationFrame(frame);
     }
+    if (focusedReturn.current === focusedNotice) return;
     if (noticeIndex >= batches.end) {
       restoreRange(0, Math.ceil((noticeIndex + 1) / groupsPerPage) * groupsPerPage);
       return;
@@ -198,7 +203,10 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
       if (!link) return;
       focusedReturn.current = focusedNotice;
       const header = document.querySelector("header.sticky")?.getBoundingClientRect().bottom ?? 0;
-      window.scrollTo({ top: Math.max(0, window.scrollY + link.getBoundingClientRect().top - header - 18), behavior: "instant" });
+      const row = link.closest("li, article") ?? link;
+      const viewport = window.visualViewport?.height ?? window.innerHeight;
+      const offset = Math.max(row.getBoundingClientRect().top - header - 18, link.getBoundingClientRect().bottom - viewport + 12);
+      window.scrollTo({ top: Math.max(0, window.scrollY + offset), behavior: "instant" });
       link.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
@@ -279,6 +287,9 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
       setExpandedGroups(saved.expandedGroups);
       restoreRange(saved.start, saved.size);
       cancelScroll();
+      // Let the exact row position itself. A bookmark for a different link
+      // still restores the shopper's place when they use browser Back.
+      if (validNotice(notice) && (!saved.linkId || saved.linkId === "notification-link-" + encodeURIComponent(notice))) return;
       interrupted = false;
       const align = () => {
         if (interrupted || window.location.href !== saved.href) return;
