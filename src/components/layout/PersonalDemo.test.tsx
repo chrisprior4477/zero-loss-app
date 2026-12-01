@@ -1106,6 +1106,29 @@ const guestSelections = {
   filter: ["/account/notifications?filter=action#notification-tickets-filters", "/account/notifications?filter=crew#notification-tickets-filters"],
 } as const;
 
+test.each([
+  [guestSelections.share[1], guestSelections.share[0], false],
+  [guestSelections.share[1] + "&view=declined", "/account/favorites?tab=shared&view=declined", false],
+  [guestSelections.item[1], guestSelections.item[0], true],
+  [guestSelections.item[1], "/account/favorites?tab=shared", false],
+])("a guest returning from a freshly reloaded saved prize follows the matching list (%s to %s, late=%s)", async (detail, list, late) => {
+  history.replaceState({}, "", late ? detail : list);
+  vi.useFakeTimers();
+  const timing = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: location.origin + detail, type: "reload" }] as PerformanceNavigationTiming[]);
+  const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 13 }));
+  const room: DemoView = { source: "friend", seq: 12, url: detail, surface: "page", mark: "", x: 500, y: 500 };
+  try {
+    render(<SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={room} />);
+    if (late) {
+      await act(() => vi.advanceTimersByTimeAsync(250));
+      history.replaceState({}, "", list);
+    }
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    if (detail === guestSelections.item[1] && list !== guestSelections.item[0]) expect(send).not.toHaveBeenCalled();
+    else expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: list, baseSeq: 12 }));
+  } finally { timing.mockRestore(); vi.useRealTimers(); }
+});
+
 test.each(["share", "item", "available", "favorites", "notification filter", "friend moved", "guest went back"])("an early guest selection before the first room read (%s)", async scenario => {
   const filter = scenario === "notification filter";
   const [list, detail] = scenario in guestSelections ? guestSelections[scenario as keyof typeof guestSelections] : guestSelections[filter ? "filter" : "share"];

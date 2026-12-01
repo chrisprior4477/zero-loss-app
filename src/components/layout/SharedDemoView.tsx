@@ -30,6 +30,7 @@ import {
 import { rememberHomeCrewPick, rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import { productBrowseReturnHref } from "@/lib/catalog/product-return";
 import { PRODUCT_SHARE_EVENT } from "@/lib/sharing/product-share";
+import { savedShareHref } from "@/lib/sharing/saved-shares";
 import { clearPageChoice } from "@/lib/personal-demo/page-choice";
 import { CARD_SAVE_CONFIRMED } from "@/lib/payments/card-save-review";
 import { revealBelowHeader } from "@/lib/account/landing-position";
@@ -182,6 +183,12 @@ function samePublishedView(message: ViewMessage | null, view: DemoView) {
 
 function returnedFromDetail(opened: URL, current: string, room: string) {
   if (opened.origin !== location.origin || sharedDestination(opened.pathname + opened.search + opened.hash) !== room) return false;
+  if (opened.pathname === "/account/favorites") {
+    if (opened.searchParams.get("tab") === "shared" && opened.searchParams.has("share")) {
+      return current === savedShareHref(undefined, opened.searchParams.get("view") === "declined" ? "declined" : "available");
+    }
+    return opened.searchParams.has("item") && current === (opened.searchParams.get("watch") === "1" ? "/account/favorites?watch=1" : "/account/favorites");
+  }
   if (opened.pathname.startsWith("/items/")) {
     const back = transactionOriginHref(Object.fromEntries(opened.searchParams)) ?? productBrowseReturnHref(opened.searchParams.get("from"));
     return sharedDestination(back) === current;
@@ -739,6 +746,7 @@ export function SharedDemoView({
         if (navigation?.type === "reload") {
           const opened = new URL(navigation.name);
           const walletReceipt = opened.pathname === "/account/wallet" && (opened.searchParams.has("rewardId") || opened.searchParams.has("deposit"));
+          const savedPrize = opened.pathname === "/account/favorites" && (opened.searchParams.has("share") || opened.searchParams.has("item"));
           const shoppingPanel = opened.pathname.startsWith("/items/") && panel === "info" ||
             opened.pathname === "/browse" && (panel === "filters" || panel === "categories" || panel === "retailers");
           const sameView = !handoff?.view || (handoff.previous === url && handoff.view.seq === remote.seq && handoff.view.source === remote.source);
@@ -747,7 +755,7 @@ export function SharedDemoView({
             seen = remote.seq;
             lastSurface = "page";
             localIntent = true;
-          } else if ((opened.pathname.startsWith("/items/") || walletReceipt) &&
+          } else if ((opened.pathname.startsWith("/items/") || walletReceipt || savedPrize) &&
               remote.url === sharedDestination(opened.pathname + opened.search + opened.hash)) {
             reloadedDetail = { opened, view: remote };
           }
