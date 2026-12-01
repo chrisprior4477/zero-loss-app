@@ -328,10 +328,13 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       const detachOldWallet = returning || ended || walletChanged;
       if (previous?.code === data.code && previous.sharing && !data.sharing && action === "state")
         setCopied(last => last?.personal ? { personal: true, manual: null, expired: true } : last);
-      if (returning) {
-        try { sessionStorage.setItem(returnNoticeKey, JSON.stringify({ code: data.code, action, at: Date.now() })); } catch {}
+      // A host can visit another wallet while their own guests keep shopping.
+      // Rejoin the guests' page even if the other host ended the visit.
+      const resumingGuests = data.guests > 0 && (returning || ended);
+      if (returning || (walletChanged && resumingGuests)) {
+        try { sessionStorage.setItem(returnNoticeKey, JSON.stringify({ code: data.code, action: ended ? "ended" : action, at: Date.now() })); } catch {}
       }
-      if (returning && data.guests > 0) setResumedRoom(data.code);
+      if (resumingGuests) setResumedRoom(data.code);
       else if (walletChanged || !data.guests) setResumedRoom(null);
       if (detachOldWallet && location.pathname === "/support" && location.search) {
         document.body.inert = true;
@@ -429,7 +432,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             if (returned.action === "own") {
               setPanel("menu");
               setMessage("Your own demo is ready.");
-            } else showFunds("You’re back in your own demo · " + data.code + ".");
+            } else if (returned.action !== "ended") showFunds("You’re back in your own demo · " + data.code + ".");
           }
         } catch {}
       }
@@ -1273,7 +1276,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                   Your own demo <b>{demo.code}</b> · <b>{money(demo.balance)}</b>
                 </p>
                 <button disabled={busy} onClick={() => void act("ack", "", "")}>
-                  {demo.balance || demo.revision ? "Continue with my demo" : "Start my own demo"}
+                  {demo.balance || demo.revision || demo.guests > 0 || demo.paired ? "Continue with my demo" : "Start my own demo"}
                 </button>
               </>
             )}

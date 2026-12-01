@@ -1318,13 +1318,13 @@ test("pasting the four-digit tab label or a spaced code preserves its leading ze
   expect(screen.getByRole("button", { name: "Continue" }).hasAttribute("disabled")).toBe(false);
 });
 
-test("returning to an original demo after a full navigation rejoins its guest's current product", async () => {
+test.each(["leave", "ended"])("returning to an original demo after a full navigation rejoins its guest's current product (%s)", async action => {
   history.replaceState({}, "", "/browse");
   const product = "/items/exploding-kittens-original";
   const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: location.href }] as PerformanceEntry[]);
   const key = "zl-demo-wallet-return";
   try {
-    sessionStorage.setItem(key, JSON.stringify({ code: "4827", action: "leave", at: Date.now() }));
+    sessionStorage.setItem(key, JSON.stringify({ code: "4827", action, at: Date.now() }));
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => Response.json({
       code: "4827", guest: false, guests: 1, paired: false, sharing: true, balance: 1000, notice: null,
@@ -1336,6 +1336,37 @@ test("returning to an original demo after a full navigation rejoins its guest's 
   } finally {
     navigation.mockRestore();
     sessionStorage.removeItem(key);
+  }
+});
+
+test.each(["acknowledge", "close", "other tab"])("returning to a demo with a guest follows their prize after disconnection (%s)", async dismiss => {
+  history.replaceState({}, "", "/browse");
+  const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: location.href, type: "navigate" }] as PerformanceNavigationTiming[]);
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const prize = "/items/babys-essentials-bundle";
+  let ended = true;
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    if (JSON.parse(String(init.body)).action === "ack") ended = false;
+    return Response.json({
+      code: "4827", guest: false, guests: 1, sharing: true, balance: 0,
+      notice: ended ? { kind: "ended", code: "2345", balance: 600 } : null,
+      view: { seq: 9, source: "342f4ee4-f69b-4e27-910d-d65fae418805", surface: "page", url: prize, mark: "", x: 500, y: 500 },
+    });
+  });
+  try {
+    render(<PersonalDemo hasDemoAccount />);
+    await screen.findByRole("heading", { name: "Your friend ended sharing" });
+    expect(router.push).not.toHaveBeenCalledWith(prize);
+    if (dismiss === "other tab") {
+      ended = false;
+      fireEvent(window, new Event("focus"));
+    } else {
+      const name = dismiss === "close" ? "Close demo tools" : "Continue with my demo";
+      fireEvent.click(screen.getByRole("button", { name }));
+    }
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(prize));
+  } finally {
+    navigation.mockRestore();
   }
 });
 
