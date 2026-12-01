@@ -7,7 +7,7 @@ import { acknowledgeEntryReceipt, listPendingEntryRequests, resolvePendingEntryR
 import { ENTRY_REQUEST_CREATED_EVENT, ENTRY_REQUEST_EVENT, ENTRY_REQUEST_ROUTED_EVENT, RECENT_ENTRY_STORAGE_KEY, type EntryRequest } from "@/lib/entries/request";
 import { useDialogBack } from "@/components/account/useDialogBack";
 import { PostEntryCrewToast } from "./PostEntryCrewToast";
-import { resultShoppingHref, rewardResultWithShoppingOrigin } from "@/lib/catalog/viewed-product";
+import { resultShoppingHref, entryResultWithShoppingOrigin } from "@/lib/catalog/viewed-product";
 import { clearEntryIntent } from "@/lib/entries/return-intent";
 import { PRODUCT_SHARE_EVENT, isProductShareItem, shareDismissalKey, type ProductShareItem } from "@/lib/sharing/product-share";
 
@@ -65,7 +65,11 @@ export function PendingEntryNotice({ accountId }: { accountId: string }) {
     routed.current.add(request.requestId);
     let muted = dismissed.current.has(request.requestId);
     try { muted ||= sessionStorage.getItem(shareDismissalKey(accountId, request.requestId)) === "1"; } catch { /* In-memory dismissal still works. */ }
-    const destination = new URL(request.href ?? "/account/entries", window.location.origin);
+    const browseReturn = location.pathname === "/items/" + request.slug
+      ? new URLSearchParams(location.search).get("from") ?? resultShoppingHref(request.slug)
+      : resultShoppingHref(request.slug);
+    const href = entryResultWithShoppingOrigin(request.href ?? "/account/entries", browseReturn);
+    const destination = new URL(href, window.location.origin);
     const openEntry = destination.pathname === "/account/entries" && (destination.searchParams.get("filter") ?? "active") === "active"
       || destination.pathname.startsWith("/account/entries/");
     // A resolved win or purchase option should open its next step without an entry-share interruption.
@@ -79,10 +83,7 @@ export function PendingEntryNotice({ accountId }: { accountId: string }) {
       const entryId = request.href ? new URL(request.href, window.location.origin).searchParams.get("entry") : null;
       sessionStorage.setItem(RECENT_ENTRY_STORAGE_KEY, JSON.stringify({ slug: request.slug, entryId, at: Date.now() }));
     } catch { /* The confirmed entry remains in the account database. */ }
-    const browseReturn = location.pathname === "/items/" + request.slug
-      ? new URLSearchParams(location.search).get("from") ?? resultShoppingHref(request.slug)
-      : resultShoppingHref(request.slug);
-    router.replace(rewardResultWithShoppingOrigin(request.href ?? "/account/entries", browseReturn));
+    router.replace(href);
     return true;
   }, [router, accountId]);
 

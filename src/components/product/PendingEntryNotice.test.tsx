@@ -156,6 +156,24 @@ test("an accepted close-out goes straight to its purchase option", async () => {
   expect(screen.queryByRole("heading", { name: "Share this find" })).toBeNull();
 });
 
+test("a confirmed active entry keeps the exact shopping return across its share prompt and ticket", async () => {
+  const browse = "/browse?category=electronics#prize-test-prize";
+  const entry = "ent_" + "a".repeat(32);
+  rememberResultOrigin(request.slug, browse);
+  const view = render(<PendingEntryNotice />);
+  await waitFor(() => expect(mocks.list).toHaveBeenCalled());
+  act(() => {
+    window.dispatchEvent(new CustomEvent(ENTRY_REQUEST_CREATED_EVENT, { detail: request.requestId }));
+    window.dispatchEvent(new CustomEvent(ENTRY_REQUEST_EVENT, { detail: { ...request, status: "accepted",
+      href: `/account/entries?filter=active&item=${request.slug}&entry=${entry}` } }));
+  });
+  const search = new URLSearchParams({ filter: "active", browse }).toString();
+  await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(`/account/entries/${entry}?${search}`));
+  mocks.path = `/account/entries/${entry}`; mocks.search = search;
+  view.rerender(<PendingEntryNotice />);
+  expect(screen.getByRole("heading", { name: "Share this find" })).toBeTruthy();
+});
+
 test("an accepted scripted winner keeps its public shopping origin on the wallet reward URL", async () => {
   const browse = "/?ending-prize=test-prize#ending-soon";
   rememberResultOrigin(request.slug, browse);

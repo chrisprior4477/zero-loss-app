@@ -1,3 +1,4 @@
+import { receiptShoppingOrigin } from "@/lib/personal-demo/shared-view";
 import { isEntryQuantity, parseEntryQuantity } from "@/lib/entries/quantity";
 import { maxNestedBrowseReturnLength, productBrowseReturnPath } from "@/lib/catalog/product-return";
 import { depositRequestKeyPattern } from "@/lib/payments/provider";
@@ -44,18 +45,25 @@ export function purchaseOptionHref(slug: string, entryId: string, choice?: unkno
   return purchaseOptionReturnPath(`/account/purchase-options/${slug}?option=${entryId}&resume=wallet${typeof choice === "string" && purchaseChoicePattern.test(choice) ? `&choice=${choice}` : ""}`);
 }
 
-export function entryReviewHref(entryId: string, quantity = 1, filter?: unknown, context?: EntryReviewContext): string {
+type TicketReviewOrigin = EntryReviewContext & { browse?: unknown };
+export function ticketReviewContext(context?: TicketReviewOrigin) {
+  const browse = receiptShoppingOrigin(context?.browse);
+  return { ...entryReviewContext(context), ...(browse && browse !== "/" ? { browse } : {}) };
+}
+
+export function entryReviewHref(entryId: string, quantity = 1, filter?: unknown, context?: TicketReviewOrigin): string {
   if (!entryPattern.test(entryId)) return "/account/entries";
-  const params = new URLSearchParams({ quantity: String(isEntryQuantity(quantity) ? quantity : 1), review: "entry", ...(filter === "active" ? { filter: "active" } : {}), ...entryReviewContext(context) });
+  const params = new URLSearchParams({ quantity: String(isEntryQuantity(quantity) ? quantity : 1), review: "entry", ...(filter === "active" ? { filter: "active" } : {}), ...ticketReviewContext(context) });
   return `/account/entries/${entryId}?${params}#additional-entry-checkout`;
 }
 
 /** An existing entry review is distinct from a purchase-option return. */
-export function entryReviewFundingHref(slug: string, entryId: string | undefined, quantity: number, filter?: unknown, context?: EntryReviewContext): string {
+export function entryReviewFundingHref(slug: string, entryId: string | undefined, quantity: number, filter?: unknown, context?: TicketReviewOrigin): string {
   if (!entryId || !entryPattern.test(entryId) || !productSlugPattern.test(slug)) return fundingHref(slug, undefined, quantity);
   const params = new URLSearchParams({ view: "history", from: slug, entry: entryId, quantity: String(isEntryQuantity(quantity) ? quantity : 1), review: "entry" });
   if (filter === "active") params.set("filter", "active");
-  const origin = entryReviewContext(context);
+  const origin = ticketReviewContext(context);
+  if (origin.browse) params.set("browse", origin.browse);
   if (origin.transaction) params.set("entryTransaction", origin.transaction);
   if (origin.walletView) params.set("entryWalletView", origin.walletView);
   if (origin.fromOrders && origin.orderFilter) { params.set("entryFromOrders", origin.fromOrders); params.set("entryOrderFilter", origin.orderFilter); }
@@ -123,8 +131,9 @@ export function entryFundingReturnPath(value: unknown): string | null {
 /** Exact allowlist for the funding destination used after sign-in. */
 export function fundingReturnPath(value: unknown): string | null {
   if (typeof value !== "string" || value.length > maxNestedBrowseReturnLength || /[\\\s\u0000-\u001f]/.test(value)) return null;
-  if (/^\/account\/wallet\?view=history&from=[a-z0-9]+(?:-[a-z0-9]+)*&entry=ent_[a-f0-9]{32}&quantity=[1-9]\d*&review=entry(?:&filter=active)?(?:&entryTransaction=[^&#]+(?:&entryWalletView=1)?(?:&entryFromOrders=1&entryOrderFilter=(?:all|processing|fulfilled|exceptions|payment))?)?(?:&alerts=[^&#]+&notice=[^&#]+)?#add-funds$/.test(value)) {
+  if (/^\/account\/wallet\?view=history&from=[a-z0-9]+(?:-[a-z0-9]+)*&entry=ent_[a-f0-9]{32}&quantity=[1-9]\d*&review=entry(?:&filter=active)?(?:&browse=[^&#]+)?(?:&entryTransaction=[^&#]+(?:&entryWalletView=1)?(?:&entryFromOrders=1&entryOrderFilter=(?:all|processing|fulfilled|exceptions|payment))?)?(?:&alerts=[^&#]+&notice=[^&#]+)?#add-funds$/.test(value)) {
     const params = new URL(value, "https://navigation.invalid").searchParams;
+    if (params.has("browse") && receiptShoppingOrigin(params.get("browse")) !== params.get("browse")) return null;
     if (params.has("entryTransaction") && !transactionPattern.test(params.get("entryTransaction")!)) return null;
     if (params.has("notice") && (!validNotice(params.get("notice")) || params.get("alerts") !== notificationFilter(params.get("alerts")))) return null;
     return parseEntryQuantity(params.get("quantity")) !== null ? value : null;

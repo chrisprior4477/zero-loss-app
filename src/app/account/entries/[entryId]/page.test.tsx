@@ -39,6 +39,15 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
+test("the saved ticket and ticket rail return both shoppers to the category that opened the prize", async () => {
+  const browse = "/browse?category=electronics#prize-playstation-5-slim";
+  render(await EntryPage({ params: Promise.resolve({ entryId: ids[0] }), searchParams: Promise.resolve({ filter: "active", browse }) }));
+  const links = screen.getAllByRole("link", { name: "Continue shopping" });
+  expect(links).toHaveLength(2);
+  for (const link of links) expect(link.getAttribute("href")).toBe(browse);
+  expect(mocks.actions).toHaveBeenCalledWith(expect.objectContaining({ entryContext: { browse } }));
+});
+
 test("the primary return actions on an entry opened from Wallet preserve the exact transaction", async () => {
   const transaction = "11111111-1111-4111-8111-111111111111";
   const destination = `/account/wallet?view=history&transaction=${transaction}&walletView=1#transaction-${transaction}`;

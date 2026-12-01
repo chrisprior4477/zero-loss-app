@@ -30,19 +30,20 @@ import styles from "@/components/account/entry-page.module.css";
 import { transactionOriginHref, transactionOriginParams } from "@/lib/wallet/ledger-return";
 import { parseEntryQuantity } from "@/lib/entries/quantity";
 import { notificationHref, notificationFilter, validNotice } from "@/lib/account/notification-return";
-import { entryReviewContext } from "@/lib/wallet/funding-navigation";
+import { ticketReviewContext } from "@/lib/wallet/funding-navigation";
 import { matchingQueryValue } from "@/lib/navigation/query-value";
 
 export const metadata: Metadata = { title: "Your Entry Details" };
 
-export default async function EntryPage({ params, searchParams }: { params: Promise<{ entryId: string }>; searchParams?: Promise<{ entries?: string; quantity?: string | string[]; review?: string | string[]; filter?: string; transaction?: string; walletView?: string; fromOrders?: string; orderFilter?: string; alerts?: string; notice?: string; fromUpdates?: string; updateCategory?: string }> }) {
+export default async function EntryPage({ params, searchParams }: { params: Promise<{ entryId: string }>; searchParams?: Promise<{ browse?: string | string[]; entries?: string; quantity?: string | string[]; review?: string | string[]; filter?: string; transaction?: string; walletView?: string; fromOrders?: string; orderFilter?: string; alerts?: string; notice?: string; fromUpdates?: string; updateCategory?: string }> }) {
   const entryId = (await params).entryId.toLowerCase();
   if (!/^ent_[a-f0-9]{32}$/i.test(entryId)) notFound();
   const raw = await searchParams;
   const query = raw && { ...raw, quantity: matchingQueryValue(raw.quantity) ?? raw.quantity };
   const selectedQuantity = parseEntryQuantity(query?.quantity);
   const invalidQuantity = query?.review === "entry" && query.quantity !== undefined && selectedQuantity === null;
-  const entryContext = entryReviewContext(query);
+  const entryContext = ticketReviewContext(query);
+  const shoppingHref = entryContext.browse ?? "/";
   const missingTransaction = transactionOriginHref(query ?? {});
   const missingNotification = entryContext.notice ? notificationHref(notificationFilter(entryContext.alerts), entryContext.notice) : undefined;
   const destination = accountPageReturnPath(`/account/entries/${entryId}`,
@@ -142,7 +143,7 @@ export default async function EntryPage({ params, searchParams }: { params: Prom
       <div className={styles.topline} id="entry-details-intro">
         <div className={styles.toplineHeading}><p className={styles.eyebrow}>MY ACTIVITY</p><h1 id="entry-details-heading" tabIndex={-1}>Your Entry Details</h1><p className={styles.pageSubtitle}>{entryCount === 1 ? "Your saved entry" : `Your ${entryCount} saved entries`} for the prize below.</p></div>
         <div className={styles.toplineActions}>
-          <Link href="/" className={styles.topShoppingButton}>Continue shopping</Link>
+          <Link data-demo-journey-link href={shoppingHref} className={styles.topShoppingButton}>Continue shopping</Link>
           <EntryActivityReturnLink href={walletHref ?? alertsHref ?? returnHref} className={styles.topReturnButton}>{walletHref ? "Back to this transaction" : alertsHref ? "Back to this notification" : "Go to My Activity"}</EntryActivityReturnLink>
           <EntryActivityReturnLink href={walletHref ?? alertsHref ?? returnHref} className={styles.closePage} aria-label={walletHref ? "Close entry details and return to this transaction" : alertsHref ? "Close entry details and return to this update" : "Close entry details and return to My Activity"}><span aria-hidden="true">×</span></EntryActivityReturnLink>
         </div>
@@ -166,7 +167,7 @@ export default async function EntryPage({ params, searchParams }: { params: Prom
           <ProductShareButton product={shareItem} className={styles.desktopShare} />
         </div>
       </section>
-      <EntryTicketRail ownerId={account.userId} title={item.title} tickets={savedTickets} selectedEntryId={initialTicket} returnFilter={returnFilter} walletOrigin={transactionOriginParams(query ?? {}) ?? undefined} alerts={notificationFilter(query?.alerts)} notice={validNotice(query?.notice) ? query.notice : undefined} />
+      <EntryTicketRail shoppingHref={shoppingHref} ownerId={account.userId} title={item.title} tickets={savedTickets} selectedEntryId={initialTicket} returnFilter={returnFilter} walletOrigin={transactionOriginParams(query ?? {}) ?? undefined} alerts={notificationFilter(query?.alerts)} notice={validNotice(query?.notice) ? query.notice : undefined} />
       <section className={styles.playTicket} aria-labelledby="in-play-title">
         <p className={styles.eyebrow}>IN PLAY</p>
         <h2 id="in-play-title">{item.title} prize pool {metrics ? metrics.remaining === 0 ? "is full and awaiting a result" : "still has tickets available" : "status is temporarily unavailable"}.</h2>

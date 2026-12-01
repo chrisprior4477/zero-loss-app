@@ -64,7 +64,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
   entryId?: string; ownerId?: string; initialQuantity?: number; resumeReview?: boolean; initialReceipt?: EntryRequest | null;
   itemTitle: string; itemImage: string; slug: string; remaining: number | null; entryPriceCents: number | null; balanceCents: number | null; entryEnabled: boolean; requestKey: string;
   requestHead: EntryRequestHead; crew: CrewMember[]; senderName: string; emailEnabled: boolean | null; returnHref: string; transactionReturnHref?: string; notificationReturnHref?: string;
-  entryContext?: { transaction?: string; walletView?: string; fromOrders?: string; orderFilter?: string; alerts?: string; notice?: string };
+  entryContext?: { browse?: string; transaction?: string; walletView?: string; fromOrders?: string; orderFilter?: string; alerts?: string; notice?: string };
 }) {
   const router = useRouter();
   const crewReturnEntry = useSelectedEntryTicket()?.selected ?? entryId;
@@ -580,7 +580,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
       </section>
     </div>
     <nav aria-label="Entry detail exits" className={styles.bottomActions}>
-      <Link href="/" className={styles.shoppingButton}>Continue shopping</Link>
+      <Link data-demo-journey-link href={entryContext?.browse ?? "/"} className={styles.shoppingButton}>Continue shopping</Link>
       <EntryActivityReturnLink href={transactionReturnHref ?? notificationReturnHref ?? returnHref} className={styles.returnButton}>{transactionReturnHref ? "Back to this transaction" : notificationReturnHref ? "Back to this notification" : "Return to My Activity"} →</EntryActivityReturnLink>
     </nav>
     {transactionReturnHref ? <EntryActivityReturnLink href={returnHref} className="mt-2 inline-flex min-h-10 items-center text-sm font-bold text-cyan-200 underline">Go to My Activity</EntryActivityReturnLink> : null}

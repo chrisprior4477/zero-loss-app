@@ -44,7 +44,8 @@ export function EntryActivityReturnLink({ href, ...props }: Omit<ComponentProps<
   return <Link data-demo-journey-link href={url.pathname + url.search + url.hash} {...props} />;
 }
 
-export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, returnFilter, walletOrigin, alerts, notice }:  {
+export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, returnFilter, walletOrigin, alerts, notice, shoppingHref = "/" }:  {
+  shoppingHref?: string;
   returnFilter?: "active";
   walletOrigin?: Record<string, string>;
   alerts?: string;
@@ -266,7 +267,7 @@ export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, retu
           <input className="mt-1 block w-full min-w-0 rounded border border-[#89b8ce] bg-white px-2 py-1 text-sm" aria-label="Full entry number" value={ticket.entryId} readOnly
             ref={element => { fallback.current = element; if (element) { element.focus(); element.select(); } }} />
         </label> : null}
-        {ticket.entryId !== selectedEntryId ? <Link href={`/account/entries/${encodeURIComponent(ticket.entryId)}?entries=open${returnFilter ? "&filter=active" : ""}${walletOrigin ? `&${new URLSearchParams(walletOrigin)}` : ""}${notice ? `&alerts=${encodeURIComponent(alerts ?? "all")}&notice=${encodeURIComponent(notice)}` : ""}#saved-entry-rail`} onNavigate={() => {
+        {ticket.entryId !== selectedEntryId ? <Link href={`/account/entries/${encodeURIComponent(ticket.entryId)}?entries=open${shoppingHref !== "/" ? `&browse=${encodeURIComponent(shoppingHref)}` : ""}${returnFilter ? "&filter=active" : ""}${walletOrigin ? `&${new URLSearchParams(walletOrigin)}` : ""}${notice ? `&alerts=${encodeURIComponent(alerts ?? "all")}&notice=${encodeURIComponent(notice)}` : ""}#saved-entry-rail`} onNavigate={() => {
           remember(ticket.entryId);
           window.history.replaceState({ ...window.history.state, [entryTicketFocusReturnKey]: window.location.href }, "");
         }} className={styles.entryLink}>View this entry <span aria-hidden="true">→</span></Link> : null}
@@ -287,6 +288,6 @@ export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, retu
       </div> : null}
     </> : null}
   </section>
-  <div className={styles.bottom}><Link href="/" className={styles.shopping}>Continue shopping</Link></div>
+  <div className={styles.bottom}><Link data-demo-journey-link href={shoppingHref} className={styles.shopping}>Continue shopping</Link></div>
   </>;
 }

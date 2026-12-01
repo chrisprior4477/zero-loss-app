@@ -1,4 +1,4 @@
-import { isPublicShoppingOrigin, sharedDestination } from "@/lib/personal-demo/shared-view";
+import { receiptShoppingOrigin, sharedDestination } from "@/lib/personal-demo/shared-view";
 import { productBrowseReturnPath } from "./product-return";
 
 const storageKey = "zero-loss-viewed-product-v1";
@@ -75,12 +75,16 @@ export function resultShoppingHref(slug: string) {
   return "/";
 }
 
-export function rewardResultWithShoppingOrigin(href: string, browseReturn?: string | null) {
-  const origin = browseReturn && isPublicShoppingOrigin(browseReturn)
-    ? productBrowseReturnPath(sharedDestination(browseReturn))
-    : null;
-  if (!origin || origin === "/" || !href.startsWith("/account/wallet?reward=")) return href;
-  return href + "&rewardBrowse=" + encodeURIComponent(origin);
+export function entryResultWithShoppingOrigin(href: string, browseReturn?: string | null) {
+  const origin = receiptShoppingOrigin(browseReturn);
+  if (!origin || origin === "/") return href;
+  if (href.startsWith("/account/wallet?reward=")) return href + "&rewardBrowse=" + encodeURIComponent(origin);
+  if (!href.startsWith("/account/entries?")) return href;
+  const query = new URLSearchParams(href.slice("/account/entries?".length));
+  const entry = query.get("entry");
+  if (query.get("filter") !== "active" || !entry || !/^ent_[a-f0-9]{32}$/.test(entry)) return href;
+  // The saved ticket checks ownership and resolves a later outcome when it opens.
+  return `/account/entries/${entry}?${new URLSearchParams({ filter: "active", browse: origin })}`;
 }
 
 export function clearViewedProduct(slug?: string): void {

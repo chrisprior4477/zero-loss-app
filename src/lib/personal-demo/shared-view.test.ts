@@ -5,6 +5,14 @@ import { readLedgerView } from "./ledger-view";
 import { retailerView } from "./retailer-view";
 
 describe("shopping views shared between demo devices", () => {
+  it("carries the public shopping return into the guest’s active ticket and skips private account returns", () => {
+    const ticket = "/account/entries/ent_" + "a".repeat(32);
+    const browse = "/browse?category=electronics#prize-instax-mini-12-camera";
+    const view = sharedDestination(ticket + "?" + new URLSearchParams({ filter: "active", browse }))!;
+    expect(new URL(view, "https://example.test").searchParams.get("browse")).toBe(browse);
+    expect(sharedDestination(ticket + "?browse=" + encodeURIComponent("/account/favorites"))).toBe(ticket);
+  });
+
   it("retries the rendered copy of an explicitly submitted search without replacing a later choice", () => {
     const request: ViewMessage = { code: "1234", source: "reader", url: "/browse?q=Sony", surface: "page", baseSeq: 3, mark: "", x: 0, y: 0 };
     const rendered = { ...request, mark: "tap" };

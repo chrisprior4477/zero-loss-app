@@ -197,6 +197,10 @@ export function sharedDestination(input: string): string | null {
     if (url.pathname === "/account/orders" && key === "details" && value === "1" &&
         (shareUuid.test(url.searchParams.get("rewardId") ?? "") || /^[a-zA-Z0-9_-]{1,90}$/.test(url.searchParams.get("order") ?? "")))
       result.searchParams.set(key, value);
+    if (key === "browse" && /^\/account\/entries\/ent_[a-f0-9]{32}$/.test(url.pathname)) {
+      const browse = receiptShoppingOrigin(value);
+      if (browse && browse !== "/") result.searchParams.set(key, browse);
+    }
     if ((key === "from" && url.pathname.startsWith("/items/") ||
          (key === "browse" || key === "rewardBrowse") && wallet)) {
       const browse = sharedShoppingReturn(value);
@@ -265,6 +269,13 @@ export function sharedDestination(input: string): string | null {
   }
   const path = result.pathname + result.search + result.hash;
   return path.length <= 600 ? path : null;
+}
+
+/** Only a public shopping page can travel with a receipt to another device. */
+export function receiptShoppingOrigin(value: unknown): string | null {
+  return typeof value === "string" && isPublicShoppingOrigin(value)
+    ? productBrowseReturnPath(sharedDestination(value))
+    : null;
 }
 
 export function isPublicShoppingOrigin(value: string) {

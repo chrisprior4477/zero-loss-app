@@ -24,7 +24,7 @@ import { getDemoProduct } from "@/lib/catalog/demo-products";
 import { isPublicShoppingOrigin } from "@/lib/personal-demo/shared-view";
 import { productBrowseReturnLabel, productBrowseReturnPath } from "@/lib/catalog/product-return";
 import { depositRequestKeyPattern } from "@/lib/payments/provider";
-import { entryFundingAmounts, entryReviewContext, entryReviewFundingHref, entryReviewHref, fundingHref, purchaseOptionHref, type FundingContinuation } from "@/lib/wallet/funding-navigation";
+import { entryFundingAmounts, entryReviewContext, ticketReviewContext, entryReviewFundingHref, entryReviewHref, fundingHref, purchaseOptionHref, type FundingContinuation } from "@/lib/wallet/funding-navigation";
 import { getOfferingAvailability } from "@/lib/catalog/availability-reader";
 import { authNavigationHref } from "@/lib/auth/entry-return";
 import { accountPageReturnPath } from "@/lib/auth/account-return";
@@ -89,7 +89,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
   const parsedQuantity = parseEntryQuantity(matchingQueryValue(query.quantity));
   const invalidQuantity = Boolean(fromProduct && query.quantity !== undefined && parsedQuantity === null);
   const requestedQuantity = parsedQuantity ?? 1;
-  const entryOrigin = { transaction: query.entryTransaction, walletView: query.entryWalletView, fromOrders: query.entryFromOrders, orderFilter: query.entryOrderFilter, alerts: query.alerts, notice: query.notice };
+  const entryOrigin = { browse: query.review === "entry" ? query.browse : undefined, transaction: query.entryTransaction, walletView: query.entryWalletView, fromOrders: query.entryFromOrders, orderFilter: query.entryOrderFilter, alerts: query.alerts, notice: query.notice };
   const account = await getAccountContext("report");
   if (account === "unavailable") return <AccountSessionRetry />;
   if (!account) {
@@ -104,7 +104,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
       : history && query.landing === "balance" ? accountPageReturnPath("/account/wallet", query, "#balance")
       : invalidQuantity && fromProduct && query.entry === undefined ? productEntryHref(fromProduct.slug, 1, query.browse, query.share).replace(/#enter-entry$/, "#entry-action")
       : invalidQuantity && typeof query.entry === "string" && /^ent_[a-f0-9]{32}$/i.test(query.entry)
-        ? accountPageReturnPath(`/account/entries/${query.entry}`, { filter: query.filter, ...entryReviewContext(entryOrigin) }, "#add-entries-title")
+        ? accountPageReturnPath(`/account/entries/${query.entry}`, { filter: query.filter, ...ticketReviewContext(entryOrigin) }, "#add-entries-title")
       : history && !query.transaction && (fromProduct || query.panel === "funding") ? query.review === "entry" && fromProduct
       ? entryReviewFundingHref(fromProduct.slug, typeof query.entry === "string" ? query.entry : undefined, requestedQuantity, query.filter, entryOrigin)
       : fundingHref(fromProduct?.slug, typeof query.entry === "string" ? query.entry : undefined, requestedQuantity, query.browse, query.choice, query.share, query.updateCategory)
@@ -140,7 +140,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
       fundingReturn.entryDepositReturn = undefined;
       if (fromEntry?.status === "active" && fromEntry.entryId) {
         const entryPath = `/account/entries/${fromEntry.entryId}`;
-        fundingReturn.href = accountPageReturnPath(entryPath, { filter: query.filter, ...entryReviewContext(entryOrigin) });
+        fundingReturn.href = accountPageReturnPath(entryPath, { filter: query.filter, ...ticketReviewContext(entryOrigin) });
       } else {
         fundingReturn.href = fundingReturn.href.replace(/#enter-entry$/, "#entry-action");
       }

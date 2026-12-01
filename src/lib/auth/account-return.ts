@@ -1,3 +1,4 @@
+import { receiptShoppingOrigin } from "@/lib/personal-demo/shared-view";
 import { purchaseChoicePattern } from "@/lib/wallet/purchase-selection-handoff";
 import { parseEntryQuantity } from "@/lib/entries/quantity";
 import { maxNestedBrowseReturnLength, productBrowseReturnPath } from "@/lib/catalog/product-return";
@@ -41,7 +42,7 @@ function returnRoute(path: string): ReturnRoute | undefined {
     hash: /^#purchase-option-rail$/,
   };
   return routes[path] ?? (/^\/account\/entries\/ent_[a-f0-9]{32}$/i.test(path) ? {
-    query: { ...entryAlertOrigin, entries: oneOf("first", "open"), quantity: selected => parseEntryQuantity(selected) !== null, review: oneOf("entry"), filter: oneOf("active"), transaction: matches(uuid), walletView: oneOf("1"), fromOrders: oneOf("1"), orderFilter: oneOf("all", "processing", "fulfilled", "exceptions", "payment"), alerts: alertFilter, notice: validNotice },
+    query: { ...entryAlertOrigin, browse: value => receiptShoppingOrigin(value) === value, entries: oneOf("first", "open"), quantity: selected => parseEntryQuantity(selected) !== null, review: oneOf("entry"), filter: oneOf("active"), transaction: matches(uuid), walletView: oneOf("1"), fromOrders: oneOf("1"), orderFilter: oneOf("all", "processing", "fulfilled", "exceptions", "payment"), alerts: alertFilter, notice: validNotice },
     hash: /^#(?:entry-details-intro|add-entries-title|additional-entry-checkout|saved-entry-rail|entry-crew-share)$/,
   } : undefined);
 }
@@ -94,8 +95,11 @@ export function accountReturnPath(value: unknown): string | null {
   if (url.pathname === "/account/wallet" && url.searchParams.has("panel") && url.searchParams.get("view") !== "history") return null;
   if (url.pathname === "/account/wallet" && url.searchParams.has("quantity") &&
     (url.searchParams.get("view") !== "history" || !url.searchParams.has("from") || (url.searchParams.has("entry") && url.searchParams.get("review") !== "entry"))) return null;
-  if (url.pathname === "/account/wallet" && (url.searchParams.has("browse") || url.searchParams.has("share")) &&
-    (url.searchParams.get("view") !== "history" || !url.searchParams.has("from") || url.searchParams.has("entry"))) return null;
+  if (url.pathname === "/account/wallet" && (seen.has("browse") || seen.has("share"))) {
+    if (url.searchParams.get("view") !== "history" || !seen.has("from")) return null;
+    const browse = url.searchParams.get("browse");
+    if (seen.has("entry") && (seen.has("share") || url.searchParams.get("review") !== "entry" || receiptShoppingOrigin(browse) !== browse)) return null;
+  }
   if (url.pathname === "/account/wallet" && url.searchParams.has("review") &&
     (url.searchParams.get("view") !== "history" || !url.searchParams.has("from") || !url.searchParams.has("entry") || !url.searchParams.has("quantity"))) return null;
   if (url.pathname === "/account/wallet" && ((url.searchParams.has("entryTransaction") && !url.searchParams.has("review"))

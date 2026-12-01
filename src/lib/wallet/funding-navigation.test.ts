@@ -6,6 +6,19 @@ import { authNavigationHref, entryReturnPath, signInReturnPath } from "@/lib/aut
 import { accountReturnPath } from "@/lib/auth/account-return";
 import { sharedDestination } from "@/lib/personal-demo/shared-view";
 
+test("an active ticket’s shopping return survives entry review and adding demo funds", () => {
+  const entry = "ent_" + "a".repeat(32);
+  const browse = "/browse?category=electronics#prize-instax-mini-12-camera";
+  const review = entryReviewHref(entry, 2, "active", { browse });
+  const funding = entryReviewFundingHref("instax-mini-12-camera", entry, 2, "active", { browse });
+  for (const path of [review, funding]) {
+    expect(accountReturnPath(path)).toBe(path);
+    expect(new URL(sharedDestination(path)!, "https://example.test").searchParams.get("browse")).toBe(browse);
+  }
+  expect(fundingReturnPath(funding)).toBe(funding);
+  expect(fundingReturnPath(funding.replace(encodeURIComponent(browse), encodeURIComponent("/account/profile")))).toBeNull();
+});
+
 test("both browsers carry the same reviewed choice through the wallet, sign-in and the offer", () => {
   const entry = "ent_11111111111111111111111111111111";
   const choice = "11111111-1111-4111-8111-111111111111." + "f".repeat(32);
