@@ -404,9 +404,8 @@ export function SharedDemoView({
     let walletPanelSeq = -1;
     let ledgerReturnDestination: string | null = null;
     let leavingFor: string | null = null;
-    let accountReturn: { from: string; to: string } | null = null;
-    let explicitDestination: ViewMessage | null = null;
-    let explicitOrigin: string | null = null;
+    let accountReturn: { from: string; to: string; fromWalletLink?: boolean } | null = null;
+    let explicitDestination: { message: ViewMessage; origin: string | null; retryFrom?: string } | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const handoffKey = "zl-shared-navigation-" + code;
     let handoff: NavigationHandoff | null = null;
@@ -449,16 +448,16 @@ export function SharedDemoView({
           // Navigation and the arriving page can queue the same bare address.
           // A fresh tap marker still needs its own turn.
           if (!saved.mark && samePublishedView(queued, saved)) {
-            if (explicitDestination === queued) explicitDestination = null;
+            if (explicitDestination?.message === queued) explicitDestination = null;
             queued = null;
           }
         }
         else if (latest.current.following && !latest.current.paused &&
-            (explicitDestination === payload || payload.baseSeq === 0 && payload.mark && payload.surface === "page" &&
-             payload.url === here() && roomShowsSelectionOrigin(saved))) {
+            ((explicitDestination?.message === payload && (!explicitDestination.retryFrom || explicitDestination.retryFrom === saved.url)) ||
+             (payload.baseSeq === 0 && payload.mark && payload.surface === "page" && payload.url === here() && roomShowsSelectionOrigin(saved)))) {
           // A route render can already have queued the same destination when the
           // friend's earlier tap is acknowledged. Retry the newest copy just once.
-          const retry = retryExplicitView(payload, queued, here(), explicitOrigin, Math.max(seen, saved.seq));
+          const retry = retryExplicitView(payload, queued, here(), explicitDestination?.origin ?? null, Math.max(seen, saved.seq));
           if (retry) {
             seen = Math.max(seen, saved.seq);
             queued = retry;
@@ -466,16 +465,15 @@ export function SharedDemoView({
         } else conflict = saved;
         lastSharedAt = Date.now();
       }
-      if (explicitDestination === payload && queued !== payload) explicitDestination = null;
+      if (explicitDestination?.message === payload && queued !== payload) explicitDestination = null;
       sending = false;
       if (queued) void flush();
     }
-    function publish(url: string, panel: Surface, pulse: typeof pendingTap, detail = url === here() ? surfaceDetail(panel) : undefined, retryOnConflict = false) {
+    function publish(url: string, panel: Surface, pulse: typeof pendingTap, detail = url === here() ? surfaceDetail(panel) : undefined, retryOnConflict: boolean | string = false) {
       const productSelection = panel === "info" && url === here() && url.startsWith("/items/") ? surfaceDetail("page") : undefined;
       queued = { source, code, url, baseSeq: seen, surface: panel, detail, productSelection, ...(pulse ?? { mark: "", x: 500, y: 500 }) };
       if (retryOnConflict) {
-        explicitDestination = queued;
-        explicitOrigin = here();
+        explicitDestination = { message: queued, origin: here(), retryFrom: typeof retryOnConflict === "string" ? retryOnConflict : undefined };
       }
       if (packedEdits && queued.detail?.startsWith("pc1:") && !queued.mark.startsWith("buy")) queued.mark = "choices";
       packedEdits = false;
@@ -497,6 +495,10 @@ export function SharedDemoView({
       // The first + opens a private explanation. Only accepting it changes the count.
       if (location.pathname.startsWith("/items/") && el.matches('fieldset[data-demo-page-detail] button[aria-haspopup="dialog"]')) return;
       cardReceiptUntil = 0;
+      if (accountReturn?.fromWalletLink) {
+        leavingFor = null;
+        accountReturn = null;
+      }
       explicitDestination = null;
       if (el.closest('[data-demo-page-detail],#transactions,#payment-deposits,#dollar-wall-title')) clearPageChoice();
       const href = el instanceof HTMLAnchorElement && el.origin === location.origin && (!el.target || el.target === "_self")
@@ -520,6 +522,17 @@ export function SharedDemoView({
         const reward = destination.pathname === "/account/orders" && destination.searchParams.get("details") === "1"
           ? destination.searchParams.get("rewardId") ?? el.dataset.demoReturnOrderReward : null;
         publish(href, "page", null, reward ? "order:" + reward : undefined, cardReturn || !here());
+        return;
+      }
+      const from = here();
+      if (from && href?.startsWith("/items/") && location.pathname === "/account/wallet" &&
+          el.hasAttribute("data-demo-journey-link") && latest.current.following && !latest.current.paused) {
+        // A companion can review a deposit while the prize route is still loading.
+        // The old wallet tap must never stand in for the destination actually reached.
+        accountReturn = { from, to: href, fromWalletLink: true };
+        leavingFor = href;
+        target = pendingTap = lastPulse = null;
+        localIntent = false;
         return;
       }
       const receipt = el.closest<HTMLDetailsElement>("details[data-demo-weekly-receipt],details[data-demo-deposit-row]");
@@ -604,7 +617,7 @@ export function SharedDemoView({
       accountReturn = { from, to };
       leavingFor = to;
     }
-    function announceShoppingDestination(url: string) {
+    function announceShoppingDestination(url: string, retryFrom?: string) {
       // Both the form and the notification dialog can unmount before the
       // next poll. Share the chosen destination as soon as navigation starts.
       leavingFor = url;
@@ -614,7 +627,7 @@ export function SharedDemoView({
       lastDetail = surfaceDetail(lastSurface);
       lastUrl = here();
       seen = Math.max(seen, latest.current.view?.seq ?? 0, conflict?.seq ?? 0);
-      publish(url, "page", null, undefined, true);
+      publish(url, "page", null, undefined, retryFrom ?? true);
     }
     function committedPurchaseResult(event: Event) {
       const destination = (event as CustomEvent<string>).detail;
@@ -637,6 +650,10 @@ export function SharedDemoView({
         lastUrl = null;
       }
       mirroredClose = null;
+      if (event?.type === "popstate" && accountReturn?.fromWalletLink) {
+        leavingFor = null;
+        accountReturn = null;
+      }
       ledgerReturnDestination = null;
       editedFundingDetail = undefined;
       localIntent = true;
@@ -819,9 +836,11 @@ export function SharedDemoView({
       lastRemote = remote;
       if (state.view && conflict && state.view.seq >= conflict.seq) conflict = null;
       if (accountReturn && url !== accountReturn.from) {
-        const arrived = url === accountReturn.to;
+        const { from, to, fromWalletLink } = accountReturn;
         accountReturn = null;
-        if (arrived && state.following && !state.paused) announceShoppingDestination(url);
+        if (url === to && state.following && !state.paused && (!fromWalletLink || !remote || remote.url === from)) {
+          announceShoppingDestination(url, fromWalletLink ? from : undefined);
+        }
       }
       if (!initialized) {
         initialized = true;

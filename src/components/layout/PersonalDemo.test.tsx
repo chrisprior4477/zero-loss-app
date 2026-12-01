@@ -1294,6 +1294,34 @@ test.each([false, true])("opening an extra-entry explanation preserves a friend'
   }
 });
 
+test.each(["wallet edit", "room left", "another destination"])("returning from Add funds shares the landed prize after a simultaneous %s", async scenario => {
+  const wallet = "/account/wallet?panel=funding#add-funds";
+  const prize = "/items/sony-headphones?quantity=3#entry-action";
+  history.replaceState({}, "", wallet);
+  const previous: DemoView = { seq: 8, source: "guest", surface: "page", url: wallet, mark: "", x: 500, y: 500 };
+  const guestView = { ...previous, seq: 9, url: scenario === "room left" ? "/browse?q=Sony" : wallet, mark: "fund100" };
+  const send = vi.fn().mockResolvedValueOnce(guestView).mockImplementation(async message => ({ ...message, seq: 10 }));
+  const capture = vi.spyOn(document, "addEventListener");
+  vi.useFakeTimers();
+  try {
+    render(<><a data-demo-journey-link href={prize}>Back to 3 selected entries</a>
+      <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false}
+        view={previous} send={send} onShortfall={() => {}} /></>);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    const click = capture.mock.calls.find(([type, , options]) => type === "click" && options === true)?.[1];
+    if (typeof click !== "function") throw new Error("Missing shared navigation listener");
+    click.call(document, { target: screen.getByRole("link"), isTrusted: true, button: 0 } as unknown as MouseEvent);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(send).not.toHaveBeenCalled();
+    history.replaceState({}, "", scenario === "another destination" ? "/faq" : prize);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    const expectedSequences = scenario === "wallet edit" ? [8, 9] : scenario === "room left" ? [8] : [];
+    expect(send.mock.calls.map(([message]) => [message.url, message.baseSeq, message.mark]))
+      .toEqual(expectedSequences.map(seq => [prize, seq, ""]));
+    if (scenario === "room left") expect(router.push).toHaveBeenCalledWith(guestView.url);
+  } finally { capture.mockRestore(); vi.useRealTimers(); }
+});
+
 test.each(["succeeded", "pending", "elsewhere"])("shared funding follows only the actual shopping return (%s)", async outcome => {
   history.replaceState({}, "", "/account/wallet?panel=funding#add-funds");
   const destination = "/items/sony-headphones?quantity=3#entry-action";
