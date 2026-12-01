@@ -1512,7 +1512,11 @@ test.each([
   [purchaseReceipt, purchasedCard, "reload", false, false],
   [purchaseReceipt, purchasedCard, "reload", true, true],
   [purchasedCard, checkoutCards, "navigate", true, true],
-] as const)("only a displayed checkout link hands off after refresh (%s to %s, %s, displayed %s, friend moved %s)", async (origin, destination, type, displayed, moved) => {
+  ["/account/orders", "/faq", "reload", true, false],
+  ["/account/orders", "/about", "navigate", true, false],
+  ["/account/orders", "/faq", "reload", false, false],
+  ["/account/orders", "/about", "reload", true, true],
+] as const)("a displayed checkout or footer link hands off after refresh (%s to %s, %s, displayed %s, friend moved %s)", async (origin, destination, type, displayed, moved) => {
   const key = "zl-shared-navigation-4827";
   const original: DemoView = { source: "friend", seq: 21, url: origin, surface: "page", mark: "", x: 500, y: 500 };
   const send = vi.fn().mockImplementation(async msg => ({ ...msg, seq: 23 }));
@@ -1523,7 +1527,10 @@ test.each([
   const timing = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "navigate", name: location.href }] as PerformanceNavigationTiming[]);
   const referrer = vi.spyOn(document, "referrer", "get").mockReturnValue(location.href.split("#")[0]);
   try {
-    const previous = render(<><div data-demo-checkout-receipt={purchaseReceiptId}><a href={displayed ? destination : "/browse"}>Open gift card</a></div>{room(original)}</>);
+    const links = origin === "/account/orders"
+      ? <footer id="footer"><a href={displayed ? destination : "/browse"}>Learn more</a></footer>
+      : <div data-demo-checkout-receipt={purchaseReceiptId}><a href={displayed ? destination : "/browse"}>Open gift card</a></div>;
+    const previous = render(<>{links}{room(original)}</>);
     await act(() => vi.advanceTimersByTimeAsync(350));
     fireEvent(window, new Event("pagehide"));
     previous.unmount();

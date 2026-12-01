@@ -240,7 +240,18 @@ function displayedCheckoutLinks() {
   return links.size ? [...links] : undefined;
 }
 
-type NavigationHandoff = { url: string | null; previous: string | null; view?: Pick<DemoView, "seq" | "source">; checkoutLinks?: string[] };
+function displayedHandoffLinks() {
+  const links = new Set(displayedCheckoutLinks());
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("#footer a[href]")) {
+    const url = new URL(link.href);
+    if (url.origin !== location.origin || !["/faq", "/about", "/browse"].includes(url.pathname)) continue;
+    const destination = sharedDestination(url.pathname + url.search + url.hash);
+    if (destination) links.add(destination);
+  }
+  return links.size ? [...links] : undefined;
+}
+
+type NavigationHandoff = { url: string | null; previous: string | null; view?: Pick<DemoView, "seq" | "source">; displayedLinks?: string[] };
 
 function takeNavigationHandoff(key: string): NavigationHandoff | null {
   try {
@@ -249,10 +260,11 @@ function takeNavigationHandoff(key: string): NavigationHandoff | null {
     if (!stored || !Number.isFinite(stored.at) || Date.now() - stored.at >= 30000) return null;
     // A tab still running the previous release calls this productView.
     const view = stored.view ?? stored.productView;
+    const displayedLinks = stored.displayedLinks ?? stored.checkoutLinks;
     return {
       url: typeof stored.url === "string" ? stored.url : null,
       previous: typeof stored.previous === "string" ? stored.previous : null,
-      checkoutLinks: Array.isArray(stored.checkoutLinks) && stored.checkoutLinks.every((url: unknown) => typeof url === "string") ? stored.checkoutLinks : undefined,
+      displayedLinks: Array.isArray(displayedLinks) && displayedLinks.every((url: unknown) => typeof url === "string") ? displayedLinks : undefined,
       view: view && Number.isSafeInteger(view.seq) && typeof view.source === "string" ? view : undefined,
     };
   } catch { return null; }
@@ -352,7 +364,7 @@ export function SharedDemoView({
       initialized = false,
       localIntent = false;
     let lastRemote: DemoView | null = null;
-    let reloadedDetail: { opened: URL; view: DemoView; checkoutLinks?: string[] } | null = null;
+    let reloadedDetail: { opened: URL; view: DemoView; displayedLinks?: string[] } | null = null;
     let conflict: DemoView | null = null;
     let editedFundingDetail: string | undefined;
     let editedTicketQuantity: string | null = null;
@@ -690,8 +702,8 @@ export function SharedDemoView({
     function pagehide() {
       const currentUrl = here();
       const room = latest.current.view;
-      const checkoutLinks = displayedCheckoutLinks();
-      const tracksReturn = checkoutLinks || location.pathname === "/browse" || location.pathname.startsWith("/items/") || isOrdersHandoff(new URL(location.href));
+      const displayedLinks = displayedHandoffLinks();
+      const tracksReturn = displayedLinks || location.pathname === "/browse" || location.pathname.startsWith("/items/") || isOrdersHandoff(new URL(location.href));
       const view = tracksReturn && room && room.url === currentUrl && room.surface === "page" &&
         latest.current.following && !latest.current.paused && !localReview() ? { seq: room.seq, source: room.source } : undefined;
       try {
@@ -699,7 +711,7 @@ export function SharedDemoView({
           url: leavingFor !== currentUrl ? leavingFor : null,
           previous: latest.current.following && !latest.current.paused ? currentUrl : null,
           view,
-          checkoutLinks: view ? checkoutLinks : undefined,
+          displayedLinks: view ? displayedLinks : undefined,
           at: Date.now(),
         }));
       } catch {}
@@ -766,10 +778,11 @@ export function SharedDemoView({
         if (navigation?.type === "reload") {
           const opened = new URL(navigation.name);
           const openedPath = sharedDestination(opened.pathname + opened.search + opened.hash);
-          // Keep only links the verified checkout actually displayed for this purchase.
+          // Restore displayed links only for the same room revision. A verified
+          // checkout can also supply its own receipt links before the route changes.
           const savedLinks = handoff?.previous === openedPath && handoff?.view?.seq === remote.seq && handoff.view.source === remote.source
-            ? handoff.checkoutLinks : undefined;
-          const checkoutLinks = savedLinks ?? (openedPath === url && !handoff?.view ? displayedCheckoutLinks() : undefined);
+            ? handoff.displayedLinks : undefined;
+          const displayedLinks = savedLinks ?? (openedPath === url && !handoff?.view ? displayedCheckoutLinks() : undefined);
           const walletReceipt = opened.pathname === "/account/wallet" && (opened.searchParams.has("rewardId") || opened.searchParams.has("deposit"));
           const savedPrize = opened.pathname === "/account/favorites" && (opened.searchParams.has("share") || opened.searchParams.has("item"));
           const shoppingPanel = opened.pathname.startsWith("/items/") && panel === "info" ||
@@ -780,8 +793,8 @@ export function SharedDemoView({
             seen = remote.seq;
             lastSurface = "page";
             localIntent = true;
-          } else if ((checkoutLinks || opened.pathname.startsWith("/items/") || walletReceipt || savedPrize || isOrdersHandoff(opened)) && remote.url === openedPath) {
-            reloadedDetail = { opened, view: remote, checkoutLinks };
+          } else if ((displayedLinks || opened.pathname.startsWith("/items/") || walletReceipt || savedPrize || isOrdersHandoff(opened)) && remote.url === openedPath) {
+            reloadedDetail = { opened, view: remote, displayedLinks };
           }
         }
       }
@@ -792,7 +805,7 @@ export function SharedDemoView({
         } else if (url !== original.url) {
           // The tap can precede the first poll and the route can finish after
           // it. Only the exact return from the still-current detail may lead.
-          if (panel === "page" && (reloadedDetail.checkoutLinks?.includes(url) || returnedFromDetail(opened, url, original.url))) {
+          if (panel === "page" && (reloadedDetail.displayedLinks?.includes(url) || returnedFromDetail(opened, url, original.url))) {
             seen = remote.seq;
             lastUrl = original.url;
             target = null;
@@ -823,9 +836,9 @@ export function SharedDemoView({
             const referring = new URL(document.referrer);
             // Browsers omit the fragment from the referrer.
             referring.hash = new URL(handoff.previous, location.origin).hash;
-            const checkoutReturn = handoff.checkoutLinks?.includes(url) && referring.origin === location.origin &&
+            const displayedReturn = handoff.displayedLinks?.includes(url) && referring.origin === location.origin &&
               sharedDestination(referring.pathname + referring.search + referring.hash) === handoff.previous;
-            if (checkoutReturn || (referring.pathname.startsWith("/items/") || isOrdersHandoff(referring)) && returnedFromDetail(referring, url, handoff.previous)) {
+            if (displayedReturn || (referring.pathname.startsWith("/items/") || isOrdersHandoff(referring)) && returnedFromDetail(referring, url, handoff.previous)) {
               resumed = true;
               arrived = !!remote && handoff.previous === remote.url && handoff.view.seq === remote.seq &&
                 handoff.view.source === remote.source && state.following && !state.paused && !localReview() && panel === "page";
