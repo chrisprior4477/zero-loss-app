@@ -107,6 +107,62 @@ test("first-visit demo controls become interactive after the wallet shell can ke
   expect(screen.getByRole("heading", { name: "Demo tools" })).toBeTruthy();
 });
 
+test.each(["forward", "reload", "changed wallet", "new decision"])("revisiting a shopping page restores its Try together tools only in the same demo (%s)", async trip => {
+  let wallet = "4827";
+  let request: string | null = null;
+  const commands: string[] = [];
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    commands.push(JSON.parse(String(init.body)).action);
+    return Response.json({ code: wallet, balance: 0, guest: false, pending: request });
+  }));
+  history.replaceState({}, "", "/items/test-prize");
+  const first = render(<PersonalDemo hasDemoAccount />);
+  fireEvent.click(await screen.findByRole("button", { name: "Try together" }));
+  const heading = "Try Zero Loss together";
+  expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
+  const entry = history.state;
+  await act(async () => { const done = nextHistoryReturn(); history.back(); await done; });
+  expect(screen.queryByRole("heading", { name: heading })).toBeNull();
+  if (trip === "forward") {
+    await act(async () => { const done = nextHistoryReturn(); history.forward(); await done; });
+  } else {
+    first.unmount();
+    if (trip === "changed wallet") wallet = "7421";
+    if (trip === "new decision") request = "aaaaaaa1-1111-4111-8111-111111111111";
+    history.pushState(entry, "", "/items/test-prize");
+    render(<PersonalDemo hasDemoAccount />);
+    await screen.findByRole("button", { name: new RegExp("Demo · " + wallet) });
+  }
+  if (trip === "changed wallet" || trip === "new decision") {
+    expect(screen.queryByRole("heading", { name: heading })).toBeNull();
+    if (request) expect(screen.getByRole("button", { name: "Connect device" })).toBeTruthy();
+  } else expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
+  expect(commands.every(action => action === "start" || action === "state")).toBe(true);
+});
+
+test("desktop Forward returns to the code form without submitting a previous code", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const actions: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    actions.push(JSON.parse(String(init.body)).action);
+    return Response.json({ code: "4827", balance: 0, guest: false });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  const chip = await screen.findByRole("button", { name: "Demo · 4827" });
+  fireEvent.click(chip);
+  fireEvent.click(screen.getByRole("button", { name: "Enter code from my phone" }));
+  fireEvent.change(screen.getByPlaceholderText("4 digits"), { target: { value: "1122" } });
+  await act(async () => { const done = nextHistoryReturn(); history.back(); await done; });
+  await act(async () => { const done = nextHistoryReturn(); history.forward(); await done; });
+  expect(screen.getByPlaceholderText("4 digits")).toHaveProperty("value", "");
+  expect(actions).not.toContain("request");
+  const returned = nextHistoryReturn();
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+  await act(async () => { await returned; });
+  expect(document.activeElement).toBe(chip);
+});
+
 test("a first visitor choosing their own demo carries that choice into the wallet page", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const wallet = { code: "1111", guest: false, guests: 0, balance: 0 };

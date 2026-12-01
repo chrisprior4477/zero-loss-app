@@ -4,6 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useSta
 import { usePathname, useRouter } from "next/navigation";
 import { ACCOUNT_REFRESH_RELEASED_EVENT, isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import { useDialogBack } from "@/components/account/useDialogBack";
+import { rememberDemoReview } from "@/lib/personal-demo/review-history";
 import { containDialogTab } from "@/components/account/dialog-keyboard";
 import { SharedDemoView } from "./SharedDemoView";
 import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
@@ -53,6 +54,21 @@ function LinkIcon() {
       <path d="m10 13 4-4m-6 2-2 2a4 4 0 0 0 6 6l3-3m1-3 2-2a4 4 0 0 0-6-6l-3 3" />
     </svg>
   );
+}
+const toolsStep = "zeroLossDialog-personal-demo-tools";
+function tabsAreCollapsed() {
+  try { return localStorage.getItem("zl-collapse-demo-tabs") === "true"; } catch { return false; }
+}
+function isToolsPage(panel: unknown): panel is "menu" | "share" | "entry" | "device" {
+  return panel === "menu" || panel === "share" || panel === "entry" || panel === "device";
+}
+function savedToolsPage(demo: Demo) {
+  const entry = history.state;
+  const saved = entry?.demoToolsPage;
+  if (!entry?.[toolsStep] || !saved || tabsAreCollapsed() || saved.code !== demo.code || saved.guest !== demo.guest ||
+      saved.path !== location.pathname + location.search || !isToolsPage(saved.panel) ||
+      demo.waiting || demo.pending || demo.notice || linkInAddress() || document.querySelector(blockingDemoModal)) return null;
+  return saved.panel;
 }
 const returnNoticeKey = "zl-demo-wallet-return";
 const tipKey = "zl-personal-demo-intro";
@@ -174,6 +190,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const [switchingRoom, startRoomSwitch] = useTransition();
   const [collapsed, setCollapsed] = useState(false);
   const originChip = useRef<HTMLButtonElement | null>(null);
+  const togetherChip = useRef<HTMLButtonElement>(null);
   function collapseTabs(value: boolean) {
     setCollapsed(value);
     try { localStorage.setItem("zl-collapse-demo-tabs", String(value)); } catch {}
@@ -271,7 +288,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     else setError("");
     setCopied(null);
     setMessage("");
-    (originChip.current ?? chip.current)?.focus({ preventScroll: true });
+    (originChip.current ?? (panel === "share" ? togetherChip.current : chip.current))?.focus({ preventScroll: true });
   }, [panel, hasDemoAccount, signedIn, error]);
   useEffect(() => {
     if (!signedIn || authPage) return;
@@ -453,7 +470,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
 
   useEffect(() => {
     const restoreTabs = () => {
-      try { setCollapsed(localStorage.getItem("zl-collapse-demo-tabs") === "true"); } catch { /* Browser storage is optional. */ }
+      setCollapsed(tabsAreCollapsed());
     };
     restoreTabs();
     const media = matchMedia("(min-width: 768px)");
@@ -542,6 +559,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         }
         if (linkInAddress() && !current.current) showInvitation("opening");
         const first = !current.current;
+        if (first && hasDemoAccount && !incomingToken.current) {
+          const saved = savedToolsPage(data);
+          if (saved) setPanel(old => old || saved);
+        }
         if (first && !incomingToken.current) setError("");
         reconcileSharingPanel(data);
         update(data);
@@ -775,6 +796,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       setOperation(null);
     }
   };
+  const open = (next: Panel) => {
+    setError("");
+    setMessage("");
+    setCopied(null);
+    setPanel(next);
+  };
   const transientPanel = ["menu", "share", "device", "entry", "wait", "approve", "end", "tip"].includes(panel);
   const resolvePairing = (next: Panel) => {
     if (panel === "approve") void act("deny", demo?.pending ?? "", next);
@@ -789,7 +816,24 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     }
     close();
   };
-  const endPanelHistory = useDialogBack(transientPanel && !authPage, dismissPanel, changingDemo, true, false, "personal-demo-tools");
+  const endPanelHistory = useDialogBack(transientPanel && !authPage, dismissPanel, changingDemo, true, false, "personal-demo-tools", () => {
+    const saved = !panel && !signedIn && !authPage && !collapsed && !incomingToken.current && current.current && savedToolsPage(current.current);
+    if (saved) {
+      originChip.current = saved === "share" ? togetherChip.current : chip.current;
+      setCode("");
+      open(saved);
+    }
+  });
+  const roomCode = demo?.code, roomGuest = demo?.guest;
+  useLayoutEffect(() => {
+    if (!roomCode || !transientPanel || !history.state?.[toolsStep] || authPage || signedIn) return;
+    if (isToolsPage(panel)) {
+      return rememberDemoReview(toolsStep, "demoToolsPage", { panel, code: roomCode, guest: roomGuest, path: location.pathname + location.search });
+    }
+    // Once a tool becomes a connection or sharing decision, only its live
+    // state can reopen it. Never replay a decision from browser history.
+    if (history.state.demoToolsPage) history.replaceState({ ...history.state, demoToolsPage: null }, "");
+  }, [roomCode, roomGuest, panel, transientPanel, authPage, signedIn]);
   const dismissOnEscape = useEffectEvent(dismissPanel);
   useEffect(() => {
     if (!panel) return;
@@ -862,12 +906,6 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       setOperation(null);
     }
   }
-  const open = (next: Panel) => {
-    setError("");
-    setMessage("");
-    setCopied(null);
-    setPanel(next);
-  };
   const startPrivateDemo = useEffectEvent(() => {
     if (current.current?.guest) void act("leave");
   });
@@ -941,7 +979,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         />
       )}
       <div className={styles.anchor}>
-        {demo && !signedIn && <button type="button" disabled={changingDemo || switchingRoom || panel === "join" || panel === "opening"} className={styles.together} aria-label={collapsed ? "Expand demo tabs" : "Try together"} aria-expanded={!collapsed && panel === "share"} onClick={event => {
+        {demo && !signedIn && <button ref={togetherChip} type="button" disabled={changingDemo || switchingRoom || panel === "join" || panel === "opening"} className={styles.together} aria-label={collapsed ? "Expand demo tabs" : "Try together"} aria-expanded={!collapsed && panel === "share"} onClick={event => {
           originChip.current = event.currentTarget;
           if (collapsed) collapseTabs(false);
           else if (panel === "share") close();
