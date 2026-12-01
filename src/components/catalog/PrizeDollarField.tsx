@@ -66,8 +66,11 @@ function DollarWheel({ label, unsetLabel, initial, retainedValue, onPosition, on
           aria-activedescendant={`${id}-${amount}`} className={styles.wheel}
           onScroll={event => {
             const next = visibleAmount(event.currentTarget);
-            position.current = next;
-            if (next !== initial) onPosition(next);
+            if (next !== position.current) {
+              position.current = next;
+              touched.current = true;
+              onPosition(next);
+            }
             setAmount(next);
             if (next < start + 10 || next > start + WINDOW_SPAN - 10) setStart(windowStart(next));
           }}
@@ -98,24 +101,26 @@ export function PrizeDollarField({ name, value, issueId, onActivate, onChange }:
   name: "minValue" | "maxValue"; value: string; issueId?: string; onActivate: () => void; onChange: (value: string) => void;
 }) {
   const id = useId();
-  const [open, setOpen] = useState(false);
-  const [restoredPosition, setRestoredPosition] = useState<number | null>(null);
+  const [visit, setVisit] = useState<{ value: string; position: number | null } | null>(null);
+  const open = visit !== null;
+  if (visit && visit.value !== value) setVisit({ value, position: null });
+  const restoredPosition = visit?.position ?? null;
   const trigger = useRef<HTMLButtonElement>(null);
   const desktopInput = useRef<HTMLInputElement>(null);
   const browsing = useRef<number | null>(null);
+  useLayoutEffect(() => { browsing.current = null; }, [value]);
   const isMinimum = name === "minValue";
   const title = isMinimum ? "Minimum prize value" : "Maximum prize value";
   const unsetLabel = isMinimum ? "No minimum" : "No maximum";
   useDialogBack(open, close, false, true, true, `browse-dollar-${name}`, () => {
     if (trigger.current?.getClientRects().length) {
-      setRestoredPosition(browsing.current);
-      setOpen(true);
+      setVisit({ value, position: browsing.current });
     }
   });
   const amount = Number(value);
   const usable = Number.isInteger(amount) && amount >= 0 && amount <= MAX_PRIZE_VALUE;
   function close() {
-    setOpen(false);
+    setVisit(null);
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   }
   useLayoutEffect(() => {
@@ -139,7 +144,7 @@ export function PrizeDollarField({ name, value, issueId, onActivate, onChange }:
         const onReturn = () => requestAnimationFrame(focus);
         window.addEventListener("popstate", onReturn, { once: true });
         window.setTimeout(() => window.removeEventListener("popstate", onReturn), 650);
-        setOpen(false);
+        setVisit(null);
         requestAnimationFrame(focus);
         window.setTimeout(focus, 150);
       });
@@ -160,11 +165,11 @@ export function PrizeDollarField({ name, value, issueId, onActivate, onChange }:
       onFocus={event => { onActivate(); event.currentTarget.select(); }}
       onChange={event => onChange(event.currentTarget.value)} />
     <button ref={trigger} type="button" data-bound={name} aria-haspopup="dialog" aria-expanded={open}
-      aria-labelledby={`${id}-label ${id}-value`} aria-describedby={issueId} onClick={() => { browsing.current = null; setRestoredPosition(null); setOpen(true); }}>
+      aria-labelledby={`${id}-label ${id}-value`} aria-describedby={issueId} onClick={() => { browsing.current = null; setVisit({ value, position: null }); }}>
       <span id={`${id}-value`}>{value && Number.isFinite(amount) ? usable ? formatter.format(amount) : `$${value}` : unsetLabel}</span>
       <span aria-hidden="true">⌄</span>
     </button>
-    {open ? <DollarWheel label={title} unsetLabel={unsetLabel} initial={restoredPosition ?? (value && usable ? amount : -1)} retainedValue={restoredPosition === null && value && !usable && Number.isFinite(amount) ? value : undefined} onPosition={next => { browsing.current = next; }} onCancel={close}
+    {open ? <DollarWheel key={value} label={title} unsetLabel={unsetLabel} initial={restoredPosition ?? (value && usable ? amount : -1)} retainedValue={restoredPosition === null && value && !usable && Number.isFinite(amount) ? value : undefined} onPosition={next => { browsing.current = next; }} onCancel={close}
       onSave={next => { onActivate(); onChange(next); close(); }} /> : null}
   </div>;
 }
