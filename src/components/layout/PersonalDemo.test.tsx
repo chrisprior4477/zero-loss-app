@@ -225,6 +225,29 @@ test("a history return during a private device decision preserves the page the g
   } finally { vi.useRealTimers(); }
 });
 
+test.each(["before", "after"])("closing the connected desktop tools %s a history event keeps the prize the group selected", async order => {
+  const chosen: DemoView = { seq: 7, source: "guest", url: "/items/milwaukee-packout-large-tool-box", surface: "page", mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockResolvedValue(null);
+  const page = (open: boolean) => <>
+    {open && <section id="personal-demo-panel"><h2>Demo tools</h2></section>}
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false}
+      send={send} view={chosen} onShortfall={() => {}} />
+  </>;
+  vi.useFakeTimers();
+  try {
+    const mounted = render(page(true));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(router.push).toHaveBeenCalledWith(chosen.url);
+    // The route is still loading when the new companion closes the local tools.
+    if (order === "before") mounted.rerender(page(false));
+    fireEvent(window, new PopStateEvent("popstate"));
+    if (order === "after") mounted.rerender(page(false));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(send).not.toHaveBeenCalled();
+    expect(router.push).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});
+
 test("desktop Forward returns to the code form without submitting a previous code", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const actions: string[] = [];
@@ -586,6 +609,31 @@ test.each([true, false])("an expired text can be dismissed while the current dem
   expect(location.hash).toBe("");
   expect(actions).not.toContain("leave");
   expect(actions).not.toContain("revoke");
+});
+
+test.each(["expired link", "stay in own demo", "close invitation"])("a host stays with the original guest's prize after opening another text (%s)", async choice => {
+  history.replaceState({}, "", "/#demo-invite=" + "a".repeat(64) + "." + "b".repeat(64));
+  const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: location.href, type: "navigate" }] as PerformanceNavigationTiming[]);
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const prize = "/items/babys-essentials-bundle";
+  const actions: string[] = [];
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const { action } = JSON.parse(String(init.body));
+    actions.push(action);
+    if (action === "inspect") return choice === "expired link" ? Response.json({ inviteEnded: true }, { status: 410 }) : Response.json({ sharedCode: "2222" });
+    return Response.json({ code: "4827", guest: false, guests: 1, sharing: true, balance: 0,
+      view: { seq: 9, source: "guest", surface: "page", url: prize, mark: "", x: 500, y: 500 } });
+  });
+  try {
+    render(<PersonalDemo hasDemoAccount />);
+    await screen.findByRole("heading", { name: choice === "expired link" ? "This sharing link is no longer available." : "Join demo 2222?" });
+    expect(router.push).not.toHaveBeenCalledWith(prize);
+    const name = choice === "expired link" ? "Continue in demo 4827" : choice === "stay in own demo" ? "Start my own demo" : "Close demo tools";
+    fireEvent.click(screen.getByRole("button", { name }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(prize));
+    expect(actions).not.toContain("join");
+    expect(actions).not.toContain("present");
+  } finally { navigation.mockRestore(); }
 });
 
 test("a friend's expired link waits for the current device decision", async () => {

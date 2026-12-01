@@ -334,7 +334,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       if (returning || (walletChanged && resumingGuests)) {
         try { sessionStorage.setItem(returnNoticeKey, JSON.stringify({ code: data.code, action: ended ? "ended" : action, at: Date.now() })); } catch {}
       }
-      if (resumingGuests) setResumedRoom(data.code);
+      // Opening a different invitation also lands on the homepage. If the host
+      // stays, their guests' current page still belongs to the original room.
+      if (resumingGuests || (incomingToken.current && !data.guest && data.guests > 0)) setResumedRoom(data.code);
       else if (walletChanged || !data.guests) setResumedRoom(null);
       if (detachOldWallet && location.pathname === "/support" && location.search) {
         document.body.inert = true;
