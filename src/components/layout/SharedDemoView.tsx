@@ -291,6 +291,7 @@ export function SharedDemoView({
       initialized = false,
       localIntent = false;
     let lastRemote: DemoView | null = null;
+    let reloadedReceipt: { opened: URL; view: DemoView } | null = null;
     let conflict: DemoView | null = null;
     let editedFundingDetail: string | undefined;
     let editedTicketQuantity: string | null = null;
@@ -679,12 +680,27 @@ export function SharedDemoView({
             seen = remote.seq;
             lastSurface = "page";
             localIntent = true;
-          } else if (panel === "page" && returnedToLedger(opened, url, remote.url)) {
-            // Back to this transaction can finish before sharing reconnects.
+          } else if (opened.pathname === "/account/wallet" && (opened.searchParams.has("rewardId") || opened.searchParams.has("deposit")) &&
+              remote.url === sharedDestination(opened.pathname + opened.search + opened.hash)) {
+            reloadedReceipt = { opened, view: remote };
+          }
+        }
+      }
+      if (reloadedReceipt) {
+        const { opened, view: original } = reloadedReceipt;
+        if (remote?.seq !== original.seq || remote.source !== original.source || !state.following || state.paused || localReview()) {
+          reloadedReceipt = null;
+        } else if (url !== original.url) {
+          // The tap can precede the first poll and the route can finish after
+          // it. Only the exact return from the still-current receipt may lead.
+          if (panel === "page" && returnedToLedger(opened, url, original.url)) {
             seen = remote.seq;
-            lastUrl = remote.url;
+            lastUrl = original.url;
+            target = null;
+            navigating = "";
             localIntent = true;
           }
+          reloadedReceipt = null;
         }
       }
       lastRemote = remote;

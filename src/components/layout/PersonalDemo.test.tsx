@@ -408,19 +408,29 @@ test.each([false, true])("opening an alert during refresh survives the first roo
   } finally { vi.useRealTimers(); navigation.mockRestore(); }
 });
 
-test.each([["reward", false], ["reward", true], ["deposit", false], ["deposit", true]] as const)("returning to a transaction during %s reload follows the matching room only (friend moved %s)", async (kind, moved) => {
+test.each([
+  ["reward", false, false], ["reward", false, true], ["reward", true, true],
+  ["deposit", false, false], ["deposit", false, true], ["deposit", true, true],
+] as const)("returning to a transaction during %s reload (friend moved %s, landing after first poll %s)", async (kind, moved, lateLanding) => {
   const id = "22222222-2222-4222-8222-222222222222";
   const pass = kind === "reward" ? "/account/wallet?rewardId=33333333-3333-4333-8333-333333333333&transaction=" + id + "&walletView=1"
     : "/account/wallet?deposit=purchase_fund_" + id + "&view=history&walletView=1#purchase-deposit";
   const returned = "/account/wallet?transaction=" + id + "&view=history&walletView=1#transaction-" + id;
-  history.replaceState({}, "", returned);
+  history.replaceState({}, "", lateLanding ? pass : returned);
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
   const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: location.origin + pass, type: "reload" }] as PerformanceNavigationTiming[]);
-  const view: DemoView = { seq: 8, source: "friend", surface: "page", url: moved ? "/browse" : pass, mark: "", x: 500, y: 500 };
+  const view: DemoView = { seq: 8, source: "friend", surface: "page", url: pass, mark: "", x: 500, y: 500 };
   const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 9 }));
   try {
-    render(<><ul><li id={"transaction-" + id}><a href={pass} data-wallet-deposit>View deposit receipt</a></li></ul>
-      <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={view} /></>);
+    const tree = (room: DemoView) => <><ul><li id={"transaction-" + id}><a href={pass} data-wallet-deposit>View deposit receipt</a></li></ul>
+      <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={room} /></>;
+    const page = render(tree(view));
+    if (lateLanding) {
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      expect(send).not.toHaveBeenCalled();
+      history.replaceState({}, "", returned);
+      if (moved) page.rerender(tree({ ...view, seq: 9, url: "/browse" }));
+    }
     await act(() => vi.advanceTimersByTimeAsync(400));
     if (moved) {
       expect(router.push).toHaveBeenCalledWith("/browse");
