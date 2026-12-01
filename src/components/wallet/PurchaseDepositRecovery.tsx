@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import type { DemoFundingRequest } from "@/lib/payments/demo-provider";
 import type { WalletSnapshot } from "@/lib/wallet/snapshot";
 import type { FundingContinuation } from "@/lib/wallet/funding-navigation";
+import type { FulfillmentFilter } from "@/lib/account/fulfillment";
 import { purchaseDepositKeyPattern, purchaseOptionReturnPath, withDepositWeek } from "@/lib/wallet/funding-navigation";
 import { depositSupportHref } from "@/lib/support/references";
 import { formatUsdFromCents as usd } from "@/lib/wallet/money";
@@ -18,9 +19,9 @@ import styles from "./wallet-overview.module.css";
 import paymentStyles from "./wallet-payments.module.css";
 
 /** Select only from the server's owner-scoped receipts, including older receipts. */
-export function PurchaseDepositRecovery({ requestKey, requests, wallet, continueTo, fundingEnabled, timeZone, fromDeposits = false, restoreLedgerView = false, depositWeek }: {
+export function PurchaseDepositRecovery({ requestKey, requests, wallet, continueTo, fundingEnabled, timeZone, fromDeposits = false, restoreLedgerView = false, depositWeek, notificationReturnHref, ordersFilter }: {
   requestKey: string; requests: DemoFundingRequest[] | null; wallet: WalletSnapshot | null;
-  continueTo?: FundingContinuation; fundingEnabled: boolean; timeZone?: string; depositWeek?: string; fromDeposits?: boolean; restoreLedgerView?: boolean;
+  continueTo?: FundingContinuation; fundingEnabled: boolean; timeZone?: string; depositWeek?: string; fromDeposits?: boolean; restoreLedgerView?: boolean; notificationReturnHref?: string; ordersFilter?: FulfillmentFilter;
 }) {
   const router = useRouter();
   const [checking, startChecking] = useTransition();
@@ -46,7 +47,7 @@ export function PurchaseDepositRecovery({ requestKey, requests, wallet, continue
       {continuation && <p>{continuation.title}</p>}
       {credited ? <DepositReceipt amount={credited.amount} date={date} tone="ready"
         status={`Deposit credited to your wallet. ${wallet ? "Current balance" : "Last verified balance"}: ${usd(credited.balance)}.${fromCheckout ? " Confirm your purchase separately." : ""}`}>
-        {request && <DepositCreditLink week={depositWeek} request={request} restoreLedgerView={restoreLedgerView} fromDeposits={fromDeposits && "receipt"} timeZone={timeZone} />}
+        {request && <DepositCreditLink notificationReturnHref={notificationReturnHref} ordersFilter={ordersFilter} week={depositWeek} request={request} restoreLedgerView={restoreLedgerView} fromDeposits={fromDeposits && "receipt"} timeZone={timeZone} />}
         {continuation ? <ContinueAfterDeposit destination={continuation} />
           : !fromDeposits && <Link href="/account/wallet?view=history&panel=transactions#transactions" scroll={false} className={paymentStyles.secondary}>View wallet history</Link>}
       </DepositReceipt> : request?.reconciliation === "discrepancy" ? <DepositReceipt amount={request.amount} date={date} tone="review"

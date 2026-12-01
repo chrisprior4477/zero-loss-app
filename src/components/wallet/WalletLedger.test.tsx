@@ -137,6 +137,22 @@ test.each(["shopper", "companion"])("opening the second deposit keeps its row fo
   } finally { history.replaceState(oldState, "", oldHref); }
 });
 
+test("only the receipt opened from the notified credit carries its notification and filter", () => {
+  const first = "11111111-1111-4111-8111-111111111111";
+  const second = "22222222-2222-4222-8222-222222222222";
+  const entries = [first, second].map(id => ({ id, entry_type: "DEPOSIT", amount: 1200, created_at: "2026-11-07T17:00:00Z" }));
+  render(<WalletLedger entries={entries} selectedId={first}
+    notificationReturnHref={`/account/notifications?filter=activity&notice=wallet-${first}#notification-tickets-filters`}
+    depositsByLedgerId={new Map(entries.map(row => [row.id, { requestKey: row.id, amount: row.amount }]))} />);
+  for (const { id } of entries) {
+    const link = within(document.getElementById("transaction-" + id)!).getByRole("link", { name: /View deposit receipt/ });
+    const url = new URL(sharedDestination(link.getAttribute("href")!)!, location.origin);
+    expect(url.searchParams.get("deposit")).toBe(id);
+    expect(url.searchParams.get("notice")).toBe(id === first ? "wallet-" + first : null);
+    expect(url.searchParams.get("alerts")).toBe(id === first ? "activity" : null);
+  }
+});
+
 test("only an exact matched deposit credit gets a receipt shortcut", () => {
   const requestKey = "deposit_request_123456";
   const created_at = "2026-11-07T17:00:00Z";
@@ -150,6 +166,18 @@ test("only an exact matched deposit credit gets a receipt shortcut", () => {
   ])} />);
   expect(screen.getByRole("link", { name: /^View deposit receipt for .*deposit request reference ending ABCDEF12$/ }).getAttribute("href"))
     .toBe(`/account/wallet?view=history&deposit=${requestKey}#purchase-deposit`);
+});
+
+test("a receipt opened while checking an issued order keeps that order filter on the companion", () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  render(<WalletLedger walletId="demo-wallet" ordersFilter="fulfilled"
+    entries={[{ id, entry_type: "DEPOSIT", amount: 1200, created_at: "2026-11-07T17:00:00Z" }]}
+    depositsByLedgerId={new Map([[id, { requestKey: id, amount: 1200 }]])} />);
+  const link = screen.getByRole("link", { name: /View deposit receipt/ });
+  const url = new URL(sharedDestination(link.getAttribute("href")!)!, location.origin);
+  expect(url.searchParams.get("fromOrders")).toBe("1");
+  expect(url.searchParams.get("orderFilter")).toBe("fulfilled");
+  expect(url.searchParams.has("notice")).toBe(false);
 });
 
 test("quick dates preserve funding filter and all time clears only the dates", () => {

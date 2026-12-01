@@ -15,6 +15,25 @@ export function walletSupportReturnHref(transactionId: string, restoreView: bool
 
 type TransactionOrigin = { transaction?: unknown; walletView?: unknown; fromOrders?: unknown; orderFilter?: unknown; alerts?: unknown; notice?: unknown };
 
+/** Preserve the list that led to a receipt and its corresponding wallet credit. */
+export function withDepositLedgerOrigin(href: string, ledgerId: string, notificationReturnHref?: string, ordersFilter?: FulfillmentFilter) {
+  if (!notificationReturnHref && !ordersFilter) return href;
+  const destination = new URL(href, "https://navigation.invalid");
+  if (notificationReturnHref) {
+    const source = new URL(notificationReturnHref, destination.origin);
+    const notice = source.searchParams.get("notice");
+    if (notice === `wallet-${ledgerId}`) {
+      destination.searchParams.set("alerts", notificationFilter(source.searchParams.get("filter")));
+      destination.searchParams.set("notice", notice);
+    }
+  }
+  if (ordersFilter) {
+    destination.searchParams.set("fromOrders", "1");
+    destination.searchParams.set("orderFilter", ordersFilter);
+  }
+  return destination.pathname + destination.search + destination.hash;
+}
+
 export function transactionOriginParams(origin: TransactionOrigin): Record<string, string> | null {
   if (typeof origin.transaction !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(origin.transaction)) return null;
   return {

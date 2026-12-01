@@ -99,7 +99,7 @@ export function WalletOverview({ personalDemo = false, wallet, ledgerEntries, de
         <nav aria-label="Wallet sections" className={styles.walletSections}><Link href="/account/wallet">Gift Cards &amp; Rewards</Link><Link href="#balance" aria-current="page">Funds &amp; history</Link></nav>
       </header>
 
-      {recoveryKey && <PurchaseDepositRecovery depositWeek={depositWeek} key={recoveryKey} requestKey={recoveryKey} requests={requests} wallet={wallet} continueTo={returnToProduct} fundingEnabled={canFund} timeZone={timeZone} fromDeposits={fromDeposits} restoreLedgerView={restoreLedgerView} />}
+      {recoveryKey && <PurchaseDepositRecovery notificationReturnHref={notificationReturnHref} ordersFilter={ordersFilter} depositWeek={depositWeek} key={recoveryKey} requestKey={recoveryKey} requests={requests} wallet={wallet} continueTo={returnToProduct} fundingEnabled={canFund} timeZone={timeZone} fromDeposits={fromDeposits} restoreLedgerView={restoreLedgerView} />}
 
       <section className={styles.summaryGrid} aria-label="Wallet summary">
         <article id="balance" tabIndex={-1} className={`${styles.ticketPanel} ${styles.balanceCard}`} aria-label="Current balance" aria-describedby={unavailablePanel ? "unavailable-wallet-panel" : undefined}>

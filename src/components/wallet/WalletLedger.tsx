@@ -16,7 +16,7 @@ import { useTicketBatches } from "@/components/account/useTicketBatches";
 import { TicketBatchControls } from "@/components/account/TicketBatchControls";
 import { useMenuViewport } from "@/components/layout/useMenuViewport";
 import { WalletColumnHeadings } from "./WalletColumnHeadings";
-import { followLedgerLink, ledgerReturnKey, readLedgerReturn, readLedgerSupportReturn, rememberLedgerSupportReturn, type LedgerFilter, type LedgerReturn } from "@/lib/wallet/ledger-return";
+import { followLedgerLink, ledgerReturnKey, readLedgerReturn, readLedgerSupportReturn, rememberLedgerSupportReturn, withDepositLedgerOrigin, type LedgerFilter, type LedgerReturn } from "@/lib/wallet/ledger-return";
 import { ledgerSearchMonth, ledgerShowsOrderReference, postedAmountQuery, searchLedger } from "@/lib/wallet/ledger-search";
 import { ACCOUNT_DETAIL_REVEALED, revealBelowHeader } from "@/lib/account/landing-position";
 import { VoiceSearchControl } from "@/components/home/VoiceSearchButton";
@@ -451,7 +451,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
       // The receipt and list can share a mounted ledger. Keep the chosen
       // deposit as its anchor even if Back beats restoration of the bookmark.
       sharePosition(depositId, openRows, relatedRows);
-      rememberLedgerSupportReturn(saved, depositId);
+      rememberLedgerSupportReturn(saved, depositId, ordersFilter);
     }
   }
   const rememberFollowedLink = useEffectEvent((event: Event) => {
@@ -550,6 +550,11 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     const deposit = entry.entry_type === "DEPOSIT" ? depositsByLedgerId?.get(entry.id) : undefined;
     const supportHref = `/support?transaction=${encodeURIComponent(entry.id)}${entry.entry_type === "PURCHASE_DEBIT" || ordersFilter ? "&from=wallet" : ""}${preserveView ? "&walletView=1" : ""}${ordersFilter ? `&fromOrders=1&orderFilter=${ordersFilter}` : ""}${origin ? `&${new URLSearchParams(origin)}` : ""}`;
     const selected = entry.id === selectedId;
+    const receiptHref = deposit && deposit.amount === entry.amount
+      ? withDepositLedgerOrigin(
+        withDepositWeek(depositRecoveryHref(deposit.requestKey, Boolean(depositList && selected), preserveView && !depositList), selected ? depositWeek : undefined),
+        entry.id, selected ? notificationReturnHref : undefined, ordersFilter,
+      ) : undefined;
     return <li key={entry.id} id={`transaction-${entry.id}`} data-selected={selected}
       ref={selected ? selectedRow : undefined} tabIndex={selected ? -1 : undefined} aria-current={selected || undefined}>
       <time dateTime={entry.created_at}>{dateLabel(entry.created_at, timeZone, locale)}</time>
@@ -576,7 +581,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
           <div>{links.map((link, index) => <Link key={link.id} href={link.href}>Entry {index + 1} · {link.label}<AccountIcon name="arrow" /></Link>)}</div>
         </details> : null}
         {productHref ? <Link href={productHref} className={styles.productAction} tabIndex={compact ? undefined : -1} aria-hidden={!compact || undefined}>View product</Link> : null}
-        {deposit && deposit.amount === entry.amount ? <Link href={withDepositWeek(depositRecoveryHref(deposit.requestKey, Boolean(depositList && entry.id === selectedId), preserveView && !depositList), entry.id === selectedId ? depositWeek : undefined)} data-wallet-deposit={preserveView || undefined} prefetch={false} aria-label={"View deposit receipt for " + formatUsdFromCents(entry.amount) + ", " + dateLabel(deposit.receiptDate ?? entry.created_at, timeZone, locale) + (deposit.requestId ? ", deposit request reference ending " + deposit.requestId.slice(-8).toUpperCase() : "")}>View deposit receipt<AccountIcon name="arrow" /></Link> : null}
+        {receiptHref && deposit ? <Link href={receiptHref} data-wallet-deposit={preserveView || undefined} prefetch={false} aria-label={"View deposit receipt for " + formatUsdFromCents(entry.amount) + ", " + dateLabel(deposit.receiptDate ?? entry.created_at, timeZone, locale) + (deposit.requestId ? ", deposit request reference ending " + deposit.requestId.slice(-8).toUpperCase() : "")}>View deposit receipt<AccountIcon name="arrow" /></Link> : null}
         <Link href={supportHref} data-history-return={!compact && preserveView ? "focus" : undefined} data-wallet-support={preserveView || undefined} className={styles.supportAction} aria-label={`Report a problem with ${title}, ${dateLabel(entry.created_at, timeZone, locale)}, reference ending ${entry.id.slice(-8).toUpperCase()}`}>Report a problem</Link>
       </div>
     </li>;

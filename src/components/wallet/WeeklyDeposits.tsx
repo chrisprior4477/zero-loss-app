@@ -13,7 +13,8 @@ import type { DemoFundingRequest } from "@/lib/payments/demo-provider";
 import { getDepositWeeks, formatDepositTotal } from "@/lib/payments/deposit-weeks";
 import { formatUsdFromCents } from "@/lib/wallet/money";
 import { withDepositWeek } from "@/lib/wallet/funding-navigation";
-import { walletSupportReturnHref } from "@/lib/wallet/ledger-return";
+import { walletSupportReturnHref, withDepositLedgerOrigin } from "@/lib/wallet/ledger-return";
+import type { FulfillmentFilter } from "@/lib/account/fulfillment";
 import styles from "./wallet-overview.module.css";
 
 export function DepositReceiptDate({ request, timeZone }: { request: DemoFundingRequest; timeZone?: string }) {
@@ -27,11 +28,11 @@ export function depositReceiptLabel(request: DemoFundingRequest, timeZone?: stri
   return formatUsdFromCents(request.amount) + ", " + formatOfferDeadline(request.postedAt ?? request.created_at, timeZone, locale) + ", deposit request reference ending " + request.id.slice(-8).toUpperCase();
 }
 
-export function DepositCreditLink({ request, restoreLedgerView = false, fromDeposits = false, fromWeek = false, timeZone, week }: { week?: string; request: DemoFundingRequest; timeZone?: string; restoreLedgerView?: boolean; fromDeposits?: boolean | "receipt"; fromWeek?: boolean }) {
+export function DepositCreditLink({ request, restoreLedgerView = false, fromDeposits = false, fromWeek = false, timeZone, week, notificationReturnHref, ordersFilter }: { week?: string; request: DemoFundingRequest; timeZone?: string; restoreLedgerView?: boolean; fromDeposits?: boolean | "receipt"; fromWeek?: boolean; notificationReturnHref?: string; ordersFilter?: FulfillmentFilter }) {
   const locale = useAccountLocale();
   const id = request.ledgerId;
   if (request.reconciliation !== "reconciled" || !id || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) return null;
-  const transaction = walletSupportReturnHref(id, restoreLedgerView, fromDeposits);
+  const transaction = withDepositLedgerOrigin(walletSupportReturnHref(id, restoreLedgerView, fromDeposits, ordersFilter), id, notificationReturnHref);
   const href = fromWeek ? transaction.replace("#", `&weeklyDeposit=${encodeURIComponent(request.idempotencyKey)}#`) : transaction;
   return <Link href={withDepositWeek(href, week)} data-deposit-credit={Boolean(fromDeposits || fromWeek) || undefined} onNavigate={fromWeek ? () => {
     window.history.replaceState({ ...window.history.state, weeklyDepositReceipt: request.idempotencyKey }, "");

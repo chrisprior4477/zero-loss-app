@@ -15,6 +15,29 @@ const continueTo = { title: "Nintendo Switch", href: "/account/purchase-options/
 const props = { requestKey: key, requests: [receipt], wallet, continueTo, fundingEnabled: true };
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
+test("the posted receipt preserves its own credit notification when returning to the wallet", () => {
+  const ledgerId = "33333333-3333-4333-8333-333333333333";
+  const selected = { ...props, continueTo: undefined, requests: [{ ...receipt, ledgerId }] };
+  const notificationReturnHref = `/account/notifications?filter=activity&notice=wallet-${ledgerId}#notification-tickets-filters`;
+  const { rerender } = render(<PurchaseDepositRecovery {...selected} notificationReturnHref={notificationReturnHref} />);
+  const credit = () => new URL(screen.getByRole("link", { name: /View wallet credit/ }).getAttribute("href")!, location.origin);
+  expect(credit().searchParams.get("notice")).toBe("wallet-" + ledgerId);
+  expect(credit().searchParams.get("alerts")).toBe("activity");
+  expect(credit().hash).toBe("#transaction-" + ledgerId);
+  rerender(<PurchaseDepositRecovery {...selected} notificationReturnHref="/account/notifications?notice=wallet-another-credit" />);
+  expect(credit().searchParams.has("notice")).toBe(false);
+});
+
+test("a receipt can return to the credit with its original Orders & Fulfillment filter", () => {
+  const ledgerId = "33333333-3333-4333-8333-333333333333";
+  render(<PurchaseDepositRecovery {...props} requests={[{ ...receipt, ledgerId }]} continueTo={undefined} ordersFilter="fulfilled" restoreLedgerView />);
+  const url = new URL(screen.getByRole("link", { name: /View wallet credit/ }).getAttribute("href")!, location.origin);
+  expect(url.searchParams.get("transaction")).toBe(ledgerId);
+  expect(url.searchParams.get("fromOrders")).toBe("1");
+  expect(url.searchParams.get("orderFilter")).toBe("fulfilled");
+  expect(url.searchParams.get("panel")).toBe("transactions");
+});
+
 test("a receipt opened from Payment deposits links back to the same deposit row", () => {
   const ledgerId = "33333333-3333-4333-8333-333333333333";
   render(<PurchaseDepositRecovery {...props} requests={[{ ...receipt, ledgerId }]} continueTo={undefined} fromDeposits />);
