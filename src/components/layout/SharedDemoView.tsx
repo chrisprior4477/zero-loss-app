@@ -1090,7 +1090,10 @@ export function SharedDemoView({
       const holdingReview = reviewing && (!sameCheckout || holdingInput || Boolean(document.querySelector(privateDialog)));
       const editingPicker = editing && (panel === "filters" || panel === "categories" || panel === "retailers") &&
         editing.closest("dialog[open]:not([data-demo-refine])");
-      if (target && (holdingReview || editingPicker && target.url !== url)) reviewPage = url;
+      // A same-page history return dismisses the local device or sharing decision.
+      // Keep the friend's pending destination until the decision has closed.
+      const decidingInDemo = state.paused && document.getElementById("personal-demo-panel");
+      if (target && (holdingReview || decidingInDemo || editingPicker && target.url !== url)) reviewPage = url;
       if (
         !target ||
         !state.following ||

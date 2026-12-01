@@ -174,7 +174,11 @@ test.each(["Keep sharing", "browser Back", "Escape", "Enter"])("closing the end-
   const listeners = vi.spyOn(document, "addEventListener");
   render(<PersonalDemo hasDemoAccount />);
   await screen.findByRole("button", { name: "Demo · 4827" });
-  const key = listeners.mock.calls.findLast(([type, , capture]) => type === "keydown" && capture === true)?.[1] as EventListener;
+  const key = await waitFor(() => {
+    const listener = listeners.mock.calls.findLast(([type, , capture]) => type === "keydown" && capture === true)?.[1];
+    expect(listener).toBeTypeOf("function");
+    return listener as EventListener;
+  });
   listeners.mockRestore();
   if (!screen.queryByRole("button", { name: "End guest sharing" })) fireEvent.click(screen.getByRole("button", { name: "Demo · 4827" }));
   fireEvent.click(await screen.findByRole("button", { name: "End guest sharing" }));
@@ -194,6 +198,31 @@ test.each(["Keep sharing", "browser Back", "Escape", "Enter"])("closing the end-
   }
   await waitFor(() => expect(router.push).toHaveBeenCalledWith("/browse"));
   expect(actions).not.toContain("revoke");
+});
+
+test("a history return during a private device decision preserves the page the guest selected", async () => {
+  const send = vi.fn();
+  const original: DemoView = { seq: 4, source: "guest", url: "/", surface: "page", mark: "", x: 500, y: 500 };
+  const chosen = { ...original, seq: 5, url: "/browse" };
+  const page = (paused: boolean, view: DemoView) => <>
+    {paused && <section id="personal-demo-panel"><h2>Connect your other device?</h2></section>}
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={paused}
+      send={send} view={view} onShortfall={() => {}} />
+  </>;
+  vi.useFakeTimers();
+  try {
+    const mounted = render(page(true, original));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    mounted.rerender(page(true, chosen));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(router.push).not.toHaveBeenCalled();
+    // A native router can announce the same-page return before the sheet handles Back.
+    fireEvent(window, new PopStateEvent("popstate"));
+    mounted.rerender(page(false, chosen));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(router.push).toHaveBeenCalledExactlyOnceWith("/browse");
+    expect(send).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
 });
 
 test("desktop Forward returns to the code form without submitting a previous code", async () => {
