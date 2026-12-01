@@ -393,9 +393,18 @@ test.each([390, 1280])("a linked wallet opens and closes the saved card list at 
 
 test("Manage saved cards jumps above the amount and returns with the deposit draft", async () => {
   vi.stubGlobal("innerWidth", 390);
+  vi.stubGlobal("innerHeight", 640);
+  vi.stubGlobal("scrollY", 0);
+  vi.mocked(window.scrollTo).mockImplementation((options: ScrollToOptions | number, y?: number) => {
+    vi.stubGlobal("scrollY", typeof options === "number" ? y ?? 0 : options.top ?? window.scrollY);
+  });
+  const positions: Record<string, number> = {
+    "add-card": 320, "funding-saved-cards-title": 340,
+    "funding-amount": 700, "demo-funding-custom-amount": 850,
+  };
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    const top = this.id === "funding-amount" ? 700 : this.id === "add-card" ? 320 : 0;
-    return new DOMRect(0, top, 390, this.tagName === "HEADER" ? 105 : 50);
+    if (this.tagName === "HEADER") return new DOMRect(0, 0, 390, 105);
+    return new DOMRect(0, (positions[this.id] ?? 0) - window.scrollY, 390, 50);
   });
   render(<><header className="sticky" /><DemoFundingForm requestKey="mobile_manage_test" savedCards={initialCards} /></>);
   const amount = screen.getByLabelText("Add specific amount (USD)");
@@ -409,7 +418,12 @@ test("Manage saved cards jumps above the amount and returns with the deposit dra
   expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Your saved cards" }));
   fireEvent.click(screen.getByRole("button", { name: "Back to amount" }));
   expect(screen.queryByRole("region", { name: "Add Credit Card" })).toBeNull();
-  await waitFor(() => expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 583, behavior: "auto" }));
+  await waitFor(() => {
+    expect(document.activeElement).toBe(amount);
+    const bounds = amount.getBoundingClientRect();
+    expect(bounds.top).toBeGreaterThanOrEqual(105);
+    expect(bounds.bottom).toBeLessThanOrEqual(window.innerHeight);
+  });
   expect(amount).toHaveProperty("value", "$73");
   expect(completeDemoFunding).not.toHaveBeenCalled();
 });
