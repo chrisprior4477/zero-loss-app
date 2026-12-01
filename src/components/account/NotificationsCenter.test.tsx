@@ -76,6 +76,7 @@ test("stacks only posted purchases from the same submission and reopens their ex
   expect(list.getAllByText("Posted -$1")).toHaveLength(3);
   expect(list.getAllByText("Unread")).toHaveLength(2);
   const second = list.getAllByRole("link", { name: "View transaction" })[1];
+  expect(second.hasAttribute("data-demo-journey-link")).toBe(true);
   const destination = "/account/wallet?view=history&transaction=two&alerts=activity&notice=wallet-two#transaction-two";
   expect(second.getAttribute("href")).toBe(destination);
   fireEvent.click(second);
@@ -330,7 +331,9 @@ test("a stack expands every entry without marking it read, and follows only the 
   expect(list.id).toBe(expand.getAttribute("aria-controls"));
   expect(within(list).getAllByRole("listitem")).toHaveLength(3);
   entries.forEach((entry, index) => expect(screen.getByRole("link", { name: `See entry ${index + 1} for Gift-card bundle` }).getAttribute("href")).toBe(entry.href));
-  fireEvent.click(screen.getByRole("link", { name: "See entry 2 for Gift-card bundle" }));
+  const secondEntry = screen.getByRole("link", { name: "See entry 2 for Gift-card bundle" });
+  expect(secondEntry.hasAttribute("data-demo-journey-link")).toBe(true);
+  fireEvent.click(secondEntry);
   await waitFor(() => expect(readMocks.mark).toHaveBeenCalledWith([entries[1].id]));
   await waitFor(() => expect(actionMocks.push).toHaveBeenCalledWith(entries[1].href));
   expect(screen.getByRole("article").getAttribute("data-read")).toBe("false");

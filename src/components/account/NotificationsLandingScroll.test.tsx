@@ -47,6 +47,20 @@ test("an exact shared update without a fragment owns its mobile landing", () => 
   expect(scrollTo).not.toHaveBeenCalled();
 });
 
+test.each([true, false])("following Back from alert settings reveals the link that opened them (mobile %s)", mobile => {
+  const { scrollTo, flush } = setup({ mobile, hash: "?filter=activity&notice=wallet-posted#alert-settings" });
+  const launcher = document.createElement("a");
+  launcher.href = "#alert-settings";
+  document.getElementById("notifications-intro")!.append(launcher);
+  launcher.getBoundingClientRect = () => new DOMRect(0, -50, 100, 40);
+  render(<NotificationsLandingScroll />); flush();
+  const oldURL = window.location.href;
+  window.history.replaceState({}, "", oldURL.split("#")[0]);
+  fireEvent(window, new HashChangeEvent("hashchange", { oldURL, newURL: location.href })); flush();
+  expect(document.activeElement).toBe(launcher);
+  expect(scrollTo).toHaveBeenLastCalledWith({ top: 58, behavior: "instant" });
+});
+
 test("explicit settings links are not redirected to the heading", () => {
   const { scrollTo, flush } = setup({ hash: "#alert-settings" }); render(<NotificationsLandingScroll />); flush();
   expect(scrollTo).not.toHaveBeenCalled();

@@ -60,7 +60,7 @@ export function NotificationStack({ group, read, categoryLabel, onOpen, destinat
         <div className={styles.details}><strong>{categoryLabel}</strong>{!allRead ? <span className={styles.unreadBadge}>Unread</span> : null}<span>{latestEntry.meta}</span></div>
         {stacked ? <button type="button" data-demo-notification-list={entriesId} className={`${styles.rowAction}${purchaseStack ? ` ${styles.purchaseToggle}` : expanded ? "" : " zl-see-all"}`} aria-expanded={expanded} aria-controls={entriesId} aria-label={purchaseStack ? `${purchaseToggleLabel} for ${purchaseTitle}` : expanded ? `Collapse entries for ${title}` : `See all ${count} entries for ${title}`} onClick={() => setExpanded(!expanded)}>
           {purchaseStack ? purchaseToggleLabel : expanded ? "Collapse" : `See all ${count}`}<AccountIcon name={expanded ? "chevron" : "arrow"} className={expanded ? styles.collapseIcon : undefined} />
-        </button> : <Link id={`notification-link-${encodeURIComponent(notification.id)}`} href={destination?.(notification) ?? notification.href} className={styles.rowAction} onClick={event => onOpen(event, notification)}>{openEntry ? "See entry" : notification.action}<AccountIcon name="arrow" /></Link>}
+        </button> : <Link data-demo-journey-link id={`notification-link-${encodeURIComponent(notification.id)}`} href={destination?.(notification) ?? notification.href} className={styles.rowAction} onClick={event => onOpen(event, notification)}>{openEntry ? "See entry" : notification.action}<AccountIcon name="arrow" /></Link>}
       </div>
       {stacked && !purchaseStack ? <ol id={entriesId} hidden={!expanded} className={styles.entryList} aria-label={`Entries for ${title}`}>
         {expanded && group.notifications.map((item, index) => {
@@ -68,7 +68,7 @@ export function NotificationStack({ group, read, categoryLabel, onOpen, destinat
           return <li key={item.id} data-read={read.has(item.id)}>
             <span className={styles.entryNumber} aria-hidden="true">{number}</span>
             <div className={styles.entryCopy}><strong>Entry {number}{!read.has(item.id) ? <span className={styles.unreadBadge}>Unread</span> : null}</strong><span>{item.body}</span><small>{item.meta}</small></div>
-            <Link id={`notification-link-${encodeURIComponent(item.id)}`} href={destination?.(item) ?? item.href} className={styles.entryLink} aria-label={`See entry ${number} for ${title}`} onClick={event => onOpen(event, item)}>See entry<AccountIcon name="arrow" /></Link>
+            <Link data-demo-journey-link id={`notification-link-${encodeURIComponent(item.id)}`} href={destination?.(item) ?? item.href} className={styles.entryLink} aria-label={`See entry ${number} for ${title}`} onClick={event => onOpen(event, item)}>See entry<AccountIcon name="arrow" /></Link>
           </li>;
         })}
       </ol> : null}

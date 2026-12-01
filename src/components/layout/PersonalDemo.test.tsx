@@ -1567,6 +1567,9 @@ test.each([
   [declinedList, declinedProduct, "reload", true, true],
   [receivedPrize, receivedProduct, "navigate", false, false],
   [postedDebit, debitProduct, "reload", true, false],
+  ["/account/notifications?filter=activity", postedDebit, "reload", true, false],
+  ["/account/notifications?filter=activity", postedDebit, "navigate", true, false],
+  ["/account/notifications?filter=activity", postedDebit, "reload", true, true],
   [postedDebit, debitProduct, "navigate", true, false],
   [postedDebit, debitProduct, "reload", true, true],
 ] as const)("a displayed journey link hands off after refresh (%s to %s, %s, displayed %s, friend moved %s)", async (origin, destination, type, displayed, moved) => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { revealBelowHeader } from "@/lib/account/landing-position";
 import { readNotificationReturn } from "@/lib/account/notification-return";
 import { hasAccountHistoryReturn } from "./AccountHistoryReturn";
 
@@ -55,7 +56,22 @@ export function NotificationsLandingScroll({ userId }: { userId?: string }) {
     // Wait for font metrics and the router's own scroll restoration to settle.
     if (document.fonts) void document.fonts.ready.then(reveal);
     else reveal();
-    const navigate = () => { interrupted = false; reveal(); };
+    const navigate = (event: HashChangeEvent) => {
+      // A follower has no local Back bookmark when its friend opened the settings.
+      if (!event.isTrusted && event.oldURL?.endsWith("#alert-settings") && event.newURL === window.location.href &&
+          event.oldURL.split("#")[0] === event.newURL.split("#")[0] &&
+          (!location.hash || location.hash === "#notification-tickets-filters")) {
+        const launcher = heading?.querySelector<HTMLAnchorElement>('a[href="#alert-settings"]');
+        if (launcher) {
+          stop();
+          launcher.focus({ preventScroll: true });
+          revealBelowHeader(launcher);
+          return;
+        }
+      }
+      interrupted = false;
+      reveal();
+    };
     window.addEventListener("hashchange", navigate);
     window.addEventListener("resize", measure);
     window.addEventListener("pointerdown", stop, { passive: true });
