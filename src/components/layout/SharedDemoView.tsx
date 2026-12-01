@@ -652,6 +652,17 @@ export function SharedDemoView({
         // The last presenter left. Seed the room from this remaining owner's screen.
         publish(url, panel, null);
       }
+      if (!seen && !lastRemote && remote?.surface === "page" && remote.url === url && panel === "updates" &&
+          state.following && !state.paused && !localReview()) {
+        const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+        if (navigation?.type === "reload" && new URL(navigation.name).pathname === location.pathname) {
+          // The alert can be opened before this tab finishes reconnecting. The
+          // first snapshot of the underlying page predates that local choice.
+          seen = remote.seq;
+          lastSurface = "page";
+          localIntent = true;
+        }
+      }
       lastRemote = remote;
       if (state.view && conflict && state.view.seq >= conflict.seq) conflict = null;
       if (accountReturn && url !== accountReturn.from) {

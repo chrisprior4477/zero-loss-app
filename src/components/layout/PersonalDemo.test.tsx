@@ -388,6 +388,26 @@ test.each([
   }
 });
 
+test.each([false, true])("opening an alert during refresh survives the first room snapshot (late response %s)", async late => {
+  const url = "/browse?q=Sony";
+  history.replaceState({}, "", url);
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+  const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: location.href, type: "reload" }] as PerformanceNavigationTiming[]);
+  const view: DemoView = { seq: 5, source: "friend", surface: "page", url, mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 6 }));
+  const close = vi.fn();
+  const tree = (current: DemoView | null) => <><dialog open data-demo-notice="list:options"><button aria-label="Close updates" onClick={close}>×</button></dialog>
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={current} /></>;
+  try {
+    const page = render(tree(late ? null : view));
+    vi.spyOn(screen.getByRole("dialog"), "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    if (late) { page.rerender(tree(view)); await act(() => vi.advanceTimersByTimeAsync(200)); }
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ baseSeq: 5, url, surface: "updates", detail: "list:options" }));
+    expect(close).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); navigation.mockRestore(); }
+});
+
 test("the owner reopening their own personal link follows the guest's current shopping page", async () => {
   const link = "7".repeat(64) + "." + "8".repeat(64);
   history.replaceState({}, "", "/#demo-invite=" + link);
