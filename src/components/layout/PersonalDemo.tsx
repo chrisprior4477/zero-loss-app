@@ -319,7 +319,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         setError("");
         setPanel("wait");
       }
-      else if (data.pending && previous?.pending !== data.pending) setPanel("approve");
+      else if (data.pending && previous?.pending !== data.pending) {
+        setCopied(null);
+        setError("");
+        setMessage("");
+        setPanel("approve");
+      }
       else if (data.notice?.kind === "connected" && (previous?.notice?.kind !== "connected" || previous?.code !== data.code || previous?.waiting)) {
         setPanel("menu");
         setError("");
@@ -333,7 +338,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         setError(canceledHere ? "" : "The request expired. Enter the code again.");
       }
       if (!data.waiting) cancelAttempt.current = undefined;
-      if (previous?.pending && !data.pending) setPanel((old) => (old === "approve" ? "menu" : old));
+      if (previous?.pending && !data.pending) {
+        const token = incomingToken.current;
+        const returnPanel = !token ? "menu" : invite.current === token ? invitationPanel.current : "opening";
+        if (token && (action === "allow" || action === "deny")) setPanel(returnPanel);
+        else setPanel(old => old === "approve" ? returnPanel : old);
+      }
       if (!previous) {
         try {
           const returned = JSON.parse(sessionStorage.getItem(returnNoticeKey) ?? "null");
@@ -483,7 +493,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             if (e instanceof InviteEnded) {
               invite.current = token;
               invitationPanel.current = "invite-ended";
-              setPanel("invite-ended");
+              setPanel(old => checkingOpenInvite && old === "approve" ? old : "invite-ended");
               setError("");
               return null;
             }
@@ -660,7 +670,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           demo?.guest ? "You left the shared wallet. Your own demo is ready · " + data.code + "." : "Your own demo is ready.",
         );
       if (action === "home") setMessage("You’re back in your original demo wallet · " + data.code + ".");
-      if (action === "allow") setMessage("Your other device is connected.");
+      if (action === "allow" && !incomingToken.current) setMessage("Your other device is connected.");
       if (action === "ack") chip.current?.focus({ preventScroll: true });
     } catch (e) {
       if (action === "join" && incomingToken.current !== startedWithInvite) return;
