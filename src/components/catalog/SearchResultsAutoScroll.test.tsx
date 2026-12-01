@@ -2,7 +2,8 @@ import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { requestBrowseResultsFocus, SearchResultsAutoScroll } from "./SearchResultsAutoScroll";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 beforeEach(() => {
   window.history.replaceState(null, "", "/browse");
@@ -150,6 +151,8 @@ test("an unavailable prize keeps its exact shopping link on the results history 
   act(() => vi.runAllTimers());
   expect(location.search + location.hash).toBe("?q=Dunkin#search-results");
   expect(history.state).toMatchObject({ frameworkState: "keep", missingPrizeHref: requested });
+  expect(document.getElementById("search-results")?.dataset.missingPrizeHref).toBe(requested);
+  expect(router.replace).toHaveBeenCalledWith("/browse?q=Dunkin#search-results", { scroll: false });
 });
 
 test("desktop category return normalizes a repeated results anchor and lands on the results", () => {

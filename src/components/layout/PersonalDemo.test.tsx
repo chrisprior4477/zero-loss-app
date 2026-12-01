@@ -1865,6 +1865,7 @@ const winFromSearch = sharedDestination("/account/wallet?reward=dunkin-25-gift-c
 test.each([
   ["navigate", true, wonShoppingShelf, false, true],
   ["back_forward", true, wonShoppingShelf, false, true],
+  ["back_forward", true, undefined, false, true],
   ["back_forward", false, wonShoppingShelf, false, true],
   ["back_forward", false, undefined, false, false],
   ["navigate", true, "/browse?q=Other#prize-dunkin-25-gift-card", false, false],
@@ -1873,7 +1874,8 @@ test.each([
 ] as const)("the shared win and its remaining search results follow %s (to browse %s, missing prize %s, friend moved %s)", async (type, toBrowse, missing, moved, follows) => {
   const [source, destination] = toBrowse ? [winFromSearch, remainingResults] : [remainingResults, winFromSearch];
   const key = "zl-shared-navigation-4827";
-  history.replaceState(toBrowse ? { missingPrizeHref: missing } : {}, "", destination);
+  // A route refresh may replace custom history state while the same result list remains mounted.
+  history.replaceState(toBrowse && type === "back_forward" ? { missingPrizeHref: missing } : {}, "", destination);
   sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), previous: source, displayedLinks: toBrowse ? [wonShoppingShelf] : [],
     missingPrize: toBrowse ? null : missing, view: { seq: 12, source: "friend" } }));
   vi.useFakeTimers();
@@ -1881,7 +1883,7 @@ test.each([
   const referrer = vi.spyOn(document, "referrer", "get").mockReturnValue(location.origin + source.split("#")[0]);
   const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 14 }));
   try {
-    render(<>{!toBrowse && <a data-demo-shopping-return href={wonShoppingShelf}>Continue shopping</a>}
+    render(<>{toBrowse ? <section id="search-results" data-missing-prize-href={missing} /> : <a data-demo-shopping-return href={wonShoppingShelf}>Continue shopping</a>}
       <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}}
         view={{ source: "friend", seq: moved ? 13 : 12, url: source, surface: "page", mark: "", x: 500, y: 500 }} send={send} /></>);
     await act(() => vi.advanceTimersByTimeAsync(400));

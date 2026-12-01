@@ -218,11 +218,36 @@ function missingPrizeOrigin(current: string | null, requested: unknown) {
   return original.split("#")[0] === current.split("#")[0] ? original : null;
 }
 
+function currentMissingPrize(current: string | null) {
+  if (!current?.endsWith("#search-results")) return null;
+  return missingPrizeOrigin(current, history.state?.missingPrizeHref) ??
+    missingPrizeOrigin(current, document.getElementById("search-results")?.dataset.missingPrizeHref);
+}
+
 function reachedShoppingLink(links: string[] | undefined, current: string) {
   if (!links) return false;
   if (links.includes(current)) return true;
-  const missing = missingPrizeOrigin(current, history.state?.missingPrizeHref);
+  const missing = currentMissingPrize(current);
   return missing !== null && links.includes(missing);
+}
+
+function receiptReturnOrigin(page: URL) {
+  const key = page.pathname === "/account/wallet" && page.searchParams.has("rewardId") ? "rewardBrowse" : "browse";
+  return receiptShoppingOrigin(page.searchParams.get(key));
+}
+
+function restoreMissingPrize(handoff: NavigationHandoff, url: string) {
+  const list = document.getElementById("search-results");
+  if (!list || !handoff.view || !handoff.previous || currentMissingPrize(url)) return;
+  const reloaded = handoff.previous === url;
+  if (!reloaded && !handoff.previous.startsWith("/account/")) return;
+  const requested = reloaded ? handoff.missingPrize : receiptReturnOrigin(new URL(handoff.previous, location.origin));
+  const original = missingPrizeOrigin(url, requested);
+  // Forward can restore the normalized list in a fresh document. Only restore
+  // the missing anchor for the actual return link on the preceding receipt.
+  if (original && (reloaded || handoff.displayedLinks?.includes(original)) && !document.getElementById(original.split("#")[1])) {
+    list.dataset.missingPrizeHref = original;
+  }
 }
 
 function traversedShoppingLink(handoff: NavigationHandoff, previous: string, current: string) {
@@ -233,8 +258,7 @@ function traversedShoppingLink(handoff: NavigationHandoff, previous: string, cur
   // When history restores a funding form, ticket or offer, the catalog we
   // just left cannot link to that personal record. Verify its return link
   // on the restored page against the shopping origin carried by the record.
-  const originKey = to.pathname === "/account/wallet" && to.searchParams.has("rewardId") ? "rewardBrowse" : "browse";
-  const origin = receiptShoppingOrigin(to.searchParams.get(originKey));
+  const origin = receiptReturnOrigin(to);
   if (origin && (origin === previous || origin === handoff.missingPrize)) {
     const returns = document.querySelectorAll<HTMLAnchorElement>("a[data-demo-shopping-return][href]");
     if (Array.from(returns).some(link =>
@@ -783,7 +807,7 @@ export function SharedDemoView({
           previous: latest.current.following && !latest.current.paused ? currentUrl : null,
           view,
           displayedLinks: view ? displayedLinks : undefined,
-          missingPrize: view ? missingPrizeOrigin(currentUrl, history.state?.missingPrizeHref) : null,
+          missingPrize: view ? currentMissingPrize(currentUrl) : null,
           at: Date.now(),
         }));
       } catch {}
@@ -833,7 +857,13 @@ export function SharedDemoView({
           }
         }
       }
-      if (!initialized) handoff = takeNavigationHandoff(handoffKey);
+      if (!initialized) {
+        handoff = takeNavigationHandoff(handoffKey);
+        const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+        if (handoff && url.endsWith("#search-results") && (navigation?.type === "back_forward" || navigation?.type === "reload")) {
+          restoreMissingPrize(handoff, url);
+        }
+      }
       if (closedPrivateReview && !editedTicketQuantity && !leavingFor) {
         localIntent = false;
         pendingTap = lastPulse = null;

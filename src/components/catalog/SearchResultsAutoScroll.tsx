@@ -223,8 +223,13 @@ export function SearchResultsAutoScroll({
       const missingPrize = /^prize-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(hashId) && !document.getElementById(hashId);
       if (missingPrize) {
         // Keep the exact public link that opened this history entry when its prize has closed.
-        const missingPrizeHref = location.pathname + location.search + location.hash;
+        const list = location.pathname + location.search;
+        const missingPrizeHref = list + location.hash;
+        const results = document.getElementById("search-results");
+        if (results) results.dataset.missingPrizeHref = missingPrizeHref;
         window.history.replaceState({ ...window.history.state, missingPrizeHref }, "", "#search-results");
+        // A wallet refresh can reapply the router's old fragment several seconds later.
+        router.replace(list + "#search-results", { scroll: false });
       }
       const footerField = hashId === "browse-search-input" || hashId === "ending-soon-search-input"
         ? document.getElementById(hashId) : null;
@@ -295,6 +300,6 @@ export function SearchResultsAutoScroll({
       window.removeEventListener("pointerdown", stop); window.removeEventListener("wheel", stop);
       window.removeEventListener("touchstart", stop); window.removeEventListener("keydown", stop);
     };
-  }, [searchKey, mobileBrowseKey, groceryKey, invalidSearch, focusObsoleteBatch, invalidGroceryIdea, oldTailPrizes]);
+  }, [searchKey, mobileBrowseKey, groceryKey, invalidSearch, focusObsoleteBatch, invalidGroceryIdea, oldTailPrizes, router]);
   return null;
 }
