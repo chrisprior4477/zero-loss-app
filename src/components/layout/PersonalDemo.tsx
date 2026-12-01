@@ -282,6 +282,11 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     if (panel === "join" || panel === "opening" || panel === "invite-ended" || panel === "registered-invite") {
       version.current++;
       inspection.current?.abort();
+      if (panel === "opening" && !current.current && !signedIn) {
+        // Keep the dismissal on this history entry if the initial wallet load
+        // or a reload finishes after the visitor has already closed the text.
+        history.replaceState({ ...history.state, demoInviteDismissedBeforeWallet: true }, "");
+      }
       incomingToken.current = "";
       finishLink();
       invite.current = "";
@@ -426,6 +431,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         else setPanel(old => old === "approve" ? returnPanel : old);
       }
       if (!previous) {
+        if (history.state?.demoInviteDismissedBeforeWallet) {
+          const entry = { ...history.state };
+          delete entry.demoInviteDismissedBeforeWallet;
+          history.replaceState(entry, "");
+          if (!data.guest && data.guests > 0) setResumedRoom(data.code);
+        }
         try {
           const returned = JSON.parse(sessionStorage.getItem(returnNoticeKey) ?? "null");
           sessionStorage.removeItem(returnNoticeKey);

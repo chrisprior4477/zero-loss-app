@@ -636,6 +636,34 @@ test.each(["expired link", "stay in own demo", "close invitation"])("a host stay
   } finally { navigation.mockRestore(); }
 });
 
+test.each([false, true])("closing an opening text before the wallet loads returns a host to the group's prize (new document %s)", async reload => {
+  history.replaceState({}, "", "/#demo-invite=" + "b".repeat(64) + "." + "c".repeat(64));
+  const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: location.href, type: "navigate" }] as PerformanceNavigationTiming[]);
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const prize = "/items/samsung-m70h-tv";
+  const fetchDemo = vi.fn(async () => {
+    await gate;
+    return Response.json({ code: "4827", guest: false, guests: 1, sharing: true, balance: 0,
+      view: { seq: 9, source: "guest", surface: "page", url: prize, mark: "", x: 500, y: 500 } });
+  });
+  vi.stubGlobal("fetch", fetchDemo);
+  try {
+    const first = render(<PersonalDemo hasDemoAccount={!reload} />);
+    await screen.findByRole("heading", { name: "Opening your friend’s demo…" });
+    fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+    expect(location.hash).toBe("");
+    await act(async () => { release(); await gate; });
+    if (reload) {
+      first.unmount();
+      render(<PersonalDemo hasDemoAccount />);
+    } else fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(prize));
+    expect(screen.queryByRole("heading", { name: /Join demo/ })).toBeNull();
+  } finally { navigation.mockRestore(); }
+});
+
 test("a friend's expired link waits for the current device decision", async () => {
   history.replaceState({}, "", "/#demo-invite=" + "b".repeat(64) + "." + "d".repeat(64));
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
