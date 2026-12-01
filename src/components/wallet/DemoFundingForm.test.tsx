@@ -193,6 +193,37 @@ test("deposit confirmation stays on the page and requires an unchecked acknowled
   expect(sessionStorage.getItem("zero-loss-demo-request:test")).toBeNull();
 });
 
+test("a guest only leads a custom deposit selection after editing it", () => {
+  render(<PersonalDemoSession active><DemoFundingForm requestKey="shared_focus_amount_001" /></PersonalDemoSession>);
+  const field = screen.getByLabelText("Add specific amount (USD)");
+  const share = vi.fn();
+  const follow = (cents: number) => fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail: "funding:" + cents }));
+  window.addEventListener("zl-demo-page-detail-edited", share);
+  try {
+    follow(3700);
+    field.focus();
+    follow(4300);
+    expect(field).toHaveProperty("value", "$43");
+    field.blur();
+    expect(share).not.toHaveBeenCalled();
+
+    field.focus();
+    fireEvent.change(field, { target: { value: "46" } });
+    follow(5000);
+    expect(field).toHaveProperty("value", "$46");
+    field.blur();
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(document.getElementById("funding-amount")?.dataset.demoChosenDetail).toBe("funding:4600");
+    field.focus();
+    follow(5000);
+    expect(screen.getByRole("button", { name: "Add $50 in demo funds" })).toBeTruthy();
+    field.blur();
+    expect(share).toHaveBeenCalledTimes(1);
+  } finally {
+    window.removeEventListener("zl-demo-page-detail-edited", share);
+  }
+});
+
 test.each(["same wallet", "removed card", "different wallet"])("Forward restores the visitor's private deposit review after a companion edits the amount (%s)", async scenario => {
   history.replaceState({}, "", "/account/wallet#add-funds");
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };

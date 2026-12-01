@@ -86,6 +86,7 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
   }, { status: "idle" });
   const [amount, setAmount] = useState(initialAmount);
   const [customAmount, setCustomAmount] = useState(() => presetAmounts.includes(initialAmount) ? "" : String(Number(initialAmount) / 100));
+  const customAmountEdited = useRef(false);
   const [showWholeDollarNotice, setShowWholeDollarNotice] = useState(false);
   const wholeDollarAcknowledged = useRef(false);
   const wholeDollarReviewAmount = useRef("");
@@ -351,7 +352,8 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
     if (!personalDemo || locked || confirmationOpen || recoveryOnly || manageCards || editingCard || showWholeDollarNotice) return;
     function follow(event: Event) {
       const cents = readFundingSelection((event as CustomEvent<string>).detail);
-      if (cents === null || document.activeElement?.id === "demo-funding-custom-amount") return;
+      if (cents === null || (customAmountEdited.current && document.activeElement?.id === "demo-funding-custom-amount")) return;
+      customAmountEdited.current = false;
       const value = String(cents);
       setAmount(value);
       setCustomAmount(presetAmounts.includes(value) ? "" : String(cents / 100));
@@ -737,7 +739,11 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
       <WalletRollerPicker id="demo-funding-amount" label="Amount (USD)" placeholder="Choose an amount" options={presetChoices}
         value={selectedPreset} onChange={value => { setAmount(value); setCustomAmount(""); commitSharedAmount(value); }} disabled={locked} />
       <label className={styles.fundingAmountLabel} htmlFor="demo-funding-custom-amount">Add specific amount (USD)
-        <input id="demo-funding-custom-amount" type="text" inputMode="numeric" autoComplete="off" placeholder="Enter a whole-dollar amount" aria-invalid={!amountIsValid} aria-describedby={!amountIsValid ? "funding-amount-error" : undefined} value={customAmount ? `$${customAmount}` : ""} onBlur={() => { if (customAmount) commitSharedAmount(amount); }} onKeyDown={event => { if (event.key === "Enter" && !recoveryOnly) { event.preventDefault(); openConfirmation(); } }} onChange={event => {
+        <input id="demo-funding-custom-amount" type="text" inputMode="numeric" autoComplete="off" placeholder="Enter a whole-dollar amount" aria-invalid={!amountIsValid} aria-describedby={!amountIsValid ? "funding-amount-error" : undefined} value={customAmount ? `$${customAmount}` : ""} onBlur={() => {
+          if (customAmountEdited.current && customAmount) commitSharedAmount(amount);
+          customAmountEdited.current = false;
+        }} onKeyDown={event => { if (event.key === "Enter" && !recoveryOnly) { event.preventDefault(); openConfirmation(); } }} onChange={event => {
+          customAmountEdited.current = true;
           const dollars = event.target.value.replace(/^\$/, "");
           if (dollars.includes(".") && !customAmount.includes(".")) {
             let acknowledged = wholeDollarAcknowledged.current;
