@@ -210,17 +210,17 @@ function returnedFromDetail(opened: URL, current: string, room: string) {
   return opened.searchParams.has("deposit") && !!receipt && sharedDestination(receipt.pathname + receipt.search + receipt.hash) === room;
 }
 
-function traversedWalletRecord(previous: string, current: string, links?: string[]) {
+function traversedShoppingLink(previous: string, current: string, links?: string[]) {
+  if (links?.includes(current)) return true;
   const from = new URL(previous, location.origin);
+  if (returnedFromDetail(from, current, previous)) return true;
   const to = new URL(current, location.origin);
   if (from.pathname !== "/account/wallet" || to.pathname !== from.pathname) return false;
-  const section = (url: URL) => url.searchParams.get("panel") === "methods" && url.hash === "#payment-methods" ||
-    url.searchParams.get("panel") === "transactions" && url.hash === "#transactions";
-  const record = (url: URL) => url.searchParams.get("transaction") || url.searchParams.get("deposit");
-  if (record(from) && section(to)) return !!links?.includes(current);
-  if (!section(from) || !record(to)) return false;
+  const section = from.searchParams.get("panel") === "methods" && from.hash === "#payment-methods" ||
+    from.searchParams.get("panel") === "transactions" && from.hash === "#transactions";
+  const record = to.searchParams.get("transaction") || to.searchParams.get("deposit");
   const summary = document.querySelector<HTMLElement>("[data-demo-wallet-record]");
-  if (!summary || summary.dataset.demoWalletRecord !== record(to)) return false;
+  if (!section || !record || !summary || summary.dataset.demoWalletRecord !== record) return false;
   return Array.from(summary.querySelectorAll<HTMLAnchorElement>("a[data-demo-journey-link][href]")).some(link =>
     link.origin === location.origin && sharedDestination(link.pathname + link.search + link.hash) === previous);
 }
@@ -865,11 +865,11 @@ export function SharedDemoView({
         if (handoff) {
           arrived = handoff.url === url;
           resumed = handoff.previous === url;
-          // A whole-document Back or Forward loads a fresh listener. Keep the
-          // verified wallet record and its section together only while the room
-          // still shows the exact revision the visitor just left.
+          // A native history step can remount the listener. Follow only a link
+          // shown to this shopper or the recorded return from that detail,
+          // while the room still shows the exact revision the shopper left.
           if (navigation?.type === "back_forward" && handoff.previous && handoff.view &&
-              traversedWalletRecord(handoff.previous, url, handoff.displayedLinks)) {
+              traversedShoppingLink(handoff.previous, url, handoff.displayedLinks)) {
             resumed = true;
             arrived = remote?.url === handoff.previous && remote.seq === handoff.view.seq &&
               remote.source === handoff.view.source && remote.surface === "page" &&

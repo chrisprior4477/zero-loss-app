@@ -1596,6 +1596,28 @@ const declinedList = "/account/favorites?tab=shared&view=declined";
 const declinedPrize = receivedPrize + "&view=declined";
 const receivedProduct = sharedDestination("/items/card-one?from=" + encodeURIComponent(receivedPrize))!;
 const declinedProduct = sharedDestination("/items/card-one?from=" + encodeURIComponent(declinedPrize))!;
+test.each([
+  [receivedProduct, receivedPrize, false, true],
+  [declinedProduct, declinedPrize, false, true],
+  [declinedProduct, receivedPrize, false, false],
+  [declinedProduct, declinedPrize, true, false],
+] as const)("native Back from a prize returns both shoppers to its exact received share (%s, %s, newer room %s)", async (product, receipt, newer, follows) => {
+  const key = "zl-shared-navigation-4827";
+  history.replaceState({}, "", receipt);
+  vi.useFakeTimers();
+  const timing = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "back_forward", name: location.href }] as PerformanceNavigationTiming[]);
+  sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), previous: product, displayedLinks: [],
+    view: { seq: 31, source: "friend" } }));
+  const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 33 }));
+  try {
+    render(<SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}}
+      view={{ source: "friend", seq: newer ? 32 : 31, url: product, surface: "page", mark: "", x: 500, y: 500 }} send={send} />);
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    if (follows) expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: receipt, baseSeq: 31 }));
+    else expect(send).not.toHaveBeenCalled();
+  } finally { sessionStorage.removeItem(key); timing.mockRestore(); vi.useRealTimers(); }
+});
+
 const postedDebitId = "514c44d5-6b74-45b6-b79b-7b539a9bf28f";
 const postedDebit = sharedDestination(`/account/wallet?view=history&transaction=${postedDebitId}&walletView=1#transaction-${postedDebitId}`)!;
 test.each([
@@ -1650,6 +1672,10 @@ test.each([
   ["/free-entry?origin=terms", "/browse#search-results", "navigate", true, false],
   ["/free-entry", "/legal#free-entry-legal-link", "reload", true, false],
   ["/free-entry?origin=terms", "/terms#free-entry", "reload", true, true],
+  [receivedPrize, receivedProduct, "back_forward", true, false],
+  [declinedPrize, declinedProduct, "back_forward", true, false],
+  [declinedPrize, declinedProduct, "back_forward", true, true],
+  [declinedPrize, declinedProduct, "back_forward", false, false],
   [receivedPrize, receivedProduct, "navigate", true, false],
   [receivedPrize, receivedProduct, "reload", true, false],
   [declinedList, declinedProduct, "navigate", true, false],
