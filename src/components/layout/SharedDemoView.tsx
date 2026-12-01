@@ -923,14 +923,17 @@ export function SharedDemoView({
       const sameCheckout = purchaseSnapshot && target?.url === url;
       const reviewing = localReview();
       const editing = editingField === document.activeElement ? editingField : null;
+      // A checked deposit box is a completed choice. Let the checkout receive
+      // revised prices so it can immediately clear approval for the old amount.
+      const holdingInput = editing && !(sameCheckout && editing.matches('input[type="checkbox"]'));
+      const holdingReview = reviewing && (!sameCheckout || holdingInput || Boolean(document.querySelector(privateDialog)));
       const editingPicker = editing && (panel === "filters" || panel === "categories" || panel === "retailers") &&
         editing.closest("dialog[open]:not([data-demo-refine])");
-      if (target && (reviewing && !sameCheckout || editingPicker && target.url !== url)) reviewPage = url;
+      if (target && (holdingReview || editingPicker && target.url !== url)) reviewPage = url;
       if (
         !target ||
         !state.following ||
-        state.paused || (reviewing && (!sameCheckout || Boolean(document.querySelector(privateDialog)))) ||
-        editing ||
+        state.paused || holdingReview || holdingInput ||
         (Date.now() < cardReceiptUntil && location.pathname === "/account/wallet") ||
         (isAccountRefreshHeld() && !sameCheckout)
       ) {

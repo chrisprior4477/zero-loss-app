@@ -498,6 +498,49 @@ test.each(["close", "escape", "back", "enter", "closed escape", "closed click"])
   } finally { visible.mockRestore(); capture.mockRestore(); vi.useRealTimers(); }
 });
 
+test.each(["deposit approval", "extra dollars draft"])("a friend's revised checkout reaches the visitor during or after a private review (%s)", async scenario => {
+  const url = "/account/purchase-options/test-speaker";
+  history.replaceState({}, "", url);
+  vi.useFakeTimers();
+  const capture = vi.spyOn(document, "addEventListener");
+  const send = vi.fn();
+  const first = "20000000-0000-4000-8000-000000000001.14900";
+  const second = "20000000-0000-4000-8000-000000000002.14900";
+  const start: DemoView = { seq: 4, source: "friend", surface: "page", url, detail: "pc1:k:" + first + "," + second + "/", mark: "", x: 500, y: 500 };
+  const next = { ...start, seq: 5, detail: "pc1:k:" + first + "/" + second };
+  const delivered = vi.fn((event: Event) => event.preventDefault());
+  window.addEventListener("zl-demo-follow-purchase-choice", delivered);
+  const approval = scenario === "deposit approval";
+  const tree = (room: DemoView, open: boolean) => <>
+    {open && <div data-demo-review><div role="dialog"><input aria-label="Deposit" type={approval ? "checkbox" : "text"} /></div></div>}
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={room} />
+  </>;
+  try {
+    const page = render(tree(start, true));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    delivered.mockClear();
+    const field = screen.getByLabelText("Deposit");
+    field.focus();
+    const listener = capture.mock.calls.find(([type, , options]) => type === "input" && options === true)?.[1];
+    if (typeof listener !== "function") throw Error("Expected shared checkout input listener");
+    listener.call(document, { isTrusted: true, target: field } as unknown as Event);
+    page.rerender(tree(next, true));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    if (!approval) {
+      expect(delivered).not.toHaveBeenCalled();
+      fireEvent.popState(window);
+      page.rerender(tree(next, false));
+      await act(() => vi.advanceTimersByTimeAsync(300));
+    }
+    expect(delivered).toHaveBeenCalledWith(expect.objectContaining({ detail: next.detail }));
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener("zl-demo-follow-purchase-choice", delivered);
+    capture.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 test.each(["", "clicked"])("returning from a shared deposit reveals the retained row only on Back (tap marker %j)", async mark => {
   const id = "22222222-2222-4222-8222-222222222222";
   const receipt = "/account/wallet?deposit=purchase_fund_" + id + "&view=history#purchase-deposit";
