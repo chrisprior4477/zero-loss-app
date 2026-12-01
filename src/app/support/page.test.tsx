@@ -99,6 +99,22 @@ test('sign-in preserves an exact reward support handoff',async()=>{
  expect(mocks.from).not.toHaveBeenCalled();
 });
 
+test.each([
+  ["rewardId", "reward"],
+  ["deposit", "wallet"],
+  ["transaction", "wallet"],
+] as const)("signing in from a demo %s opens the matching help form without that wallet's receipt", async (key, topic) => {
+  mocks.account.mockResolvedValue({ userId: own, personalDemo: true, wallet: { scope: "demo" } });
+  mocks.from.mockImplementation(table => table === "customer_rewards" ? query({ id: caseId }) :
+    table === "ledger_entries" ? query({ id: caseId, amount: 1100, entry_type: "DEPOSIT", created_at: "2026-11-30T22:00:00Z" }) : query([]));
+  const receipt = { id: own, idempotencyKey: caseId, amount: 1100, currency: "USD", status: "succeeded", reconciliation: "reconciled", created_at: "2026-11-30T22:00:00Z" };
+  mocks.rpc.mockImplementation(async name => ({ data: name === "get_demo_funding_requests" ? [receipt] : false }));
+  render(await SupportPage({ searchParams: Promise.resolve({ [key]: caseId }) }));
+  expect(screen.getByRole("complementary", { name: "This is about" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Sign in to get help" }).getAttribute("href"))
+    .toBe("/login?next=" + encodeURIComponent("/support?topic=" + topic + "#report-problem"));
+});
+
 test('reward prefill authorizes ownership and never uses a wallet transaction',async()=>{
  const reward=query({id:caseId});mocks.from.mockImplementation(table=>table==='customer_rewards'?reward:query([]));
  render(await SupportPage({searchParams:Promise.resolve({rewardId:caseId})}));

@@ -314,6 +314,9 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
     : validReward ? rewardReturn ?? `/account/wallet?rewardId=${validReward}${orderContext}#reward-pass`
     : validTransaction ? walletSupportReturnHref(validTransaction, walletView, false, ordersWalletFilter)
     : null;
+  // A demo receipt belongs to a different wallet after email sign-in.
+  const demoHelpTopic = validReward || linkedOrder ? "reward" : entryProduct ? "entry" : validTransaction || validDeposit ? "wallet" : topic;
+  const demoHelpReturn = accountPageReturnPath("/support", { topic: demoHelpTopic }, "#report-problem");
   return <PageContainer>{heading}{navigation}{inbox ? <p className={`${note} mb-5 text-sm`}>Private case review and replies only. This inbox cannot issue refunds, adjust balances, or change prizes.</p> : null}
     {!inbox && !validTransaction && !validReward && !validDeposit ? <HelpShortcuts activity={account.activity} /> : null}
     <div className="grid gap-6 lg:grid-cols-2">
@@ -349,7 +352,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
             href={depositRecoveryHref(deposit.idempotencyKey, depositList, false, checkoutReturn, entryReturn)} returnLabel="Back to this deposit" /> : null}
           {account.personalDemo ? <div>
             <p>Sign in to send a private support request. You can browse help without an account.</p>
-            <AuthDestinationLink page="/login" returnTo={next} className={`${button} mt-4`}>Sign in to get help</AuthDestinationLink>
+            <AuthDestinationLink page="/login" returnTo={demoHelpReturn} className={`${button} mt-4`}>Sign in to get help</AuthDestinationLink>
           </div> : <SupportForm ownerId={account.userId} topic={topic} key={validTransaction ?? validReward ?? validDeposit ?? "new-case"} requestKey={randomUUID()} transactionId={validTransaction ?? undefined} rewardId={validReward ?? undefined} deposit={deposit ? { key: deposit.idempotencyKey, id: deposit.id, amount: deposit.amount } : undefined} caseContext={returnOrder || (validReward && returnToDetails) ? `&from=order${orderContext}${returnToDetails ? "&details=1" : ""}${alertContext}` : `${walletContext}${walletOrdersContext}${walletView && validTransaction ? "&walletView=1" : ""}${deposit ? depositContext : ""}${alertContext}`} transactionOrigin={returnOrder || (validReward && returnToDetails) ? `order:${orderFilter}${returnToDetails && returnOrder ? ":details" : ""}` : rewardReturn ? `reward:${rewardReturn}` : ordersWalletFilter ? `wallet:orders:${ordersWalletFilter}` : walletContext ? "wallet" : undefined} allowRecordPicker={!validTransaction && !validReward && !validDeposit} timeZone={account.timezone} reauthReturnTo={next === "/support" ? "/support#report-problem" : next} />}
         </>}
       </section> : null}
