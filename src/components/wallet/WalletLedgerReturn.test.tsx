@@ -74,6 +74,15 @@ test.each(["transactions", "balance"])("a duplicated Wallet %s fragment is corre
   expect(window.history.length).toBe(historyLength);
 });
 
+test("a repeated deposit anchor returns to the rendered receipt without creating a history step", () => {
+  history.replaceState({ receipt: true }, "", "/account/wallet?deposit=demo_deposit_001#purchase-deposit#purchase-deposit");
+  const before = history.length;
+  render(<><section id="purchase-deposit" /><WalletHistoryLandingScroll enabled={false} target="transactions" /></>);
+  expect(location.hash).toBe("#purchase-deposit");
+  expect(history.length).toBe(before);
+  expect(history.state).toEqual({ receipt: true });
+});
+
 test.each([true, false])("a repeated transaction fragment belongs to the selected wallet row (matches=%s)", matches => {
   const selectedId = "514c44d5-6b74-45b6-b79b-7b539a9bf28f";
   const fragment = "#transaction-" + (matches ? selectedId : "11111111-1111-4111-8111-111111111111");

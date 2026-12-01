@@ -87,7 +87,7 @@ export function WalletOverview({ personalDemo = false, wallet, ledgerEntries, de
   return <div className={styles.page}>
     <AccountSettingsLandingScroll target="balance" initialTarget={landOnBalance ? "balance" : undefined} focusTarget="balance" settleAfterNavigation allScreens restrictToTargetHash />
     {!recoveryKey && <AccountSettingsLandingScroll target="add-funds" focusTarget="funding-heading" settleAfterNavigation allScreens={!canFund || !returnToProduct} restrictToTargetHash skipForHistoryKey={fundingLandingHistoryKeys} />}
-    <WalletHistoryLandingScroll walletId={wallet?.walletAccountId ?? undefined} selectedId={selected?.id} selectedRequested={selectedTransaction?.requested} target={landingId} fromOrders={Boolean(ordersReturnHref)} enabled={!landOnBalance && !recoveryKey && !initialSection && !selectedTransaction?.requested && !returnToProduct && !returnUnavailable} />
+    <WalletHistoryLandingScroll key={recoveryKey ?? "wallet-history"} walletId={wallet?.walletAccountId ?? undefined} selectedId={selected?.id} selectedRequested={selectedTransaction?.requested} target={landingId} fromOrders={Boolean(ordersReturnHref)} enabled={!landOnBalance && !recoveryKey && !initialSection && !selectedTransaction?.requested && !returnToProduct && !returnUnavailable} />
     <div className={styles.shell}>
       <nav aria-label="Account wallet overview" className={stripStyles.row}>
         <StatusTicket size="top" variant="wallet" label="Playable Wallet" value={balance} action="Add funds" href="#balance" actionHref={canFund ? addFundsHref : undefined} actionDisabled={!canFund} />

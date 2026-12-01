@@ -39,7 +39,8 @@ export function WalletHistoryLandingScroll({ walletId, selectedId, selectedReque
       const parts = window.location.hash.slice(1).split("#");
       if (parts.length < 2 || !parts.every(part => part === parts[0])) return;
       const selectedRow = selectedId && parts[0] === "transaction-" + selectedId;
-      if (!selectedRow && !["transactions", "balance"].includes(parts[0])) return;
+      const receipt = parts[0] === "purchase-deposit" && document.getElementById("purchase-deposit");
+      if (!selectedRow && !receipt && !["transactions", "balance"].includes(parts[0])) return;
       window.history.replaceState(window.history.state, "", "#" + parts[0]);
       window.dispatchEvent(new HashChangeEvent("hashchange"));
     }

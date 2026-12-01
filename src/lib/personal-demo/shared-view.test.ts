@@ -13,6 +13,11 @@ describe("shopping views shared between demo devices", () => {
     expect(retryExplicitView(request, { ...rendered, url: "/browse?q=Apple" }, request.url, "/items/old", 4)).toBeNull();
     expect(retryExplicitView(request, null, "/items/new", "/items/old", 4)).toBeNull();
   });
+  it("keeps the exact receipt anchor when the router repeats it during navigation", () => {
+    const receipt = "/account/wallet?deposit=demo_deposit_001&view=history";
+    expect(sharedDestination(receipt + "#purchase-deposit#purchase-deposit")).toBe(receipt + "#purchase-deposit");
+    expect(sharedDestination(receipt + "#purchase-deposit#balance")).toBe(receipt);
+  });
   it("keeps followers in Payment methods while the presenter edits their own card", () => {
     const href = "/account/wallet?landing=balance&view=history";
     expect(sharedDestination(href + "#wallet-edit-card/demo_card_4242")).toBe(href + "#payment-methods");
