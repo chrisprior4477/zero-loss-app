@@ -986,6 +986,20 @@ export function SharedDemoView({
             const accepted = !window.dispatchEvent(new CustomEvent("zl-demo-leave-browse-panel", { detail: target.url, cancelable: true }));
             if (accepted) return;
           }
+          if (panel === "info" && target.surface === "page" && location.pathname.startsWith("/items/") &&
+              ["/free-entry", "/terms", "/account/wallet"].includes(destination.pathname)) {
+            const dialog = visible("dialog[open] button[data-demo-close-info]")?.closest("dialog");
+            const sharedUrl = target.url;
+            const link = Array.from(dialog?.querySelectorAll<HTMLAnchorElement>("a[href]") ?? []).find(anchor =>
+              anchor.origin === location.origin && (!anchor.target || anchor.target === "_self") && !anchor.hasAttribute("download") &&
+              anchor.getClientRects().length && sharedDestination(anchor.pathname + anchor.search + anchor.hash) === sharedUrl);
+            if (link) {
+              // Following the actual instructions link preserves this guest's dialog,
+              // selected prize and return focus in the previous history entry.
+              link.click();
+              return;
+            }
+          }
           if (panel !== "page") releaseDialogStepsForNavigation();
           closeFollowedSurface(panel);
           if (panel === "page" && /^\/account\/entries\/ent_[a-f0-9]{32}$/.test(location.pathname) &&

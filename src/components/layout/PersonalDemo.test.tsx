@@ -947,6 +947,33 @@ test("Back immediately after a followed menu closes and a new prize opens is sha
   await waitFor(() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ url: list, surface: "page" })));
 });
 
+test.each(["/terms", "/free-entry?offering=airpods", "/account/wallet", "/browse"])("a guest follows %s through the same open product instructions when the link exists", async url => {
+  history.replaceState({}, "", "/items/airpods");
+  const follow = vi.fn();
+  const close = vi.fn();
+  const visible = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+  try {
+    const view: DemoView = { seq: 3, source: "other-browser", surface: "page", url, mark: "", x: 500, y: 500 };
+    render(<>
+      <button data-demo-product-info="entry-details" aria-expanded="true">Entry details</button>
+      <dialog open>
+        <button data-demo-close-info="entry-details" onClick={close}>Close</button>
+        {["/terms", "/free-entry?offering=airpods", "/account/wallet"].map(href =>
+          <a key={href} href={href} onClick={event => { event.preventDefault(); follow(href); }}>{href}</a>)}
+      </dialog>
+      <SharedDemoView code="4827" canLeadInitially={false} followExistingView following onShortfall={() => {}} paused={false} send={vi.fn()} view={view} />
+    </>);
+    if (url === "/browse") {
+      await waitFor(() => expect(router.replace).toHaveBeenCalledWith(url));
+      expect(follow).not.toHaveBeenCalled();
+    } else {
+      await waitFor(() => expect(follow).toHaveBeenCalledWith(url));
+      expect(close).not.toHaveBeenCalled();
+      expect(router.replace).not.toHaveBeenCalled();
+    }
+  } finally { visible.mockRestore(); }
+});
+
 test.each([true, false])("a shared ticket switches in place only when the current entry list recognizes it (%s)", async listed => {
   const id = "ent_" + "a".repeat(32);
   const next = "ent_" + "b".repeat(32);
