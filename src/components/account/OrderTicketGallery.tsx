@@ -5,8 +5,7 @@ import Link from "next/link";
 import { validNotice, type NotificationFilter } from "@/lib/account/notification-return";
 import { createPortal } from "react-dom";
 import { type CSSProperties, type PointerEvent, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { FulfillmentRecord, FulfillmentFilter } from "@/lib/account/fulfillment";
-import { walletRewardHref } from "@/lib/account/activity";
+import { orderRewardPassHref, type FulfillmentRecord, type FulfillmentFilter } from "@/lib/account/fulfillment";
 import { formatUsdFromCents } from "@/lib/wallet/money";
 import { AccountIcon } from "./AccountIcon";
 import styles from "./order-ticket-gallery.module.css";
@@ -569,9 +568,10 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
           const detail = orderPresentation(order);
           const stamp = order.orderNumber ? purchaseStamps?.[order.rewardId] : undefined;
           const purchaseStamp = stamp && stamp.orderNumber === order.orderNumber ? stamp : undefined;
-          const href = walletRewardHref({ slug: order.rewardSlug, rewardId: order.rewardId }) + `&via=${fromNotification ? "order-notification" : exactSelection ? "order-selection" : "orders"}${alertContext}`
-            + (filter === "all" ? "" : `&orderFilter=${filter}`)
-            + (order.orderNumber && (fromNotification || exactSelection) ? `&order=${encodeURIComponent(order.orderNumber)}` : "");
+          const href = orderRewardPassHref(order.rewardSlug, order.rewardId, {
+            via: fromNotification ? "order-notification" : exactSelection ? "order-selection" : "orders",
+            filter, orderNumber: order.orderNumber, alerts, notice,
+          });
           const position = index % size;
           const page = Math.floor(index / size);
           const column = page * columns + position % columns;

@@ -30,13 +30,12 @@ import {
 import { rememberHomeCrewPick, rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import { productBrowseReturnHref } from "@/lib/catalog/product-return";
 import { PRODUCT_SHARE_EVENT } from "@/lib/sharing/product-share";
-import { savedShareHref, shareUuid } from "@/lib/sharing/saved-shares";
+import { savedShareHref } from "@/lib/sharing/saved-shares";
 import { clearPageChoice } from "@/lib/personal-demo/page-choice";
 import { CARD_SAVE_CONFIRMED } from "@/lib/payments/card-save-review";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { followLedgerLink, transactionOriginHref } from "@/lib/wallet/ledger-return";
-import { walletRewardHref, walletTransactionListHref } from "@/lib/account/activity";
-import { fulfillmentFilter, fulfillmentHref } from "@/lib/account/fulfillment";
+import { isOrdersHandoff } from "@/lib/personal-demo/order-handoff";
 import styles from "./personal-demo.module.css";
 
 // Only these read-only disclosures can open on the other screen. Every
@@ -181,31 +180,6 @@ function samePublishedView(message: ViewMessage | null, view: DemoView) {
     view.surface === message.surface && (view.detail ?? "") === (message.detail ?? "") &&
     view.productSelection === message.productSelection &&
     view.mark === message.mark && view.x === message.x && view.y === message.y;
-}
-
-function issuedCardOrigin(url: URL) {
-  const slug = url.searchParams.get("reward");
-  const rewardId = url.searchParams.get("rewardId");
-  if (url.pathname !== "/account/wallet" || url.searchParams.get("via") !== "orders" || !slug || !rewardId || !shareUuid.test(rewardId)) return null;
-  const filter = fulfillmentFilter(url.searchParams.get("orderFilter"));
-  const pass = walletRewardHref({ slug, rewardId }) + "&via=orders" + (filter === "all" ? "" : "&orderFilter=" + filter);
-  if (sharedDestination(pass) !== sharedDestination(url.pathname + url.search + url.hash)) return null;
-  return { filter, rewardId };
-}
-
-function isOrdersHandoff(opened: URL, destination?: string): boolean {
-  const card = issuedCardOrigin(opened);
-  if (card) return !destination || destination === sharedDestination(fulfillmentHref(undefined, card.filter, false, card.rewardId));
-  const orders = opened.pathname === "/account/orders";
-  if (!orders && (opened.pathname !== "/account/wallet" || opened.searchParams.get("fromOrders") !== "1")) return false;
-  const filter = fulfillmentFilter(opened.searchParams.get(orders ? "filter" : "orderFilter"));
-  const focus = orders ? opened.searchParams.get("focusReward") : null;
-  const list = sharedDestination(fulfillmentHref(undefined, filter, false, focus && shareUuid.test(focus) ? focus : undefined));
-  const history = sharedDestination(walletTransactionListHref(filter));
-  const source = sharedDestination(opened.pathname + opened.search + opened.hash);
-  if (!orders) return source === history && (!destination || destination === list);
-  if (source !== "/account/orders" && source !== list) return false;
-  return !destination || destination === history || issuedCardOrigin(new URL(destination, opened.origin))?.filter === filter;
 }
 
 function returnedFromDetail(opened: URL, current: string, room: string) {

@@ -1,6 +1,7 @@
 import { validNotice, type NotificationFilter } from "./notification-return";
 import type { AccountOrder, AccountOrders } from "./orders";
 import type { AccountActivity, RewardSource, RewardStatus } from "./activity";
+import { walletRewardHref } from "./activity";
 
 export type FulfillmentFilter = "all" | "processing" | "fulfilled" | "exceptions" | "payment";
 export type FulfillmentRecord = Omit<AccountOrder, "orderNumber" | "amountPaidCents" | "status"> & {
@@ -36,6 +37,20 @@ export const fulfillmentFilterLabel: Record<FulfillmentFilter, string> = { all: 
 export function exactOrderHref(orderNumber: string, filter: FulfillmentFilter = "all", details = false, fromNotification = false, alerts?: NotificationFilter, notice?: string) {
   const id = encodeURIComponent(orderNumber);
   return `/account/orders?order=${id}${filter === "all" ? "" : `&filter=${filter}`}${details ? "&details=1" : ""}${fromNotification ? "&from=notifications" : ""}${alerts ? `&alerts=${alerts}` : ""}${validNotice(notice) ? `&notice=${encodeURIComponent(notice)}` : ""}#order-${id}`;
+}
+
+export function orderRewardPassHref(slug: string, rewardId: string, origin: {
+  via: "orders" | "order-selection" | "order-notification"; filter: FulfillmentFilter;
+  orderNumber?: string | null; alerts?: NotificationFilter; notice?: string;
+}) {
+  const params = new URLSearchParams({ via: origin.via });
+  if (origin.via === "order-notification") {
+    if (origin.alerts) params.set("alerts", origin.alerts);
+    if (validNotice(origin.notice)) params.set("notice", origin.notice);
+  }
+  if (origin.filter !== "all") params.set("orderFilter", origin.filter);
+  if (origin.via !== "orders" && origin.orderNumber) params.set("order", origin.orderNumber);
+  return walletRewardHref({ slug, rewardId }) + "&" + params;
 }
 
 export function fulfillmentActivityHref(record: Pick<FulfillmentRecord, "entryId">) {

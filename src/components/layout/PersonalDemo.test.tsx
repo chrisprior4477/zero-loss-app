@@ -1368,12 +1368,21 @@ const orderPaymentHistory = sharedDestination("/account/wallet?view=history&pane
 const issuedCardId = "11111111-1111-4111-8111-111111111111";
 const issuedWalletCard = sharedDestination(`/account/wallet?reward=card-one&rewardId=${issuedCardId}&via=orders&orderFilter=fulfilled`)!;
 const issuedCardList = sharedDestination(`/account/orders?filter=fulfilled&focusReward=${issuedCardId}#fulfillment-records`)!;
+const selectedOrderNumber = "ord_443311";
+const selectedIssuedOrder = sharedDestination(`/account/orders?order=${selectedOrderNumber}&filter=fulfilled#order-${selectedOrderNumber}`)!;
+const selectedOrderPass = sharedDestination(`/account/wallet?reward=card-one&rewardId=${issuedCardId}&via=order-selection&orderFilter=fulfilled&order=${selectedOrderNumber}`)!;
+const selectedRewardOrder = sharedDestination(`/account/orders?filter=fulfilled&rewardId=${issuedCardId}#fulfillment-records`)!;
+const selectedRewardPass = sharedDestination(`/account/wallet?reward=card-one&rewardId=${issuedCardId}&via=order-selection&orderFilter=fulfilled`)!;
+const selectedOrderDetails = sharedDestination(`/account/orders?order=${selectedOrderNumber}&filter=fulfilled&details=1#order-${selectedOrderNumber}`)!;
 
 test.each([
   [issuedOrderList, orderPaymentHistory, false], [orderPaymentHistory, issuedOrderList, false],
   [issuedOrderList, orderPaymentHistory, true],
   [issuedOrderList, issuedWalletCard, false], [issuedWalletCard, issuedCardList, false],
   [issuedCardList, issuedWalletCard, true],
+  [selectedOrderPass, selectedIssuedOrder, false], [selectedIssuedOrder, selectedOrderPass, false],
+  [selectedRewardPass, selectedRewardOrder, false], [selectedOrderDetails, selectedOrderPass, false],
+  [selectedIssuedOrder, selectedOrderPass, true],
 ] as const)("a native orders link tapped while scripts load follows the current room (%s to %s, newer room %s)", async (source, destination, moved) => {
   const key = "zl-shared-navigation-4827";
   history.replaceState({}, "", source);
@@ -1412,6 +1421,14 @@ test.each([
   [issuedWalletCard, issuedCardList.replace(issuedCardId, "22222222-2222-4222-8222-222222222222"), true, false, false],
   [issuedOrderList, issuedWalletCard.replace("fulfilled", "exceptions"), false, false, false],
   [issuedOrderList, issuedWalletCard.replace("via=orders", "via=order-selection"), false, false, false],
+  [selectedIssuedOrder, selectedOrderPass, true, false, true],
+  [selectedOrderPass, selectedIssuedOrder, false, false, true],
+  [selectedOrderPass, selectedIssuedOrder.replaceAll(selectedOrderNumber, "ord_992200"), false, false, false],
+  [selectedIssuedOrder, selectedOrderPass.replace(selectedOrderNumber, "ord_992200"), true, false, false],
+  [selectedOrderPass, issuedCardList, false, false, false],
+  [selectedRewardOrder, selectedRewardPass, false, false, true],
+  [selectedRewardPass, selectedRewardOrder, true, false, true],
+  [selectedRewardOrder, selectedRewardPass.replace(issuedCardId, "22222222-2222-4222-8222-222222222222"), false, false, false],
 ] as const)("a first tap after reloading orders or wallet history follows the same list (%s to %s, late %s, friend moved %s)", async (source, destination, late, moved, shouldFollow) => {
   history.replaceState({}, "", late ? source : destination);
   vi.useFakeTimers();
