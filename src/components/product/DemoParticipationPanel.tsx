@@ -28,6 +28,8 @@ import { entrySelectionMark, FOLLOW_ENTRY_SELECTION, readEntrySelectionMark, SHA
 import entryActionStyles from "./entry-action.module.css";
 import compactStyles from "./product-entry-layout.module.css";
 
+const explanationStep = "zeroLossDialog-extra-entry-explanation";
+
 type Props = {
   productSlug: string;
   ownerId?: string;
@@ -171,14 +173,53 @@ export function DemoParticipationPanel({
   });
   const explanationQuantity = useRef<number | null>(null);
   const addEntryButton = useRef<HTMLButtonElement>(null);
+  const [expandedOnReturn, setExpandedOnReturn] = useState<boolean>();
+  function restorePrivateExplanation() {
+    const step = history.state;
+    const review = step?.demoExtraEntryReview;
+    if (!personalDemo || !isSignedIn || !ownerId || !canAdjustQuantity || !requestHead.ready || skipFutureExplainer ||
+        !review || !step[explanationStep] || review.step !== step[explanationStep] || review.href !== location.href ||
+        review.owner !== ownerId || review.slug !== productSlug || review.priceCents !== Math.round(entryPrice * 100) ||
+        !Number.isSafeInteger(review.selected) || review.selected < 1 || !Number.isSafeInteger(review.requested) ||
+        review.requested < 2 || review.requested > remaining ||
+        (review.requested !== review.selected && review.requested !== review.selected + 1)) return;
+    requestedQuantity.current = review.requested;
+    quantityTyped.current = review.typed === true || review.selected === review.requested;
+    setQuantity(review.selected);
+    setRememberExplanation(false);
+    setExpandedOnReturn(typeof review.expanded === "boolean" ? review.expanded : undefined);
+    setAdditionalEntryNoticeOpen(true);
+  }
   useDialogBack(additionalEntryNoticeOpen, () => {
     explanationQuantity.current = requestedQuantity.current;
     closeExplanation();
   }, preferenceSaving || preferenceResetting, true, false, "extra-entry-explanation", () => {
+    if (personalDemo) {
+      restorePrivateExplanation();
+      return;
+    }
     if (!canAdjustQuantity || explanationQuantity.current === null) return;
     requestedQuantity.current = Math.min(explanationQuantity.current, remaining);
     setAdditionalEntryNoticeOpen(true);
   });
+  const resumePrivateExplanation = useEffectEvent(() => {
+    if (!additionalEntryNoticeOpen) restorePrivateExplanation();
+  });
+  useLayoutEffect(() => {
+    // Restore before sharing can follow a different screen during hydration.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    resumePrivateExplanation();
+  }, [personalDemo, ownerId, productSlug, isSignedIn, requestHead.ready, canAdjustQuantity]);
+  useLayoutEffect(() => {
+    if (!personalDemo || !ownerId || !additionalEntryNoticeOpen || !requestedQuantity.current) return;
+    const step = history.state;
+    if (!step?.[explanationStep]) return;
+    history.replaceState({ ...step, demoExtraEntryReview: {
+      step: step[explanationStep], href: location.href, owner: ownerId, slug: productSlug,
+      priceCents: Math.round(entryPrice * 100), selected: quantity, requested: requestedQuantity.current,
+      typed: quantityTyped.current, expanded: expandedOnReturn,
+    } }, "");
+  }, [additionalEntryNoticeOpen, personalDemo, ownerId, entryPrice, productSlug, quantity, expandedOnReturn]);
   const entryLoginHref = `/login?next=${encodeURIComponent(productEntryHref(productSlug, quantity, browseReturnHref, shareToken))}`;
   const fundingForEntry = canAdjustQuantity && remaining > 0 && invalidQuantity === null;
   const addFundsHref = fundingForEntry ? fundingHref(productSlug, undefined, quantity, browseReturnHref, undefined, shareToken) : fundingHref();
@@ -308,6 +349,8 @@ export function DemoParticipationPanel({
       history.replaceState(state, "");
     }
     explanationVisit.current += 1;
+    setRememberExplanation(false);
+    setExpandedOnReturn(undefined);
     requestedQuantity.current = null;
     setAdditionalEntryNoticeOpen(false);
     setPreferenceError(null);
@@ -330,6 +373,12 @@ export function DemoParticipationPanel({
       }
       setSkipFutureExplainer(true);
       if (visit === explanationVisit.current) {
+        const savedReview = history.state?.demoExtraEntryReview;
+        if (personalDemo && savedReview && savedReview.step === history.state[explanationStep]) {
+          const step = { ...history.state };
+          delete step.demoExtraEntryReview;
+          history.replaceState(step, "");
+        }
         addNextEntry();
         closeExplanation();
       }
@@ -629,6 +678,7 @@ export function DemoParticipationPanel({
       {additionalEntryNoticeOpen ? <ExtraEntryExplanation
         productTitle={productTitle} productValue={productValue} retailer={retailer} entryPrice={entryPrice}
         isSignedIn={isSignedIn} remember={rememberExplanation} saving={preferenceSaving || preferenceResetting} error={preferenceError}
+        initialExpanded={expandedOnReturn} onExpandedChange={personalDemo ? setExpandedOnReturn : undefined}
         loginHref={entryLoginHref} onRemember={setRememberExplanation} onSave={() => void acknowledgeAndAddEntry()}
         onClose={closeExplanation} onSignIn={() => {
           rememberEntry(quantity, "sign-in");

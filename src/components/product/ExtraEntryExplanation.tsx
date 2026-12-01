@@ -9,13 +9,15 @@ import styles from "./extra-entry-explanation.module.css";
 type Props = {
   productTitle: string; productValue: number; retailer: string; entryPrice: number;
   isSignedIn: boolean; remember: boolean; saving: boolean; error: string | null; loginHref: string;
+  initialExpanded?: boolean; onExpandedChange?: (value: boolean) => void;
   onRemember: (value: boolean) => void; onSave: () => void; onClose: () => void; onSignIn: () => void;
 };
 
-export function ExtraEntryExplanation({ productTitle, productValue, retailer, entryPrice, isSignedIn, remember, saving, error, loginHref, onRemember, onSave, onClose, onSignIn }: Props) {
+export function ExtraEntryExplanation({ productTitle, productValue, retailer, entryPrice, isSignedIn, remember, saving, error, loginHref, initialExpanded, onExpandedChange, onRemember, onSave, onClose, onSignIn }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const details = useRef<HTMLDetailsElement>(null);
+  const restoredExpanded = useRef(initialExpanded);
   const titleId = useId();
   const remaining = Math.max(0, productValue - entryPrice);
 
@@ -27,7 +29,8 @@ export function ExtraEntryExplanation({ productTitle, productValue, retailer, en
     close.current?.focus({ preventScroll: true });
     const desktop = window.matchMedia?.("(min-width: 768px)");
     const syncDetails = () => { if (details.current) details.current.open = desktop?.matches ?? false; };
-    syncDetails(); desktop?.addEventListener("change", syncDetails);
+    if (details.current) details.current.open = restoredExpanded.current ?? desktop?.matches ?? false;
+    desktop?.addEventListener("change", syncDetails);
     return () => {
       desktop?.removeEventListener("change", syncDetails);
       document.documentElement.style.overflow = overflow;
@@ -51,7 +54,7 @@ export function ExtraEntryExplanation({ productTitle, productValue, retailer, en
       <div className={styles.copy}>
         <p><strong>Each extra entry is a Separate Chance.</strong> Entry payments never combine into a larger discount.</p>
         <p>Each non-winning entry has its own optional 30-day right to complete that same offering. One ${entryPrice.toFixed(2)} entry leaves the remaining balance of the prize to complete one purchase.</p>
-        <details ref={details} className={styles.details}>
+        <details ref={details} className={styles.details} onToggle={event => onExpandedChange?.(event.currentTarget.open)}>
           <summary>Full explanation <span aria-hidden="true">⌄</span></summary>
           <div>
             <h3>Why does each entry stand alone?</h3>

@@ -376,6 +376,113 @@ test("signed-out funding resumes the same funding form after sign-in", () => {
   expect(url.searchParams.get("focus")).toBe("email");
   expect(url.hash).toBe("#login-form");
 });
+test("a numbered demo restores its private extra-entry review on reload without accepting the extra entry", async () => {
+  history.replaceState({}, "", "/items/test-product?quantity=2");
+  const page = (ownerId: string, sold = props.sold) => <PersonalDemoSession active>
+    <DemoParticipationPanel {...props} ownerId={ownerId} sold={sold} isDemoWallet isSignedIn initialQuantity={2} />
+  </PersonalDemoSession>;
+  try {
+    render(page("my-wallet"));
+    act(() => { window.dispatchEvent(new CustomEvent(FOLLOW_ENTRY_SELECTION, { detail: entrySelectionMark(5, 500), cancelable: true })); });
+    fireEvent.click(screen.getByRole("button", { name: "Add one entry" }));
+    const details = screen.getByRole("dialog").querySelector("details")!;
+    fireEvent.click(details.querySelector("summary")!);
+    await waitFor(() => expect(details.open).toBe(true));
+    fireEvent(details, new Event("toggle"));
+    fireEvent.click(screen.getByRole("checkbox"));
+    const step = structuredClone(history.state);
+    history.replaceState({}, "");
+    cleanup();
+    for (const [owner, sold] of [["other-wallet", 9], ["my-wallet", 16]] as const) {
+      history.replaceState(step, "");
+      render(page(owner, sold));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      cleanup();
+    }
+    history.replaceState(step, "", "/items/test-product?quantity=1");
+    render(page("my-wallet"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    cleanup();
+    history.replaceState(step, "", "/items/test-product?quantity=2");
+    render(page("my-wallet"));
+    expect(screen.getByRole("dialog").querySelector("details")?.open).toBe(true);
+    expect(screen.getByTestId("entry-quantity")).toHaveProperty("value", "5");
+    expect(screen.getByRole("checkbox")).toHaveProperty("checked", false);
+    expect(actionMocks.acknowledge).not.toHaveBeenCalled();
+    expect(actionMocks.enter).not.toHaveBeenCalled();
+    actionMocks.acknowledge.mockResolvedValue({ status: "succeeded" });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: /save my choice/i }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByTestId("entry-quantity")).toHaveProperty("value", "6");
+    expect(actionMocks.enter).not.toHaveBeenCalled();
+  } finally { history.replaceState({}, "", "/"); }
+});
+
+test("canceling a reloaded typed demo review still requires acknowledgment before submitting", async () => {
+  history.replaceState({}, "", "/items/test-product");
+  const page = <PersonalDemoSession active><DemoParticipationPanel {...props} ownerId="my-wallet" isDemoWallet isSignedIn balanceCents={1000} /></PersonalDemoSession>;
+  try {
+    render(page);
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enter for $4.00" }));
+    const step = structuredClone(history.state);
+    history.replaceState({}, "");
+    cleanup();
+    history.replaceState(step, "");
+    render(page);
+    fireEvent.click(screen.getByRole("button", { name: "Close extra entry explanation" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enter for $4.00" }));
+    expect(screen.getByRole("dialog", { name: "How Extra Chances Work" })).toBeTruthy();
+    expect(actionMocks.enter).not.toHaveBeenCalled();
+  } finally { history.replaceState({}, "", "/"); }
+});
+
+test("Forward restores the typed demo quantity for review without adding another ticket", async () => {
+  history.replaceState({}, "", "/items/test-product");
+  try {
+    render(<PersonalDemoSession active><DemoParticipationPanel {...props} ownerId="my-wallet" isDemoWallet isSignedIn /></PersonalDemoSession>);
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enter for $3.00" }));
+    fireEvent.click(screen.getByRole("checkbox"));
+    const step = structuredClone(history.state);
+    act(() => {
+      history.replaceState({}, "");
+      window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => {
+      window.dispatchEvent(new CustomEvent(FOLLOW_ENTRY_SELECTION, { detail: entrySelectionMark(2, 200), cancelable: true }));
+      history.replaceState(step, "");
+      window.dispatchEvent(new PopStateEvent("popstate", { state: step }));
+    });
+    expect(screen.getByTestId("entry-quantity")).toHaveProperty("value", "3");
+    expect(screen.getByRole("checkbox")).toHaveProperty("checked", false);
+    actionMocks.acknowledge.mockResolvedValue({ status: "succeeded" });
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: /save my choice/i }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByTestId("entry-quantity")).toHaveProperty("value", "3");
+    expect(history.state?.demoExtraEntryReview).toBeUndefined();
+    expect(actionMocks.enter).not.toHaveBeenCalled();
+  } finally { history.replaceState({}, "", "/"); }
+});
+
+test("closing a numbered demo explanation discards its unsaved acknowledgment", () => {
+  history.replaceState({}, "", "/items/test-product");
+  try {
+    render(<PersonalDemoSession active><DemoParticipationPanel {...props} ownerId="my-wallet" isDemoWallet isSignedIn /></PersonalDemoSession>);
+    const plus = screen.getByRole("button", { name: "Add one entry" });
+    fireEvent.click(plus);
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Close extra entry explanation" }));
+    fireEvent.click(plus);
+    expect(screen.getByRole("checkbox")).toHaveProperty("checked", false);
+    expect(screen.getByRole("button", { name: /save my choice/i })).toHaveProperty("disabled", true);
+    expect(actionMocks.acknowledge).not.toHaveBeenCalled();
+  } finally { history.replaceState({}, "", "/"); }
+});
+
 test("the first additional entry requires acknowledgment before saving and increasing quantity", async () => {
   actionMocks.acknowledge.mockResolvedValue({ status: "succeeded" });
   render(<DemoParticipationPanel {...props} balanceLabel="$26" isDemoWallet isSignedIn />);
