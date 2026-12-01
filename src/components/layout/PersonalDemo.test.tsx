@@ -1483,6 +1483,33 @@ test.each(["acknowledge", "close", "other tab"])("returning to a demo with a gue
   }
 });
 
+test.each([false, true])("ending sharing replaces a wallet's old product review, even on the same address (open %s)", async open => {
+  const product = "/items/babys-essentials-bundle?quantity=2#entry-action";
+  history.replaceState({ "zeroLossDialog-product-entry": "review" }, "", product);
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let ended = false;
+  const read = vi.fn(async () => Response.json(ended
+    ? { code: "1111", guest: false, guests: 0, balance: 0, notice: { kind: "ended", code: "2222", balance: 500 } }
+    : { code: "2222", guest: true, guests: 1, balance: 500 }));
+  vi.stubGlobal("fetch", read);
+  try {
+    render(<><dialog open={open} data-demo-review /><PersonalDemo hasDemoAccount /></>);
+    await screen.findByRole("button", { name: /Shared demo · 2222/ });
+    ended = true;
+    fireEvent(window, new Event("focus"));
+    if (open) {
+      await waitFor(() => expect(history.state["zeroLossDialog-product-entry"]).toBeUndefined());
+      expect(document.body.inert).toBe(true);
+      expect(router.refresh).not.toHaveBeenCalled();
+      expect(location.pathname + location.search + location.hash).toBe(product);
+    } else {
+      await screen.findByRole("heading", { name: "Your friend ended sharing" });
+      expect(document.body.inert).toBeFalsy();
+      expect(router.refresh).toHaveBeenCalled();
+    }
+  } finally { document.body.inert = false; }
+});
+
 test("the buyer keeps the recovery address while the friend only receives a verified receipt", async () => {
   const path = "/account/purchase-options/nintendo-switch";
   const receipt = "342f4ee4-f69b-4e27-910d-d65fae418805";
@@ -2046,6 +2073,40 @@ test.each([
   } finally {
     sessionStorage.removeItem("zl-shared-navigation-4827");
     timing.mockRestore(); referring.mockRestore(); vi.useRealTimers();
+  }
+});
+
+test.each(["back", "forward", "newer turn", "different room"] as const)("history around a copied prize shares only the verified transition (%s)", async direction => {
+  const origin = "/items/previous-prize?quantity=2#entry-action";
+  const prize = "/items/copied-prize";
+  const forward = direction === "forward";
+  const [before, after] = forward ? [origin, prize] : [prize, origin];
+  const first: DemoView = { source: "friend", seq: 13, url: before, surface: "page", mark: "", x: 0, y: 0 };
+  const saved = { zeroLossCopiedPrize: { code: direction === "different room" ? "1111" : "4827", from: origin, prize } };
+  const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 15 }));
+  const view = (room: DemoView) => <SharedDemoView code="4827" canLeadInitially={false} followExistingView following
+    view={room} paused={false} send={send} onShortfall={() => {}} />;
+  vi.useFakeTimers();
+  const timing = vi.spyOn(performance, "getEntriesByType");
+  try {
+    history.replaceState(forward ? {} : saved, "", before);
+    timing.mockReturnValue([{ type: "navigate", name: location.href }] as PerformanceNavigationTiming[]);
+    const old = render(view(first));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    fireEvent(window, new Event("pagehide"));
+    old.unmount();
+    history.replaceState(forward ? saved : {}, "", after);
+    timing.mockReturnValue([{ type: "back_forward", name: location.href }] as PerformanceNavigationTiming[]);
+    render(view(direction === "newer turn" ? { ...first, seq: 14, url: "/browse" } : first));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    if (direction === "newer turn" || direction === "different room") {
+      expect(send).not.toHaveBeenCalled();
+      expect(router.push).toHaveBeenCalledWith(direction === "newer turn" ? "/browse" : prize);
+    } else expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: after, baseSeq: 13 }));
+  } finally {
+    sessionStorage.removeItem("zl-shared-navigation-4827");
+    timing.mockRestore();
+    vi.useRealTimers();
   }
 });
 

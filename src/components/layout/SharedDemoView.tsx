@@ -334,7 +334,20 @@ function displayedHandoffLinks() {
   return links.size ? [...links] : undefined;
 }
 
-type NavigationHandoff = { url: string | null; previous: string | null; missingPrize: string | null; view?: Pick<DemoView, "seq" | "source">; displayedLinks?: string[] };
+type NavigationHandoff = {
+  url: string | null;
+  previous: string | null;
+  missingPrize: string | null;
+  view?: Pick<DemoView, "seq" | "source">;
+  displayedLinks?: string[];
+  copiedPrizeOrigin?: string;
+};
+
+function copiedPrizeOrigin(code: string, prize: string) {
+  const link: { code?: unknown; prize?: unknown; from?: unknown } | undefined = history.state?.zeroLossCopiedPrize;
+  return link?.code === code && link.prize === prize &&
+    typeof link.from === "string" && sharedDestination(link.from) === link.from ? link.from : undefined;
+}
 
 function takeNavigationHandoff(key: string): NavigationHandoff | null {
   try {
@@ -350,6 +363,7 @@ function takeNavigationHandoff(key: string): NavigationHandoff | null {
       missingPrize: typeof stored.previous === "string" ? missingPrizeOrigin(stored.previous, stored.missingPrize) : null,
       displayedLinks: Array.isArray(displayedLinks) && displayedLinks.every((url: unknown) => typeof url === "string") ? displayedLinks : undefined,
       view: view && Number.isSafeInteger(view.seq) && typeof view.source === "string" ? view : undefined,
+      copiedPrizeOrigin: typeof stored.copiedPrizeOrigin === "string" ? stored.copiedPrizeOrigin : undefined,
     };
   } catch { return null; }
 }
@@ -815,6 +829,7 @@ export function SharedDemoView({
           previous: latest.current.following && !latest.current.paused ? currentUrl : null,
           view,
           displayedLinks: view ? displayedLinks : undefined,
+          copiedPrizeOrigin: view && currentUrl ? copiedPrizeOrigin(code, currentUrl) : undefined,
           missingPrize: view ? currentMissingPrize(currentUrl) : null,
           at: Date.now(),
         }));
@@ -942,11 +957,11 @@ export function SharedDemoView({
         if (handoff) {
           arrived = handoff.url === url;
           resumed = handoff.previous === url;
-          // A native history step can remount the listener. Follow only a link
-          // shown to this shopper or the recorded return from that detail,
-          // while the room still shows the exact revision the shopper left.
+          // Only follow known links or their recorded return while the room
+          // still shows the exact revision this shopper left.
           if (navigation?.type === "back_forward" && handoff.previous && handoff.view &&
-              traversedShoppingLink(handoff, handoff.previous, url)) {
+              (handoff.copiedPrizeOrigin === url || copiedPrizeOrigin(code, url) === handoff.previous ||
+                traversedShoppingLink(handoff, handoff.previous, url))) {
             resumed = true;
             arrived = remote?.url === handoff.previous && remote.seq === handoff.view.seq &&
               remote.source === handoff.view.source && remote.surface === "page" &&
@@ -955,6 +970,7 @@ export function SharedDemoView({
           if (handoff.view && navigation?.type === "navigate" && handoff.previous) {
             const referring = document.referrer ? new URL(document.referrer) : null;
             let openedShoppingLink = false;
+            let copiedPrize = false;
             if (referring?.origin === location.origin) {
               // Browsers omit the fragment from the referrer.
               referring.hash = new URL(handoff.previous, location.origin).hash;
@@ -964,12 +980,16 @@ export function SharedDemoView({
             } else if (url !== handoff.previous && navigation.name === location.href && location.href === location.origin + location.pathname) {
               // A public prize link pasted from Messages has no in-app referrer.
               const prize = document.querySelector<HTMLElement>("main [data-product-share]")?.dataset.productShare;
-              openedShoppingLink = Boolean(prize && url === "/items/" + prize);
+              copiedPrize = Boolean(prize && url === "/items/" + prize);
+              openedShoppingLink = copiedPrize;
             }
             if (openedShoppingLink) {
               resumed = true;
               arrived = !!remote && handoff.previous === remote.url && handoff.view.seq === remote.seq &&
                 handoff.view.source === remote.source && state.following && !state.paused && !localReview() && panel === "page";
+              if (arrived && copiedPrize) {
+                history.replaceState({ ...history.state, zeroLossCopiedPrize: { code, from: handoff.previous, prize: url } }, "");
+              }
             }
           }
         }
