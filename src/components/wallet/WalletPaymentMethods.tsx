@@ -18,7 +18,7 @@ import styles from "./wallet-payments.module.css";
 
 const emptyCards: DemoCard[] = [];
 function revealMethods() { revealWalletSection("payment-methods", "payment-methods", true, true); }
-export function WalletPaymentMethods({ savedCards = emptyCards, displayName, enabled, unavailable = false, initialSection, walletId, checkoutReturn }: { checkoutReturn?: { href: string; label?: string }; initialSection?: "methods" | "card"; savedCards?: DemoCard[]; displayName?: string; enabled: boolean; unavailable?: boolean; walletId?: string }) {
+export function WalletPaymentMethods({ savedCards = emptyCards, displayName, enabled, unavailable = false, initialSection, walletId, shoppingHref = "/", checkoutReturn }: { shoppingHref?: string; checkoutReturn?: { href: string; label?: string }; initialSection?: "methods" | "card"; savedCards?: DemoCard[]; displayName?: string; enabled: boolean; unavailable?: boolean; walletId?: string }) {
   const router = useRouter();
   const mobile = useMenuViewport() === "mobile";
   const [cards, setCards] = useState(savedCards);
@@ -322,7 +322,7 @@ export function WalletPaymentMethods({ savedCards = emptyCards, displayName, ena
       </article>;
       })}</div>
       {!unavailable && !enabled ? <p>Payment method changes are unavailable for this wallet.</p> : !unavailable && !cards.length ? <p>No saved cards yet. Add a card to get started.</p> : null}
-      <div className={`${styles.actions} ${styles.pairedActions}`}><Link href={walletBalanceHref} scroll={false} className={styles.secondary}>Back to wallet</Link><Link href="/" className={styles.confirm}>Continue Shopping</Link></div>
+      <div className={`${styles.actions} ${styles.pairedActions}`}><Link href={walletBalanceHref} scroll={false} className={styles.secondary}>Back to wallet</Link><Link href={shoppingHref} className={styles.confirm}>Continue Shopping</Link></div>
     </>}
   </section>;
 }

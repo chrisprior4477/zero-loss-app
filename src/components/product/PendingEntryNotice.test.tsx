@@ -174,6 +174,21 @@ test("a confirmed active entry keeps the exact shopping return across its share 
   expect(screen.getByRole("heading", { name: "Share this find" })).toBeTruthy();
 });
 
+test("a purchase option keeps the same public shopping location when a friend takes over", async () => {
+  const browse = "/?ending-prize=test-prize#ending-soon";
+  const entry = "ent_" + "b".repeat(32);
+  rememberResultOrigin(request.slug, browse);
+  render(<PendingEntryNotice />);
+  await waitFor(() => expect(mocks.list).toHaveBeenCalled());
+  act(() => {
+    window.dispatchEvent(new CustomEvent(ENTRY_REQUEST_CREATED_EVENT, { detail: request.requestId }));
+    window.dispatchEvent(new CustomEvent(ENTRY_REQUEST_EVENT, { detail: { ...request, status: "accepted",
+      href: `/account/entries?filter=completion&item=${request.slug}&entry=${entry}` } }));
+  });
+  await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(`/account/purchase-options/${request.slug}?${new URLSearchParams({ option: entry, browse })}`));
+  expect(screen.queryByRole("heading", { name: "Share this find" })).toBeNull();
+});
+
 test("an accepted scripted winner keeps its public shopping origin on the wallet reward URL", async () => {
   const browse = "/?ending-prize=test-prize#ending-soon";
   rememberResultOrigin(request.slug, browse);

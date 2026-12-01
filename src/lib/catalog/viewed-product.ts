@@ -82,7 +82,12 @@ export function entryResultWithShoppingOrigin(href: string, browseReturn?: strin
   if (!href.startsWith("/account/entries?")) return href;
   const query = new URLSearchParams(href.slice("/account/entries?".length));
   const entry = query.get("entry");
-  if (query.get("filter") !== "active" || !entry || !/^ent_[a-f0-9]{32}$/.test(entry)) return href;
+  if (!entry || !/^ent_[a-f0-9]{32}$/.test(entry)) return href;
+  const slug = query.get("item");
+  if (query.get("filter") === "completion" && slug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    return `/account/purchase-options/${slug}?${new URLSearchParams({ option: entry, browse: origin })}`;
+  }
+  if (query.get("filter") !== "active") return href;
   // The saved ticket checks ownership and resolves a later outcome when it opens.
   return `/account/entries/${entry}?${new URLSearchParams({ filter: "active", browse: origin })}`;
 }

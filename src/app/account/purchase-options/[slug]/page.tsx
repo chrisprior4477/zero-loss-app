@@ -1,3 +1,4 @@
+import { receiptShoppingOrigin } from "@/lib/personal-demo/shared-view";
 import { purchaseChoicePattern } from "@/lib/wallet/purchase-selection-handoff";
 import { ContinueShoppingLink } from "@/components/product/ContinueShoppingLink";
 import { AccountSessionRetry } from "@/components/account/AccountSessionRetry";
@@ -30,12 +31,13 @@ import { createClient } from "@/lib/personal-demo/shopper";
 
 export const metadata: Metadata = { title: "Your Purchase Options" };
 
-type OfferQuery = Partial<Record<"option" | "activityEntry" | "activityFilter" | "resume" | "choice" | "decline" | "receipt" | "transaction" | "walletView" | "fromOrders" | "orderFilter" | "alerts" | "notice" | "fromUpdates" | "updateCategory", string | string[]>>;
+type OfferQuery = Partial<Record<"option" | "browse" | "activityEntry" | "activityFilter" | "resume" | "choice" | "decline" | "receipt" | "transaction" | "walletView" | "fromOrders" | "orderFilter" | "alerts" | "notice" | "fromUpdates" | "updateCategory", string | string[]>>;
 
 export default async function PurchaseOptionsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<OfferQuery> }) {
   const { slug: requestedSlug } = await params;
   const slug = requestedSlug.toLowerCase();
   const raw = await searchParams;
+  const shoppingOrigin = receiptShoppingOrigin(raw.browse) ?? undefined;
   const resume = matchingQueryValue(raw.resume);
   const choice = matchingQueryValue(raw.choice);
   const activityEntry = typeof raw.activityEntry === "string" && /^ent_[a-f0-9]{32}$/.test(raw.activityEntry) ? raw.activityEntry : undefined;
@@ -65,6 +67,7 @@ export default async function PurchaseOptionsPage({ params, searchParams }: { pa
     if (Array.isArray(value)) notFound();
     if (value !== undefined) selectors.set(key, value);
   }
+  if (shoppingOrigin) selectors.set("browse", shoppingOrigin);
   const fromHeader = (href: string) => ticketAlertDestination(href, query.fromUpdates, query.updateCategory);
   const returnPath = accountReturnPath(fromHeader(selectors.size ? `${prizePath}?${selectors}` : prizePath));
   if (!returnPath) notFound();
@@ -91,6 +94,7 @@ export default async function PurchaseOptionsPage({ params, searchParams }: { pa
   }
   function keepOrigin(href: string) {
     const destination = new URL(href, "https://navigation.invalid");
+    if (shoppingOrigin && destination.pathname === prizePath) destination.searchParams.set("browse", shoppingOrigin);
     const origin = transactionOriginParams(query);
     for (const [name, value] of Object.entries(origin ?? {})) destination.searchParams.set(name, value);
     if (activityEntry && destination.pathname === prizePath) destination.searchParams.set("activityEntry", activityEntry);
@@ -204,7 +208,7 @@ export default async function PurchaseOptionsPage({ params, searchParams }: { pa
       provider.getPaymentMethods().catch(() => null),
       provider.getRequests().catch(() => null),
     ]);
-    return <PurchaseCheckout key={JSON.stringify([account.userId, slug, selectedEntryId, decline === "confirm", query?.choice, query?.resume, options.map(option => option.completionOptionId)])} returnActivityHref={activityReturn} activityEntryId={activityEntry} activityFilter={activityFilter} returnTransactionHref={walletHref} notificationReturnHref={notificationReturn} ownerId={account.userId} walletId={account.wallet.walletAccountId ?? undefined} options={options}
+    return <PurchaseCheckout key={JSON.stringify([account.userId, slug, selectedEntryId, decline === "confirm", query?.choice, query?.resume, options.map(option => option.completionOptionId)])} returnActivityHref={activityReturn} shoppingOrigin={shoppingOrigin} activityEntryId={activityEntry} activityFilter={activityFilter} returnTransactionHref={walletHref} notificationReturnHref={notificationReturn} ownerId={account.userId} walletId={account.wallet.walletAccountId ?? undefined} options={options}
       alertCategory={query.fromUpdates === "1" && isTicketAlertCategory(query.updateCategory) ? query.updateCategory : undefined}
       ticketLabels={offerTicketLabels(options, activity)} initiallySelectedEntryId={selectedEntryId} initiallyConfirmDecline={decline === "confirm"} legacyDeclineReturnHref={legacyDeclineReturnHref} initialBalance={account.wallet.balanceCents}
       cards={cards ?? []} cardsUnavailable={cards === null} creditedDeposits={requests?.filter(request => request.reconciliation === "reconciled").map(request => request.idempotencyKey)} fundingAvailable={account.fundingEnabled && cards !== null}
@@ -219,7 +223,7 @@ export default async function PurchaseOptionsPage({ params, searchParams }: { pa
       <div className={styles.topline}>
         <div><p className={styles.eyebrow}>MY ACTIVITY</p><h1>Your Purchase Options</h1><p className={styles.subtitle}>These are your {count} separate purchase {count === 1 ? "option" : "options"}.</p></div>
         <div className={styles.topActions}>
-          <ContinueShoppingLink slug={item.slug} className={styles.shopping} />
+          <ContinueShoppingLink slug={item.slug} shoppingOrigin={shoppingOrigin} className={styles.shopping} />
           <Link href={activityReturn} className={styles.return}>Return to My Activity <span aria-hidden="true">→</span></Link>
           <Link href={activityReturn} className={styles.close} aria-label="Close purchase options and return to My Activity">×</Link>
         </div>

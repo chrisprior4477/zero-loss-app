@@ -804,7 +804,7 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
     </div>}
     <div className={mobile && !recoveryOnly ? styles.mobileFundingActions : undefined}>
       {!recoveryOnly && mobile && <button id="funding-manage-cards" type="button" className={paymentStyles.secondary} aria-expanded={manageCards} aria-controls="add-card" onClick={event => manageCards ? closeSavedCards() : openSavedCards(event.currentTarget)}>Manage saved cards</button>}
-      <div className={`${paymentStyles.actions} ${paymentStyles.pairedActions}`}><Link id="funding-back-to-wallet" href={walletBalanceHref} onNavigate={() => rememberFundingReturn("funding-back-to-wallet")} scroll={false} className={paymentStyles.secondary}>Back to wallet</Link><Link id="funding-continue-shopping" href="/" onNavigate={() => rememberFundingReturn("funding-continue-shopping")} className={paymentStyles.confirm}>Continue Shopping</Link></div>
+      <div className={`${paymentStyles.actions} ${paymentStyles.pairedActions}`}><Link id="funding-back-to-wallet" href={walletBalanceHref} onNavigate={() => rememberFundingReturn("funding-back-to-wallet")} scroll={false} className={paymentStyles.secondary}>Back to wallet</Link><Link id="funding-continue-shopping" href={continueTo?.shoppingHref ?? "/"} onNavigate={() => rememberFundingReturn("funding-continue-shopping")} className={paymentStyles.confirm}>Continue Shopping</Link></div>
     </div>
   </form>;
 }
@@ -902,7 +902,7 @@ export function DemoFundingForm({ requestKey, blocked = false, requests = noRequ
     </DepositReceipt>
     <div className={paymentStyles.actions}>
       {recoveryDestination && <Link href={walletBalanceHref} scroll={false} className={paymentStyles.secondary}>Back to wallet</Link>}
-      <Link href="/" className={paymentStyles.secondary}>Continue Shopping</Link>
+      <Link href={recoveryDestination?.shoppingHref ?? "/"} className={paymentStyles.secondary}>Continue Shopping</Link>
       <a href="#payment-methods" className={paymentStyles.secondary}>View payment methods</a>
       <button type="button" data-demo-add-more-funds className={paymentStyles.secondary} onClick={addMoreFunds}>Add more funds</button>
     </div>
@@ -912,7 +912,7 @@ export function DemoFundingForm({ requestKey, blocked = false, requests = noRequ
     {(receiptBalance ?? balanceLabel) ? <p><strong>{receiptBalance ? "Balance after this deposit" : "Current balance"}: {receiptBalance ?? balanceLabel}</strong></p> : null}
     <div className={`${paymentStyles.actions} ${paymentStyles.pairedActions}`}>
       <Link href={walletBalanceHref} scroll={false} className={paymentStyles.secondary}>Back to wallet</Link>
-      <Link href="/" className={paymentStyles.confirm}>Continue Shopping</Link>
+      <Link href={continueTo?.shoppingHref ?? "/"} className={paymentStyles.confirm}>Continue Shopping</Link>
     </div>
     <div className={paymentStyles.actions}>
       {continueTo ? <Link data-demo-journey-link={continueTo.href.startsWith("/items/") || undefined} href={continueTo.href} className={paymentStyles.confirm}>{continueTo.label ?? "Continue your entry"}</Link> : null}
@@ -942,7 +942,7 @@ export function DemoFundingForm({ requestKey, blocked = false, requests = noRequ
   </>;
 }
 
-export function DemoFundingRequests({ walletId, requests, sharedWeek, focusRequest, focusAction, hiddenIds = [], hideArchived = false, canResetDemoHistory = false, timeZone }: { walletId?: string; requests: DemoFundingRequest[] | null; sharedWeek?: string; focusRequest?: string; focusAction?: "receipt"; hiddenIds?: string[]; hideArchived?: boolean; canResetDemoHistory?: boolean; timeZone?: string }) {
+export function DemoFundingRequests({ walletId, requests, shoppingHref = "/", sharedWeek, focusRequest, focusAction, hiddenIds = [], hideArchived = false, canResetDemoHistory = false, timeZone }: { walletId?: string; requests: DemoFundingRequest[] | null; shoppingHref?: string; sharedWeek?: string; focusRequest?: string; focusAction?: "receipt"; hiddenIds?: string[]; hideArchived?: boolean; canResetDemoHistory?: boolean; timeZone?: string }) {
   const locale = useAccountLocale();
   const personalDemo = usePersonalDemoSession();
   const [showArchived, setShowArchived] = useState(false);
@@ -1126,7 +1126,7 @@ export function DemoFundingRequests({ walletId, requests, sharedWeek, focusReque
   }
   return <section id="payment-deposits" className={styles.fundingRequests} aria-labelledby="payment-deposits-heading">
     {!focusRequest || !focusId ? <AccountSettingsLandingScroll target="payment-deposits" focusTarget={focusRequest && requests && dismissedArchiveReturn !== focusRequest ? "unavailable-deposit-receipt" : "payment-deposits-heading"} allScreens restrictToTargetHash /> : null}
-    <div className={styles.depositHeading}><h2 id="payment-deposits-heading" tabIndex={-1}>Payment deposits{week ? " · " + week.label : ""}</h2><Link href="/" className={styles.depositShoppingButton}>Continue shopping</Link></div>
+    <div className={styles.depositHeading}><h2 id="payment-deposits-heading" tabIndex={-1}>Payment deposits{week ? " · " + week.label : ""}</h2><Link href={shoppingHref} className={styles.depositShoppingButton}>Continue shopping</Link></div>
     <p className="mt-2 text-sm text-[#b5cce4]">Deposits are separate from posted ledger credits. Check an interrupted deposit here.</p>
     {focusRequest && requests && !focusId && dismissedArchiveReturn !== focusRequest ? <p id="unavailable-deposit-receipt" role="status" tabIndex={-1} className="mt-3 text-sm text-amber-100">This deposit receipt is unavailable. You can still browse your payment deposits below.</p> : null}
     {depositsToCheck.length > 0 && <section className={styles.depositsToCheck} aria-labelledby="deposits-to-check-heading">

@@ -24,6 +24,7 @@ import { getDemoProduct } from "@/lib/catalog/demo-products";
 import { isPublicShoppingOrigin } from "@/lib/personal-demo/shared-view";
 import { productBrowseReturnLabel, productBrowseReturnPath } from "@/lib/catalog/product-return";
 import { depositRequestKeyPattern } from "@/lib/payments/provider";
+import { receiptShoppingOrigin } from "@/lib/personal-demo/shared-view";
 import { entryFundingAmounts, entryReviewContext, ticketReviewContext, entryReviewFundingHref, entryReviewHref, fundingHref, purchaseOptionHref, type FundingContinuation } from "@/lib/wallet/funding-navigation";
 import { getOfferingAvailability } from "@/lib/catalog/availability-reader";
 import { authNavigationHref } from "@/lib/auth/entry-return";
@@ -130,6 +131,15 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
         : { title: fromEntry.title, href: fromEntry.status === "completion" ? purchaseOptionHref(fromEntry.slug, fromEntry.entryId!, query.choice) ? `${purchaseOptionHref(fromEntry.slug, fromEntry.entryId!, query.choice)}${Object.keys(entryReviewContext(entryOrigin)).length ? `&${new URLSearchParams(entryReviewContext(entryOrigin))}` : ""}` : activityHref(fromEntry) : activityHref(fromEntry), label: fromEntry.status === "completion" ? "Back to purchase option" : undefined }
     : undefined
     : fromProduct ? { title: fromProduct.title, href: productEntryHref(fromProduct.slug, requestedQuantity, query.browse, query.share).replace(/#enter-entry$/, "#entry-action") } : undefined;
+  const shoppingOrigin = receiptShoppingOrigin(query.browse);
+  if (fundingReturn && shoppingOrigin) {
+    fundingReturn.shoppingHref = shoppingOrigin;
+    if (fromEntry?.status === "completion" && fundingReturn.href.startsWith("/account/purchase-options/")) {
+      const option = new URL(fundingReturn.href, "https://navigation.invalid");
+      option.searchParams.set("browse", shoppingOrigin);
+      fundingReturn.href = option.pathname + option.search + option.hash;
+    }
+  }
   if (fundingReturn && fromEntry && !forEntry && isTicketAlertCategory(query.updateCategory)) {
     fundingReturn.href = ticketAlertDestination(fundingReturn.href, "1", query.updateCategory);
   }

@@ -38,7 +38,7 @@ const routes: Record<string, ReturnRoute> = {
 
 function returnRoute(path: string): ReturnRoute | undefined {
   if (purchaseOptionsPath.test(path)) return {
-    query: { ...entryAlertOrigin, activityEntry: matches(/^ent_[a-f0-9]{32}$/), activityFilter: oneOf("completion"), option: matches(/^ent_[a-f0-9]{32}$/), alerts: alertFilter, notice: validNotice, resume: oneOf("wallet"), choice: matches(purchaseChoicePattern), decline: oneOf("confirm", "undo"), receipt: matches(uuid), transaction: matches(uuid), walletView: oneOf("1"), fromOrders: oneOf("1"), orderFilter: oneOf("all", "processing", "fulfilled", "exceptions", "payment") },
+    query: { ...entryAlertOrigin, browse: value => receiptShoppingOrigin(value) === value, activityEntry: matches(/^ent_[a-f0-9]{32}$/), activityFilter: oneOf("completion"), option: matches(/^ent_[a-f0-9]{32}$/), alerts: alertFilter, notice: validNotice, resume: oneOf("wallet"), choice: matches(purchaseChoicePattern), decline: oneOf("confirm", "undo"), receipt: matches(uuid), transaction: matches(uuid), walletView: oneOf("1"), fromOrders: oneOf("1"), orderFilter: oneOf("all", "processing", "fulfilled", "exceptions", "payment") },
     hash: /^#purchase-option-rail$/,
   };
   return routes[path] ?? (/^\/account\/entries\/ent_[a-f0-9]{32}$/i.test(path) ? {
@@ -98,7 +98,8 @@ export function accountReturnPath(value: unknown): string | null {
   if (url.pathname === "/account/wallet" && (seen.has("browse") || seen.has("share"))) {
     if (url.searchParams.get("view") !== "history" || !seen.has("from")) return null;
     const browse = url.searchParams.get("browse");
-    if (seen.has("entry") && (seen.has("share") || url.searchParams.get("review") !== "entry" || receiptShoppingOrigin(browse) !== browse)) return null;
+    const returnsToEntry = url.searchParams.get("review") === "entry" || seen.has("choice");
+    if (seen.has("entry") && (seen.has("share") || !returnsToEntry || receiptShoppingOrigin(browse) !== browse)) return null;
   }
   if (url.pathname === "/account/wallet" && url.searchParams.has("review") &&
     (url.searchParams.get("view") !== "history" || !url.searchParams.has("from") || !url.searchParams.has("entry") || !url.searchParams.has("quantity"))) return null;

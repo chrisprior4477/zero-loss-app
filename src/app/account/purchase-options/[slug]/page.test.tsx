@@ -119,6 +119,15 @@ test("saved decline links render the modern checkout with the compact confirmati
   expect(page.props.initialBalance).toBe(10000);
 });
 
+test("a guest opening an exact option gets the shopping source even with empty browser storage", async () => {
+  const browse = "/?ending-prize=test-prize#ending-soon";
+  getAccountContext.mockResolvedValue({ userId: "owner", wallet: { scope: "demo", balanceCents: 900 },
+    activity: { source: "stored", activity: [{ ...open, completionOptionId: "option-1" }] } });
+  const page = await PurchaseOptionsPage({ params: Promise.resolve({ slug }), searchParams: Promise.resolve({ option: open.entryId, browse }) });
+  expect(page.props.shoppingOrigin).toBe(browse);
+  expect(page.props.initiallySelectedEntryId).toBe(open.entryId);
+});
+
 test("refreshing an active undo window keeps the private review on the device that opened it", async () => {
   getAccountContext.mockResolvedValue({ userId: "owner", wallet: { scope: "demo" },
     activity: { source: "stored", activity: [{ ...open, completionOptionStatus: "declined" }] } });

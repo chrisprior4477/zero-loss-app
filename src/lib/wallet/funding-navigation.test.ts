@@ -19,6 +19,22 @@ test("an active ticket’s shopping return survives entry review and adding demo
   expect(fundingReturnPath(funding.replace(encodeURIComponent(browse), encodeURIComponent("/account/profile")))).toBeNull();
 });
 
+test("a purchase choice retains its public shopping return on both devices through funding", () => {
+  const entry = "ent_" + "a".repeat(32);
+  const choice = "11111111-1111-4111-8111-111111111111";
+  const browse = "/?ending-prize=nike-court-shot-shoes#ending-soon";
+  const wallet = fundingHref("nike-court-shot-shoes", entry, undefined, browse, choice);
+  const offer = "/account/purchase-options/nike-court-shot-shoes?" + new URLSearchParams({ option: entry, choice, browse });
+  expect(fundingReturnPath(wallet)).toBe(wallet);
+  expect(purchaseOptionReturnPath(offer)).toBe(offer);
+  for (const path of [offer, wallet]) {
+    expect(accountReturnPath(path)).toBe(path);
+    expect(new URL(sharedDestination(path)!, "https://example.test").searchParams.get("browse")).toBe(browse);
+    const privatePath = path.replace(encodeURIComponent(browse), encodeURIComponent("/account/profile"));
+    expect(signInReturnPath(privatePath)).toBeNull();
+  }
+});
+
 test("both browsers carry the same reviewed choice through the wallet, sign-in and the offer", () => {
   const entry = "ent_11111111111111111111111111111111";
   const choice = "11111111-1111-4111-8111-111111111111." + "f".repeat(32);

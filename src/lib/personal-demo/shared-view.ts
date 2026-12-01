@@ -197,7 +197,7 @@ export function sharedDestination(input: string): string | null {
     if (url.pathname === "/account/orders" && key === "details" && value === "1" &&
         (shareUuid.test(url.searchParams.get("rewardId") ?? "") || /^[a-zA-Z0-9_-]{1,90}$/.test(url.searchParams.get("order") ?? "")))
       result.searchParams.set(key, value);
-    if (key === "browse" && /^\/account\/entries\/ent_[a-f0-9]{32}$/.test(url.pathname)) {
+    if (key === "browse" && (/^\/account\/entries\/ent_[a-f0-9]{32}$/.test(url.pathname) || url.pathname.startsWith("/account/purchase-options/"))) {
       const browse = receiptShoppingOrigin(value);
       if (browse && browse !== "/") result.searchParams.set(key, browse);
     }

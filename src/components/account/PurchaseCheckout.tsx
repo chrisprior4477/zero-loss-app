@@ -79,10 +79,11 @@ type PurchaseReceipt = { status: "unconfirmed" | "unavailable" } | { status: "re
 
 type CheckoutDepositAttempt = { key: string; amount: number; token: DemoCardToken; makeDefault: boolean };
 
-export function PurchaseCheckout({ ownerId, walletId, options, ticketLabels = offerTicketLabels(options), initialBalance, cards, cardsUnavailable = false, creditedDeposits, pendingDeposits = [], fundingAvailable, fundingBlocked = false, initiallySelectedEntryId, initiallyConfirmDecline = false, returnActivityHref = "/account/entries?filter=completion#my-activity-filters", activityEntryId, activityFilter, returnTransactionHref, notificationReturnHref, legacyDeclineReturnHref, alertCategory }:  {
+export function PurchaseCheckout({ ownerId, walletId, options, ticketLabels = offerTicketLabels(options), initialBalance, cards, cardsUnavailable = false, creditedDeposits, pendingDeposits = [], fundingAvailable, fundingBlocked = false, initiallySelectedEntryId, initiallyConfirmDecline = false, returnActivityHref = "/account/entries?filter=completion#my-activity-filters", activityEntryId, activityFilter, returnTransactionHref, notificationReturnHref, legacyDeclineReturnHref, alertCategory, shoppingOrigin }:  {
   alertCategory?: "wins" | "options" | "entries";
   cardsUnavailable?: boolean;
   returnActivityHref?: string;
+  shoppingOrigin?: string;
   activityEntryId?: string;
   activityFilter?: "completion";
   returnTransactionHref?: string;
@@ -227,12 +228,14 @@ export function PurchaseCheckout({ ownerId, walletId, options, ticketLabels = of
       url.searchParams.set("updateCategory", alertCategory);
       if (!(url.pathname === "/account/wallet" && url.searchParams.has("from") && url.searchParams.has("entry"))) url.searchParams.set("fromUpdates", "1");
     }
+    const optionFunding = url.pathname === "/account/wallet" && url.searchParams.has("entry") && url.searchParams.has("choice");
+    if (shoppingOrigin && (optionFunding || url.pathname.startsWith("/account/purchase-options/"))) url.searchParams.set("browse", shoppingOrigin);
     if (activityEntryId && url.pathname.startsWith("/account/purchase-options/")) {
       url.searchParams.set("activityEntry", activityEntryId);
       if (activityFilter) url.searchParams.set("activityFilter", activityFilter);
     }
     return url.pathname + url.search + url.hash;
-  }, [activityEntryId, activityFilter, alertCategory, fundingContext, receiptContext]);
+  }, [activityEntryId, activityFilter, alertCategory, fundingContext, receiptContext, shoppingOrigin]);
   const walletHref = keepAlert(depositRequestKey ? purchaseDepositRecoveryHref(item.slug, selectedEntryId ?? undefined, handoffId, depositRequestKey) : fundingHref(item.slug, selectedEntryId ?? undefined, undefined, undefined, handoffId));
   const rememberSelectionFor = (href: string) => {
     rememberWalletSelection({ href, ownerId, slug: item.slug, available, selected: [...selected], decline, needsReview, freezeSelection: freezeHandoff });
@@ -628,7 +631,7 @@ export function PurchaseCheckout({ ownerId, walletId, options, ticketLabels = of
       {receipt?.status !== "ready" && <button type="button" className={`${styles.primary} ${needsReview ? "" : styles.purchaseAction}`} aria-label={needsReview ? "Review updated options" : shortfall ? `Add funds: ${usd(required)} to continue` : `Make purchase: ${usd(total)}`} disabled={locked || offerExpired} onClick={() => review()}>{needsReview ? "Review updated options" : <><span>{shortfall ? "Add funds" : "Make purchase"}</span><span className={styles.actionAmount}>{usd(shortfall ? required : total)}</span></>}</button>}
       {offerExpired ? <p role="status">A selected offer reached its deadline. <button type="button" className={styles.backLink} onClick={refreshExpired}>Check available offers</button></p> : null}
       {!needsReview && recovery !== "purchase" && <p className={`${styles.footnote} ${styles.actionHelp}`}>{shortfall ? "Add funds first. Confirm your purchase next." : "Confirm your purchase in the next step."}</p>}
-      <div className={styles.utility}>{notificationReturnHref && <Link href={notificationReturnHref}>← Back to this notification</Link>}{returnTransactionHref && <Link href={returnTransactionHref}>← Back to this transaction</Link>}<Link href={returnActivityHref} scroll={false}><span aria-hidden="true">←</span> My Activity</Link><ContinueShoppingLink slug={item.slug} /></div>
+      <div className={styles.utility}>{notificationReturnHref && <Link href={notificationReturnHref}>← Back to this notification</Link>}{returnTransactionHref && <Link href={returnTransactionHref}>← Back to this transaction</Link>}<Link href={returnActivityHref} scroll={false}><span aria-hidden="true">←</span> My Activity</Link><ContinueShoppingLink slug={item.slug} shoppingOrigin={shoppingOrigin} /></div>
       <div className={singleOffer ? `${styles.utilityTools} ${styles.singleOfferTools}` : styles.utilityTools}><button type="button" disabled={locked || overlay !== null} onClick={() => setOverlay("decline")}>{singleOffer ? "Decline this offer" : "Decline all offers"}</button><ProductShareButton product={{ slug: item.slug, title: item.title, image: item.image, retailer: item.retailer, value: item.priceCents / 100 }} label="Share" /></div>
     </section>
     </div>{overlay === "decline" ? <DeclinePurchaseOffersDialog ownerId={ownerId} item={item} offeredOptionIds={available} ticketLabels={ticketLabels} handleBrowserBack historyScope={declineDraft ? undefined : declineHistoryScope}
@@ -656,7 +659,7 @@ export function PurchaseCheckout({ ownerId, walletId, options, ticketLabels = of
         <div className={styles.cardChoice}><FundingCardPicker nestedHistory tokens={cards.map(card => card.token)} value={card} disabled={locked} onChange={value => { setCard(value); setAcknowledged(false); setNotice(""); }} /></div>
         {!cards.length ? <Link className={styles.backLink} href={addCardHref} onClick={() => {
           const href = purchaseFundingHref(item.slug, selectedEntryId ?? undefined, handoffId);
-          if (href) rememberSelectionFor(href);
+          if (href) rememberSelectionFor(keepAlert(href));
           keepExtra(extra, handoffId ?? "", Date.now());
         }}>Add a card in your wallet</Link> : null}
         <div className={styles.extraFunds}><div aria-label="Extra funds for later">{[0,25,50].map(value => <button type="button" key={value} disabled={locked} aria-pressed={extra === String(value) || (!extra && value === 0)} onClick={() => changeExtra(value ? String(value) : "", Date.now())}>{value ? `+$${value}` : "Just enough"}</button>)}</div></div>

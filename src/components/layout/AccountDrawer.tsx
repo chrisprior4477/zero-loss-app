@@ -86,7 +86,7 @@ export function AccountDrawer({ isSignedIn, personalDemo, ownerId, displayName, 
   const search = useSearchParams().toString();
   const walletFunding = useWalletFundingContext();
   const walletHref = walletFunding?.href ?? (currentWalletHref ? `${currentWalletHref}#balance` : walletHistoryHref);
-  const drawerFundingHref = fundingReturnPath(`${walletHref.split("#")[0].replace(/&landing=balance$/, "")}#add-funds`);
+  const drawerFundingHref = fundingReturnPath(`${walletHref.split("#")[0].replace(/&landing=balance(?=&|$)/, "")}#add-funds`);
   const exactFundingHref = drawerFundingHref && drawerFundingHref !== `${walletHistoryHref}#add-funds` ? drawerFundingHref : undefined;
   const [accountPath, setAccountPath] = useState<"pleasure" | "business">("pleasure");
   const [avatarUpdate, setAvatarUpdate] = useState<{ original: string | null; photo: string | null } | null>(null);

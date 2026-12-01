@@ -14,7 +14,7 @@ const entryPattern = /^ent_[a-f0-9]{32}$/;
 const transactionPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export const purchaseDepositKeyPattern = /^purchase_fund_[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
-export type FundingContinuation = { title: string; rewardSource?: "winner" | "purchase" | null; entryDepositReturn?: string; href: string; label?: "Back to purchase option" | "Back to entry review" | "Open gift card"; entryQuantity?: number; shortfallCents?: number; depositCents?: number; invalidQuantity?: boolean; selectionUnavailable?: boolean };
+export type FundingContinuation = { title: string; shoppingHref?: string; rewardSource?: "winner" | "purchase" | null; entryDepositReturn?: string; href: string; label?: "Back to purchase option" | "Back to entry review" | "Open gift card"; entryQuantity?: number; shortfallCents?: number; depositCents?: number; invalidQuantity?: boolean; selectionUnavailable?: boolean };
 
 /** Only an exact option selector is accepted; the purchase page rechecks ownership. */
 export function purchaseOptionReturnPath(value: unknown): string | null {
@@ -22,6 +22,10 @@ export function purchaseOptionReturnPath(value: unknown): string | null {
   const url = new URL(value, "https://zeroloss.local");
   if (url.pathname !== value.split(/[?#]/, 1)[0]) return null;
   const context = Object.fromEntries(url.searchParams);
+  if (url.searchParams.has("browse")) {
+    if (url.searchParams.getAll("browse").length !== 1 || receiptShoppingOrigin(context.browse) !== context.browse) return null;
+    url.searchParams.delete("browse");
+  }
   if (url.searchParams.has("fromUpdates") || url.searchParams.has("updateCategory")) {
     if (url.searchParams.getAll("fromUpdates").length !== 1 || context.fromUpdates !== "1" ||
       url.searchParams.getAll("updateCategory").length !== 1 || !isTicketAlertCategory(context.updateCategory)) return null;
@@ -87,10 +91,11 @@ export function fundingHref(productSlug?: string, entryId?: string, quantity?: n
   if (productSlug && productSlugPattern.test(productSlug)) params.set("from", productSlug);
   if (params.has("from") && entryId && entryPattern.test(entryId)) params.set("entry", entryId);
   else if (params.has("from") && isEntryQuantity(quantity) && quantity > 1) params.set("quantity", String(quantity));
-  const browse = productBrowseReturnPath(browseReturn);
-  if (params.has("from") && !params.has("entry") && browse) params.set("browse", browse);
+  const optionDraft = typeof choice === "string" && purchaseChoicePattern.test(choice);
+  const browse = params.has("entry") ? optionDraft && receiptShoppingOrigin(browseReturn) : productBrowseReturnPath(browseReturn);
+  if (params.has("from") && browse) params.set("browse", browse);
   if (params.has("from") && !params.has("entry") && typeof share === "string" && shareUuid.test(share)) params.set("share", share);
-  if (params.has("entry") && typeof choice === "string" && purchaseChoicePattern.test(choice)) params.set("choice", choice);
+  if (params.has("entry") && optionDraft) params.set("choice", choice);
   if (params.has("entry") && isTicketAlertCategory(alertCategory)) params.set("updateCategory", alertCategory);
   // Fragments never reach the server. Mark generic funding links explicitly so
   // sign-in can distinguish Add funds from an ordinary Wallet History visit.
@@ -99,8 +104,8 @@ export function fundingHref(productSlug?: string, entryId?: string, quantity?: n
 }
 
 /** The key selects an owner-authorized receipt; it never supplies a payment amount. */
-export function purchaseDepositRecoveryHref(slug: string, entryId: string | undefined, choice: unknown, requestKey: string): string {
-  const href = fundingHref(slug, entryId, undefined, undefined, choice);
+export function purchaseDepositRecoveryHref(slug: string, entryId: string | undefined, choice: unknown, requestKey: string, browseReturn?: string | null): string {
+  const href = fundingHref(slug, entryId, undefined, browseReturn, choice);
   if (!depositRequestKeyPattern.test(requestKey)) return href;
   return href.replace("#add-funds", `&deposit=${requestKey}#purchase-deposit`);
 }
@@ -118,7 +123,7 @@ export function depositRecoveryHref(requestKey: string, fromDeposits = false, fr
   const checkout = purchaseOptionReturnPath(checkoutReturn);
   if (checkout && depositRequestKeyPattern.test(requestKey)) {
     const url = new URL(checkout, "https://navigation.invalid");
-    return purchaseDepositRecoveryHref(url.pathname.split("/").at(-1)!, url.searchParams.get("option") ?? undefined, url.searchParams.get("choice"), requestKey);
+    return purchaseDepositRecoveryHref(url.pathname.split("/").at(-1)!, url.searchParams.get("option") ?? undefined, url.searchParams.get("choice"), requestKey, url.searchParams.get("browse"));
   }
   return `/account/wallet?view=history&deposit=${encodeURIComponent(requestKey)}${fromDeposits ? "&panel=deposits" : ""}${fromLedger ? "&walletView=1" : ""}#purchase-deposit`;
 }
@@ -138,8 +143,16 @@ export function fundingReturnPath(value: unknown): string | null {
     if (params.has("notice") && (!validNotice(params.get("notice")) || params.get("alerts") !== notificationFilter(params.get("alerts")))) return null;
     return parseEntryQuantity(params.get("quantity")) !== null ? value : null;
   }
-  if (!/^\/account\/wallet\?view=history(?:&panel=funding|&from=[a-z0-9]+(?:-[a-z0-9]+)*(?:&entry=ent_[a-f0-9]{32}|&quantity=[1-9]\d*)?(?:&browse=[^&#]+)?(?:&share=[^&#]+)?(?:&choice=[0-9a-f.-]+)?(?:&entryTransaction=[^&#]+(?:&entryWalletView=1)?(?:&entryFromOrders=1&entryOrderFilter=(?:all|processing|fulfilled|exceptions|payment))?)?(?:&alerts=[^&#]+&notice=[^&#]+)?(?:&updateCategory=(?:entries|wins|options))?)?#add-funds$/.test(value)) return null;
-  const params = new URL(value, "https://navigation.invalid").searchParams;
+  let candidate = value;
+  if (value.startsWith("/account/wallet?") && value.includes("browse=") && value.includes("choice=")) {
+    const draft = new URL(value, "https://navigation.invalid");
+    const browse = draft.searchParams.get("browse");
+    if (!draft.searchParams.has("entry") || draft.searchParams.getAll("browse").length !== 1 || !browse || receiptShoppingOrigin(browse) !== browse) return null;
+    draft.searchParams.delete("browse");
+    candidate = draft.pathname + draft.search + draft.hash;
+  }
+  if (!/^\/account\/wallet\?view=history(?:&panel=funding|&from=[a-z0-9]+(?:-[a-z0-9]+)*(?:&entry=ent_[a-f0-9]{32}|&quantity=[1-9]\d*)?(?:&browse=[^&#]+)?(?:&share=[^&#]+)?(?:&choice=[0-9a-f.-]+)?(?:&entryTransaction=[^&#]+(?:&entryWalletView=1)?(?:&entryFromOrders=1&entryOrderFilter=(?:all|processing|fulfilled|exceptions|payment))?)?(?:&alerts=[^&#]+&notice=[^&#]+)?(?:&updateCategory=(?:entries|wins|options))?)?#add-funds$/.test(candidate)) return null;
+  const params = new URL(candidate, "https://navigation.invalid").searchParams;
   if (params.has("entryTransaction") && !transactionPattern.test(params.get("entryTransaction")!)) return null;
   if (params.has("notice") && (!validNotice(params.get("notice")) || params.get("alerts") !== notificationFilter(params.get("alerts")))) return null;
   if (params.has("browse") && (params.has("entry") || !productBrowseReturnPath(params.get("browse")))) return null;
