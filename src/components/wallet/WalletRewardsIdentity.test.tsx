@@ -19,6 +19,10 @@ test("duplicate cards retain reference and wallet message alongside their own en
   render(<WalletRewards state={{ isPreview: true, activeCount: 0, source: "stored", activity: [{ ...item, rewardId: first }, { ...item, rewardId: second }] }} cardEndings={{ [first]: "9012", [second]: "3456" }} />);
   expect(screen.getByText("3C918406")).toBeTruthy();
   expect(screen.getAllByText("Saved in your wallet")).toHaveLength(2);
+  for (const name of ["Funds & history", "Orders & Fulfillment"]) {
+    expect(screen.getByRole("link", { name }).hasAttribute("data-demo-journey-link")).toBe(true);
+  }
+  expect(screen.getByText("9012").closest("a")?.hasAttribute("data-demo-journey-link")).toBe(true);
   expect(screen.getByText("9012").closest("a")?.href).toContain(first);
   expect(screen.getByText("3456").closest("a")?.href).toContain(second);
   expect(screen.getAllByText("Nov 10, 2026")).toHaveLength(2);

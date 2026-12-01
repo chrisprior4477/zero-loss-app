@@ -62,7 +62,9 @@ test.each([
   const paid = { ...purchaseActivity, status: "completed", rewardSource: "purchase", rewardStatus: "ready", rewardId };
   mocks.getAccountContext.mockResolvedValue({ activity: { source: "stored", activity: [paid] }, wallet: null, orders: { orders: [{ orderNumber: "ord_exact", status: "fulfilled", rewardId }] } });
   render(await WalletPage({ searchParams: Promise.resolve({ rewardId, ...query }) }));
-  expect(screen.getByRole("link", { name: label }).getAttribute("href")).toBe(href);
+  const back = screen.getByRole("link", { name: label });
+  expect(back.getAttribute("href")).toBe(href);
+  expect(back.hasAttribute("data-demo-journey-link")).toBe(true);
 });
 
 test.each(["ready", "used", "expired", "history"])("the %s reward view survives an expired session", async rewards => {
@@ -83,6 +85,14 @@ test.each([ ["methods", "payment-methods"], ["card", "wallet-add-card"] ])("the 
 });
 const purchaseActivity = { entryId: purchaseEntry, slug: "babys-essentials-bundle", title: "Baby bundle", retailer: "Walmart", image: "/test.png", status: "completion", rewardKind: "digital", priceCents: 10000, paidCents: 100, remainingCents: 9900, completionOptionId: "11111111-1111-4111-8111-111111111111" };
 
+test("the checkout wallet can hand off its all-rewards exit even while a receipt is unavailable", async () => {
+  mocks.getAccountContext.mockResolvedValue({ userId: "owner", activity: { source: "stored", activity: [] }, wallet: null });
+  render(await WalletPage({ searchParams: Promise.resolve({ checkout: purchaseActivity.slug, receipt: "11111111-1111-4111-8111-111111111111" }) }));
+  const exit = screen.getByRole("link", { name: "See all gift cards & rewards" });
+  expect(exit.getAttribute("href")).toBe("/account/wallet#ready-rewards");
+  expect(exit.hasAttribute("data-demo-journey-link")).toBe(true);
+});
+
 test("expired options preserve the filtered history and its exact notification context", async () => {
   const prize = purchaseActivity.slug;
   const transaction = "22222222-2222-4222-8222-222222222222";
@@ -91,10 +101,12 @@ test("expired options preserve the filtered history and its exact notification c
   mocks.getAccountContext.mockResolvedValue({ userId: "owner", wallet: null, activity: { source: "stored", activity: [{ ...purchaseActivity, status: "completed", completionOptionStatus: "expired" }] } });
   const page = render(await WalletPage({ searchParams: Promise.resolve(query) }));
   const filter = screen.getByRole("link", { name: /^Used$/ });
+  expect(filter.hasAttribute("data-demo-journey-link")).toBe(true);
   const filterQuery = new URL(filter.getAttribute("href")!, "https://example.test").searchParams;
   expect(filterQuery.get("notice")).toBe(notice);
   expect(filterQuery.get("alerts")).toBe("activity");
   const row = screen.getByRole("link", { name: /Open Baby bundle, Expired/ });
+  expect(row.hasAttribute("data-demo-journey-link")).toBe(true);
   const rowQuery = new URL(row.getAttribute("href")!, "https://example.test").searchParams;
   expect(rowQuery.get("prize")).toBe(prize);
   expect(rowQuery.get("expiredEntry")).toBe(purchaseEntry);

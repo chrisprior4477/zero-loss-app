@@ -139,7 +139,12 @@ export function WalletRewards({ state, balanceLabel = "Unavailable", fundingEnab
       {prize && <p className={overview.message}>Showing rewards for this prize. <Link className="underline" href={scopedHistory(rewardViewHrefs.all, false)}>View all rewards</Link></p>}
       <header className={overview.heading}>
         <div><h1>Gift Cards &amp; Rewards</h1><p>Everything you’ve earned, ready when you are.</p></div>
-        <nav aria-label="Wallet sections" className={overview.walletSections}>{transactionReturn ? <Link href={transactionReturn}>← Back to this transaction</Link> : null}<Link href="/account/wallet" aria-current="page">Gift Cards &amp; Rewards</Link><Link href={walletHistoryHref}>Funds &amp; history</Link><Link href={fulfillmentHref()} data-history-return>Orders &amp; Fulfillment</Link></nav>
+        <nav aria-label="Wallet sections" className={overview.walletSections}>
+          {transactionReturn ? <Link data-demo-journey-link href={transactionReturn}>← Back to this transaction</Link> : null}
+          <Link data-demo-journey-link href="/account/wallet" aria-current="page">Gift Cards &amp; Rewards</Link>
+          <Link data-demo-journey-link href={walletHistoryHref}>Funds &amp; history</Link>
+          <Link data-demo-journey-link href={fulfillmentHref()} data-history-return>Orders &amp; Fulfillment</Link>
+        </nav>
       </header>
       <section aria-label="Your account overview" className={`${stripStyles.row} ${overview.statusTickets}`}>
         <StatusTicket size="top" variant="wallet" label="Playable Wallet" value={balanceLabel} action="Add funds" href={walletHistoryHref} actionHref={fundingEnabled ? `${walletHistoryHref}&panel=funding#add-funds` : undefined} actionDisabled={!fundingEnabled} />
@@ -154,7 +159,7 @@ export function WalletRewards({ state, balanceLabel = "Unavailable", fundingEnab
             <h3>{state.incomplete ? "We couldn’t verify all ready gift cards" : "No ready gift cards yet"}</h3><p>{state.incomplete ? "Try again to check your ready rewards." : "Won and purchased retailer gift cards will appear here when they are ready."}</p>{state.incomplete && <AccountReadRetryButton label="Retry ready rewards" className="font-bold underline" />}<Link href="/account/entries">View My Activity <AccountIcon name="arrow" /></Link>
           </div> : <div className={overview.readyGrid}>
             {ready.map(item => <Link key={item.rewardId ?? item.entryId ?? item.slug} id={item.rewardId ? `ready-reward-${item.rewardId}` : undefined}
-              href={item.rewardId ? `${rewardInView(item)}&tile=1` : walletRewardHref(item)} data-history-return className={overview.rewardCard}>
+              href={item.rewardId ? `${rewardInView(item)}&tile=1` : walletRewardHref(item)} data-demo-journey-link data-history-return className={overview.rewardCard}>
               <span className={overview.readyBadge}><AccountIcon name="prize" />{rewardLabel(item, state.isPreview)}</span>
               <span className={overview.rewardImage}><Image src={item.image} alt="" fill sizes="(max-width: 640px) 100vw, (max-width: 1000px) 45vw, 20vw" /></span>
               <span className={overview.rewardTitle}>{item.title}</span>
@@ -203,7 +208,7 @@ export function WalletRewards({ state, balanceLabel = "Unavailable", fundingEnab
           {shown.length > 1 ? <p className={overview.historySwipeHint}>Swipe or drag to browse rewards</p> : null}
           <RewardHistoryCarousel key={view} focusRow={historyTarget || undefined}>
           <div className={overview.tableHeader} aria-hidden="true"><span>Date</span><span>Reward</span><span>Type</span><span>Status</span><span>Value</span><span className={overview.visuallyHidden}>Open</span></div>
-          {shown.map(item => <Link key={item.rewardId ?? item.entryId ?? item.slug} id={item.rewardId || item.entryId ? `wallet-reward-${item.rewardId ?? item.entryId}` : undefined} href={isWalletReward(item) ? `${rewardInView(item)}&rewardHistory=1` : item.entryId ? expiredInView(item.entryId) : activityHref(item)} data-reward-history-link draggable={false} aria-label={`Open ${item.title}, ${rewardLabel(item, state.isPreview)}, ${formatUsdFromCents(item.priceCents)}${repeatedCardRef(item) ? `, card reference ${repeatedCardRef(item)}` : ""}`} className={overview.historyRow}>
+          {shown.map(item => <Link key={item.rewardId ?? item.entryId ?? item.slug} id={item.rewardId || item.entryId ? `wallet-reward-${item.rewardId ?? item.entryId}` : undefined} href={isWalletReward(item) ? `${rewardInView(item)}&rewardHistory=1` : item.entryId ? expiredInView(item.entryId) : activityHref(item)} data-demo-journey-link data-reward-history-link draggable={false} aria-label={`Open ${item.title}, ${rewardLabel(item, state.isPreview)}, ${formatUsdFromCents(item.priceCents)}${repeatedCardRef(item) ? `, card reference ${repeatedCardRef(item)}` : ""}`} className={overview.historyRow}>
             <span>{rewardDate(item.rewardClaimedAt, timeZone, locale)}</span><span className={overview.historyReward}><span className={overview.historyImage}><Image src={item.image} alt="" fill sizes="44px" draggable={false} /></span><span className="min-w-0"><strong>{item.title}</strong>{repeatedCardRef(item) ? <small className="block">Card ref. {repeatedCardRef(item)}</small> : null}</span></span>
             <span>{isWalletReward(item) ? "Gift Card" : "Purchase Option"}</span><span><span className={overview.historyStatus} data-status={rewardState(item)}>{rewardLabel(item, state.isPreview)}</span></span><span className={overview.historyValue}>{formatUsdFromCents(item.priceCents)}</span><span><AccountIcon name="chevron" /></span>
           </Link>)}
@@ -386,7 +391,7 @@ export function WalletRewardDetail({ firstWin = false, shoppingOrigin, item, isP
         {item.rewardId ? <Link data-demo-journey-link={Boolean(fulfillmentReturn || shoppingOrigin) || undefined} href={withFulfillmentShoppingOrigin(fulfillmentReturn ?? fulfillmentHref(item.rewardId, orderFilter), shoppingOrigin)} className={styles.backToRewards}>View fulfillment status</Link> : null}
         {orderFilter !== "all" && !returnLink?.href.startsWith("/account/orders?") ? <Link href={fulfillmentHref(undefined, orderFilter, false, item.rewardId ?? undefined)} className={styles.backToRewards}>Return to {fulfillmentFilterLabel[orderFilter]}</Link> : null}
         <ContinueShoppingLink slug={item.slug} shoppingOrigin={shoppingOrigin} className={styles.detailShoppingButton} />
-        <Link data-demo-journey-link={returnLink?.href.startsWith("/account/notifications") || undefined} href={withFulfillmentShoppingOrigin(returnLink?.href ?? walletReturnHref, shoppingOrigin)} className={styles.backToRewards}>{returnLink?.label ?? "Back to Gift Cards & Rewards"}</Link>
+        <Link data-demo-journey-link href={withFulfillmentShoppingOrigin(returnLink?.href ?? walletReturnHref, shoppingOrigin)} className={styles.backToRewards}>{returnLink?.label ?? "Back to Gift Cards & Rewards"}</Link>
       </nav>
     </section>
   </div>;
