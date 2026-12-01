@@ -365,6 +365,7 @@ export function SharedDemoView({
     let cardReceiptUntil = 0;
     const cardSaved = () => { cardReceiptUntil = Date.now() + 6000; };
     let revealedMethodsSeq = -1;
+    let ledgerReturnDestination: string | null = null;
     let leavingFor: string | null = null;
     let accountReturn: { from: string; to: string } | null = null;
     let explicitDestination: ViewMessage | null = null;
@@ -599,6 +600,7 @@ export function SharedDemoView({
         lastUrl = null;
       }
       mirroredClose = null;
+      ledgerReturnDestination = null;
       editedFundingDetail = undefined;
       localIntent = true;
       explicitDestination = null;
@@ -960,6 +962,12 @@ export function SharedDemoView({
         if (navigating !== target.url) {
           navigating = target.url;
           navigateStarted = Date.now();
+          // The same ledger stays mounted below a deposit receipt. On Back its
+          // selected row may match even while the guest is looking at the balance.
+          ledgerReturnDestination = !target.mark && location.pathname === "/account/wallet" &&
+            location.hash === "#purchase-deposit" && destination.pathname === "/account/wallet" &&
+            destination.searchParams.get("view") === "history" && ["", "#balance", "#transactions"].includes(destination.hash)
+            ? target.url : null;
           if (panel === "page" && location.pathname === "/account/wallet" && document.getElementById("wallet-transaction-list")) {
             window.dispatchEvent(new CustomEvent(followLedgerLink, { detail: target.url }));
           }
@@ -1020,7 +1028,10 @@ export function SharedDemoView({
       }
       const pageSelection = target.surface === "info" ? target.productSelection
         : target.surface === "page" && panel === "page" && !purchaseSnapshot ? target.detail : undefined;
-      if (pageSelection && (panel === "page" ? detail : surfaceDetail("page")) !== pageSelection) {
+      const revealReturnedRow = ledgerReturnDestination === target.url && pageSelection?.startsWith("ledger:") &&
+        pageSelection.includes("~") && visible("#wallet-transaction-list-filters");
+      if (pageSelection && (revealReturnedRow || (panel === "page" ? detail : surfaceDetail("page")) !== pageSelection)) {
+        if (revealReturnedRow) ledgerReturnDestination = null;
         if (!/^(?:social|crew|funding):/.test(pageSelection)) clearPageChoice();
         const parts = target.url.startsWith("/items/") || target.url.startsWith("/account/entries/") ? pageSelection.split("~") : [pageSelection];
         for (const part of parts) {

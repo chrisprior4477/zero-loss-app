@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { accountLandingTop } from "@/lib/account/landing-position";
+import { ACCOUNT_DETAIL_REVEALED, accountLandingTop } from "@/lib/account/landing-position";
 import { hasAccountHistoryReturn } from "./AccountHistoryReturn";
 
 /** Destination-owned mobile landing, regardless of which link opened settings. */
@@ -110,6 +110,7 @@ export function AccountSettingsLandingScroll({ target, initialTarget, landingAli
     window.addEventListener("touchstart", interrupt, { passive: true });
     window.addEventListener("wheel", interrupt, { passive: true });
     window.addEventListener("keydown", interrupt);
+    window.addEventListener(ACCOUNT_DETAIL_REVEALED, interrupt);
     document.addEventListener("click", onAnchor, true);
     return () => {
       disposed = true; cancel(); observer?.disconnect(); headerReplacement.disconnect();
@@ -121,6 +122,7 @@ export function AccountSettingsLandingScroll({ target, initialTarget, landingAli
       window.removeEventListener("touchstart", interrupt);
       window.removeEventListener("wheel", interrupt);
       window.removeEventListener("keydown", interrupt);
+      window.removeEventListener(ACCOUNT_DETAIL_REVEALED, interrupt);
       document.removeEventListener("click", onAnchor, true);
       scope?.style.removeProperty("--settings-header-bottom");
     };

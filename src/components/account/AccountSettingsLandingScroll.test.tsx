@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { AccountSettingsLandingScroll } from "./AccountSettingsLandingScroll";
+import { ACCOUNT_DETAIL_REVEALED } from "@/lib/account/landing-position";
 
 afterEach(() => {
   cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals();
@@ -115,6 +116,16 @@ test("header settling corrects the landing until the user starts scrolling", () 
   expect(scrollTo).toHaveBeenLastCalledWith({ top: 324, behavior: "instant" });
   fireEvent.touchStart(window); setHeaderHeight(72); flush();
   expect(scrollTo).toHaveBeenCalledTimes(2);
+});
+
+test("a shared transaction takes over pending wallet scrolls until the next explicit landing", () => {
+  const { scrollTo, flush, setHeaderHeight } = setup({ path: "/account/wallet", hash: "#security-controls" });
+  render(<AccountSettingsLandingScroll target="security-controls" restrictToTargetHash settleAfterNavigation allScreens />);
+  fireEvent(window, new Event(ACCOUNT_DETAIL_REVEALED));
+  setHeaderHeight(60); flush();
+  expect(scrollTo).not.toHaveBeenCalled();
+  fireEvent(window, new HashChangeEvent("hashchange")); flush();
+  expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 928, behavior: "instant" });
 });
 
 test("a scoped amount landing corrects the old anchor and lets a different card section take over", () => {

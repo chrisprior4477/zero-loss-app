@@ -18,7 +18,7 @@ import { useMenuViewport } from "@/components/layout/useMenuViewport";
 import { WalletColumnHeadings } from "./WalletColumnHeadings";
 import { followLedgerLink, ledgerReturnKey, readLedgerReturn, readLedgerSupportReturn, rememberLedgerSupportReturn, type LedgerFilter, type LedgerReturn } from "@/lib/wallet/ledger-return";
 import { ledgerSearchMonth, ledgerShowsOrderReference, postedAmountQuery, searchLedger } from "@/lib/wallet/ledger-search";
-import { revealBelowHeader } from "@/lib/account/landing-position";
+import { ACCOUNT_DETAIL_REVEALED, revealBelowHeader } from "@/lib/account/landing-position";
 import { VoiceSearchControl } from "@/components/home/VoiceSearchButton";
 import { useVoiceSearch } from "@/components/search/useVoiceSearch";
 import { transactionDateRange } from "@/lib/wallet/date-presets";
@@ -391,7 +391,13 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     const row = groups[index].rows[0];
     const groupOpen = followPosition.openRows.includes(row.id);
     const rowId = groups[index].stack && (!groupOpen || !followPosition.relatedRows.includes(followPosition.anchor)) ? stackId(row) : "transaction-" + followPosition.anchor;
-    document.getElementById(rowId)?.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+    const target = document.getElementById(rowId);
+    if (target) {
+      const inHistory = ["", "#balance", "#transactions"].includes(window.location.hash);
+      if (inHistory) window.dispatchEvent(new Event(ACCOUNT_DETAIL_REVEALED));
+      target.scrollIntoView?.({ block: "nearest", behavior: "instant" });
+      if (inHistory) revealBelowHeader(target);
+    }
     pendingPosition.current = null;
   }, [position, filterDetail, groups, batches.start, batches.end, listRef, restoreBatch]);
   useEffect(() => {

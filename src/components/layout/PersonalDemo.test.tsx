@@ -498,6 +498,36 @@ test.each(["close", "escape", "back", "enter", "closed escape", "closed click"])
   } finally { visible.mockRestore(); capture.mockRestore(); vi.useRealTimers(); }
 });
 
+test.each(["", "clicked"])("returning from a shared deposit reveals the retained row only on Back (tap marker %j)", async mark => {
+  const id = "22222222-2222-4222-8222-222222222222";
+  const receipt = "/account/wallet?deposit=purchase_fund_" + id + "&view=history#purchase-deposit";
+  const list = "/account/wallet?landing=balance&view=history#balance";
+  const detail = "ledger:funding~" + id + "~";
+  const start: DemoView = { seq: 5, source: "friend", surface: "page", url: receipt, mark: "", detail, x: 500, y: 500 };
+  const send = vi.fn().mockResolvedValue(null);
+  const followed = vi.fn();
+  const view = (room: DemoView) => <><nav id="wallet-transaction-list-filters" data-demo-page-detail={detail} />
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={room} /></>;
+  history.replaceState({}, "", receipt);
+  vi.useFakeTimers();
+  window.addEventListener("zl-demo-follow-page-detail", followed);
+  try {
+    const page = render(view(start));
+    vi.spyOn(screen.getByRole("navigation"), "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    page.rerender(view({ ...start, seq: 6, url: list, mark }));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(router.push).toHaveBeenCalledWith(list);
+    history.replaceState({}, "", list);
+    await act(() => vi.advanceTimersByTimeAsync(1300));
+    expect(followed).toHaveBeenCalledTimes(mark ? 0 : 1);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    window.removeEventListener("zl-demo-follow-page-detail", followed);
+    vi.useRealTimers();
+  }
+});
+
 test.each([
   ["reward", false, false], ["reward", false, true], ["reward", true, true],
   ["deposit", false, false], ["deposit", false, true], ["deposit", true, true],

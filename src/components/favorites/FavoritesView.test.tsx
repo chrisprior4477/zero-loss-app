@@ -3,7 +3,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SavedProductShare } from "@/lib/sharing/saved-shares";
 import { PRODUCT_SHARE_EVENT } from "@/lib/sharing/product-share";
 import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
-const mocks = vi.hoisted(() => ({ toggle: vi.fn(), state: vi.fn(), readState: vi.fn(), alert: vi.fn(), slugs: ["nike-court-shot-shoes"] }));
+const mocks = vi.hoisted(() => ({ toggle: vi.fn(), state: vi.fn(), readState: vi.fn(), alert: vi.fn(), router: { refresh: vi.fn() }, slugs: ["nike-court-shot-shoes"] }));
+vi.mock("next/navigation", () => ({ useRouter: () => mocks.router }));
 vi.mock("./FavoritesProvider", () => ({ useFavorites: () => ({ slugs: mocks.slugs, available: true, isSignedIn: true, busySlugs: [], toggle: mocks.toggle }) }));
 vi.mock("./FavoritesLandingScroll", () => ({ FavoritesLandingScroll: () => null }));
 vi.mock("@/lib/sharing/saved-share-actions", () => ({ setReceivedProductState: mocks.state, readReceivedProductState: mocks.readState }));
@@ -22,6 +23,24 @@ beforeEach(() => {
   mocks.state.mockImplementation(async (_id, state) => ({ ok: true, viewedAt: "2026-10-25", declinedAt: state === "declined" ? "2026-10-25" : null, message: state === "declined" ? "Declined. This item stays in Shared with You." : "" }));
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState({}, "", "/"); });
+test.each([true, false])("returning from a receipt refreshes the shared list without repeating the decision (demo=%s)", async demo => {
+  const list = "/account/favorites?tab=shared";
+  window.history.replaceState({}, "", list + "&share=" + share.id);
+  const view = (receipt: SavedProductShare) => <PersonalDemoSession active={demo}><FavoritesView accountId="shopper"
+    availability={null} initialAlerts={{}} emailEnabled initialTab="shared" initialShareId={share.id} initialShares={[receipt]} /></PersonalDemoSession>;
+  const rendered = render(view(share));
+  await screen.findByRole("button", { name: "Decline this share" });
+  mocks.router.refresh.mockClear();
+  act(() => {
+    window.history.replaceState({}, "", list);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  expect(mocks.router.refresh).toHaveBeenCalledTimes(demo ? 1 : 0);
+  rendered.rerender(view({ ...share, declinedAt: "2026-11-30" }));
+  expect(screen.getByRole("button", { name: "Declined 1" })).toBeTruthy();
+  expect(mocks.router.refresh).toHaveBeenCalledTimes(demo ? 1 : 0);
+  expect(mocks.state.mock.calls.every(([, action]) => action === "viewed")).toBe(true);
+});
 test.each([true, false])("opening a received prize records the local choice only for a personal demo (%s)", async demo => {
   window.history.replaceState({}, "", "/account/favorites?tab=shared");
   render(<PersonalDemoSession active={demo}><FavoritesView availability={null} initialAlerts={{}} emailEnabled

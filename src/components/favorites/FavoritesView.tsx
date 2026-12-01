@@ -4,6 +4,7 @@ import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession"
 import { useAccountLocale, useAccountTimeZone } from "@/components/account/TimeZoneProvider";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { hasAccountHistoryReturn } from "@/components/account/AccountHistoryReturn";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { FavoriteButton } from "@/components/ui/FavoriteButton";
@@ -96,6 +97,7 @@ function restoreListPosition(target?: string, top?: number, artwork = false) {
 export function FavoritesView({ accountId, availability, hiddenSlugs, notificationOrigin: initialOrigin, availabilityUnavailable = false, unverifiedSlugs, initialAlerts, alertsReadAt, emailEnabled, initialShares, sharesIncomplete, initialTab = "favorites", initialShareId, initialItem, initialSharedView = "available", initialFavoriteFilter = "all", obsoleteFilter }: Props) {
   const [notificationOrigin, setNotificationOrigin] = useState(initialOrigin);
   const personalDemo = usePersonalDemoSession();
+  const router = useRouter();
   const timeZone = useAccountTimeZone();
   const locale = useAccountLocale();
   const { slugs: savedSlugs, available, toggle, busySlugs: favoriteBusy } = useFavorites();
@@ -119,6 +121,13 @@ export function FavoritesView({ accountId, availability, hiddenSlugs, notificati
     if (initialTab === "shared" && initialShareId) return { shareId: initialShareId };
     return initialTab === "favorites" && initialItem ? { slug: initialItem } : null;
   });
+  const showingSharedList = tab === "shared" && !selection;
+  useEffect(() => {
+    if (!accountId || !personalDemo || !showingSharedList) return;
+    // Back can restore a list cached before a companion declined or restored
+    // a prize. The room may already have delivered that change on the receipt.
+    router.refresh();
+  }, [accountId, personalDemo, showingSharedList, sharedView, router]);
   // Resolve a received preview from the latest share list every render. A
   // missing receipt cannot turn the remembered prize into a favorite.
   const selectedShare = selection?.shareId ? shares.find(share => share.id === selection.shareId) : null;

@@ -1,3 +1,6 @@
+/** A more specific destination has taken over this visit's initial scroll. */
+export const ACCOUNT_DETAIL_REVEALED = "zl-account-detail-revealed";
+
 /** Keep a compact review centered in the usable viewport; tall content starts below the header. */
 export function accountLandingTop(headerBottom: number, viewportHeight: number, contentHeight: number, centered = false): number {
   const top = headerBottom + 12;
