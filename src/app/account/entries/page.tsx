@@ -117,12 +117,12 @@ export default async function MyZeroLossPage({ searchParams }: { searchParams: P
           <span className={styles.accountToolText}><strong>Your Profile</strong><span>{account.displayName}</span><small>{account.personalDemo ? "Sign in to add a profile photo" : "Profile & photo"}</small></span>
           <AccountIcon name="chevron" className={styles.accountToolArrow} />
         </Link>
-        {accountLinks.map(([title, detail, href, imageSrc, treatment]) => <Link key={title} href={href} className={styles.accountTool}>
+        {accountLinks.map(([title, detail, href, imageSrc, treatment]) => <Link key={title} href={href} data-demo-journey-link={href === "/account/orders" || href === "/account/notifications" || undefined} className={styles.accountTool}>
           <span className={styles.accountToolIcon} data-treatment={treatment}><Image src={imageSrc} alt="" fill sizes="(max-width: 600px) 80px, 112px" className={styles.accountToolIllustration} /></span>
           <span className={styles.accountToolText}><strong>{title}</strong><span>{detail}</span>{title === "Account & Security" && <small>{account.personalDemo ? "Anonymous demo · No email connected" : account.emailConfirmed ? "Email confirmed" : "Confirmation pending"}</small>}</span>
           <AccountIcon name="chevron" className={styles.accountToolArrow} />
         </Link>)}
-        <Link id="activity-declined-offers" href={declinedHref.pathname + declinedHref.search} data-history-return className={`${styles.accountTool} ${styles.declinedTool}`}>
+        <Link id="activity-declined-offers" data-demo-journey-link href={declinedHref.pathname + declinedHref.search} data-history-return className={`${styles.accountTool} ${styles.declinedTool}`}>
           <span className={styles.accountToolIcon} data-treatment="declined"><Image src="/account/drawer/declined-offers-blue-bag.png" alt="" fill sizes="(max-width: 600px) 80px, 112px" className={styles.accountToolIllustration} /></span>
           <span className={styles.accountToolText}><strong>Declined Offers</strong><span>Changed your mind? Review saved options.</span></span>
           <AccountIcon name="chevron" className={styles.accountToolArrow} />

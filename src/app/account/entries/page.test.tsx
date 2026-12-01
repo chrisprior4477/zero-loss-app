@@ -56,5 +56,10 @@ test("Your Profile opens the profile settings from My Activity", async () => {
   const link = screen.getByRole("link", { name: "Open Your Profile" });
   expect(link.getAttribute("href")).toBe("/account/profile#account-settings-sections");
   expect(link.textContent).toContain("Your Profile");
+  for (const name of [/Orders & Fulfillment/, /Notifications/, /Declined Offers/]) {
+    expect(screen.getByRole("link", { name }).hasAttribute("data-demo-journey-link")).toBe(true);
+  }
+  expect(link.hasAttribute("data-demo-journey-link")).toBe(false);
+  expect(screen.getByRole("link", { name: /Account & Security/ }).hasAttribute("data-demo-journey-link")).toBe(false);
   expect(screen.getByRole("link", { name: /Declined Offers/ }).getAttribute("href")).toBe("/account/declined-offers?from=activity-tools");
 });

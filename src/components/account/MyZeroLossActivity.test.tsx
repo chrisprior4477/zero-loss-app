@@ -70,6 +70,7 @@ test.each([
   const { rerender } = render(<MyZeroLossActivity state={state} filter={filter} />);
   const filters = screen.getByRole("navigation", { name: "Filter My Activity" });
   expect(filters.id).toBe("my-activity-filters");
+  expect(within(filters).getAllByRole("link").every(link => link.hasAttribute("data-demo-journey-link"))).toBe(true);
   expect(within(filters).getByRole("link", { name: /See Open Entries/ }).getAttribute("href")).toBe("/account/entries?filter=active#my-activity-filters");
   const heading = screen.getByRole("heading", { name: label });
   expect(heading.nextElementSibling?.contains(screen.getByRole("region", { name: "Your products" }))).toBe(true);
@@ -119,6 +120,7 @@ test("five open chances keep one compact ticket and show a current count in its 
   render(<MyZeroLossActivity state={state} filter="active" />);
   const gallery = screen.getByRole("region", { name: "Your products" });
   expect(within(gallery).getAllByRole("link", { name: /PlayStation 5 Slim Model/ })).toHaveLength(1);
+  expect(within(gallery).getByRole("link", { name: /See My 5 Entries/ }).hasAttribute("data-demo-journey-link")).toBe(true);
   expect(gallery.getAttribute("data-desktop-rows")).toBe("1");
   expect(gallery.hasAttribute("data-multiple")).toBe(false);
   expect(within(gallery).queryByText("5 entries")).toBeNull();
