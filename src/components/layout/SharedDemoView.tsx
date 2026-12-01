@@ -370,7 +370,7 @@ export function SharedDemoView({
     let editingField: Element | null = null;
     let cardReceiptUntil = 0;
     const cardSaved = () => { cardReceiptUntil = Date.now() + 6000; };
-    let revealedMethodsSeq = -1;
+    let walletPanelSeq = -1;
     let ledgerReturnDestination: string | null = null;
     let leavingFor: string | null = null;
     let accountReturn: { from: string; to: string } | null = null;
@@ -1025,11 +1025,17 @@ export function SharedDemoView({
       navigating = "";
       // A same-page router update can set the fragment without notifying the wallet.
       if (destination.pathname === "/account/wallet" && target.surface === "page" &&
-          destination.hash === "#payment-methods" && location.hash === destination.hash &&
-          document.querySelector("#payment-methods[hidden]") && target.seq !== revealedMethodsSeq) {
-        revealedMethodsSeq = target.seq;
-        window.dispatchEvent(new HashChangeEvent("hashchange"));
-        return;
+          location.hash === destination.hash && target.seq !== walletPanelSeq) {
+        const hash = destination.hash;
+        const manager = document.getElementById("funding-manage-cards");
+        const expanded = manager?.getAttribute("aria-expanded");
+        if ((hash === "#payment-methods" && document.querySelector("#payment-methods[hidden]")) ||
+            (hash === "#add-card" && expanded === "false") ||
+            ((hash === "#add-funds" || hash === "#funding-amount") && expanded === "true")) {
+          walletPanelSeq = target.seq;
+          window.dispatchEvent(new HashChangeEvent("hashchange"));
+          return;
+        }
       }
       if (purchaseSnapshot && target.detail) {
         const delivered = !window.dispatchEvent(new CustomEvent(FOLLOW_PURCHASE_CHOICE, { detail: target.detail.replace(/:info$/, ""), cancelable: true }));

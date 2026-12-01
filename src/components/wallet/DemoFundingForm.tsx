@@ -455,6 +455,9 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
             focusFundingControl(trigger?.isConnected ? trigger : document.getElementById("funding-add-card-trigger"));
           }));
         }
+      } else if (event?.type === "hashchange" && (window.location.hash === "#add-funds" || window.location.hash === "#" + amountSection)) {
+        // A linked visitor can leave the list without having opened it locally.
+        setManageCards(false);
       }
       if (window.location.hash !== fundingEditorHash) {
         setEditingCard(null);

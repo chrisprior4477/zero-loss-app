@@ -8,6 +8,8 @@ import { saveDemoPaymentMethod, completeDemoFunding } from "@/lib/payments/actio
 import { WalletPaymentMethods } from "./WalletPaymentMethods";
 import { WalletCardEditor } from "./WalletCardEditor";
 import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
+import { SharedDemoView } from "@/components/layout/SharedDemoView";
+import type { DemoView } from "@/lib/personal-demo/shared-view";
 import { DemoFundingForm } from "./DemoFundingForm";
 const initialCards: DemoCard[] = [{ token: "demo_card_4242", lastFour: "4242", isDefault: true, revision: "2026-10-01T10:00:00Z" }];
 const allCards: DemoCard[] = DEMO_CARD_FIXTURES.map((fixture, index) => ({ token: fixture.token, lastFour: fixture.lastFour, isDefault: index === 0, isDepositDefault: index === 1 }));
@@ -362,6 +364,31 @@ test.each([390, 1280])("Add funds opens the top of the ticket at %i px from a li
   vi.mocked(window.scrollTo).mockClear();
   render(view);
   expect(window.scrollTo).toHaveBeenLastCalledWith({ top: 360, behavior: "auto" });
+});
+
+test.each([390, 1280])("a linked wallet opens and closes the saved card list at %i px without a local opener", async width => {
+  vi.stubGlobal("innerWidth", width);
+  const path = "/account/wallet?view=history";
+  const amount = path + "#add-funds";
+  const cards = path + "#add-card";
+  const send = vi.fn().mockResolvedValue(null);
+  const page = (seq: number, url: string) => {
+    const view: DemoView = { seq, url, source: "friend", surface: "page", mark: "", x: 500, y: 500 };
+    return <><DemoFundingForm requestKey="shared_saved_cards" savedCards={initialCards} />
+      <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} view={view} send={send} onShortfall={() => {}} /></>;
+  };
+  history.replaceState({}, "", amount);
+  const mounted = render(page(1, amount));
+  const manager = await screen.findByRole("button", { name: "Manage saved cards" });
+  expect(manager.getAttribute("aria-expanded")).toBe("false");
+  history.replaceState({}, "", cards);
+  mounted.rerender(page(2, cards));
+  await waitFor(() => expect(manager.getAttribute("aria-expanded")).toBe("true"));
+  history.replaceState({}, "", amount);
+  mounted.rerender(page(3, amount));
+  await waitFor(() => expect(manager.getAttribute("aria-expanded")).toBe("false"));
+  expect(saveDemoPaymentMethod).not.toHaveBeenCalled();
+  expect(completeDemoFunding).not.toHaveBeenCalled();
 });
 
 test("Manage saved cards jumps above the amount and returns with the deposit draft", async () => {
