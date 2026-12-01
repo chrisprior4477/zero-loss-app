@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/personal-demo/shopper";
+import { accountSession } from "@/lib/account/session";
 import { ensurePreviewCustomer } from "@/lib/preview/provisioning";
 import { isPreviewDataEnvironment } from "@/lib/preview/environment";
 import { parseWalletSnapshot } from "@/lib/wallet/snapshot";
@@ -37,11 +37,10 @@ function entryError(error: unknown): PreviewEntryActionState {
 
 export async function acknowledgeExtraEntryExplainer(): Promise<EntryExplainerPreferenceState> {
   try {
-    const db = await createClient();
-    const { data: { user }, error: authError } = await db.auth.getUser();
-    if (authError || !user) {
-      return { status: "error", message: "Sign in again to save this preference." };
-    }
+    const session = await accountSession();
+    if (session.status === "unavailable") return { status: "error", message: "We couldn’t check your account. Try saving this preference again." };
+    if (session.status !== "signed_in") return { status: "error", message: "Sign in again to save this preference." };
+    const { db } = session;
     const { error } = await db.rpc("acknowledge_extra_entry_explainer");
     if (error) return { status: "error", message: "We could not save this preference. Please try again." };
     revalidatePath("/", "layout");
@@ -56,11 +55,10 @@ export async function resetExtraEntryExplainer(): Promise<EntryExplainerPreferen
     return { status: "error", message: "This demo reset is unavailable here." };
   }
   try {
-    const db = await createClient();
-    const { data: { user }, error: authError } = await db.auth.getUser();
-    if (authError || !user?.email_confirmed_at) {
-      return { status: "error", message: "Sign in to your confirmed demo account." };
-    }
+    const session = await accountSession();
+    if (session.status === "unavailable") return { status: "error", message: "We couldn’t check your account. Try resetting the explanation again." };
+    if (session.status !== "signed_in" || !session.user.email_confirmed_at) return { status: "error", message: "Sign in to your confirmed demo account." };
+    const { db } = session;
     const { data: walletData, error: walletError } = await db.rpc("get_wallet_snapshot");
     if (walletError || parseWalletSnapshot(walletData).scope !== "demo") {
       return { status: "error", message: "This reset is available only to demo accounts." };
@@ -75,7 +73,7 @@ export async function resetExtraEntryExplainer(): Promise<EntryExplainerPreferen
 }
 
 export async function createPreviewEntry(
-  _previous: PreviewEntryActionState,
+  previous: PreviewEntryActionState,
   formData: FormData,
 ): Promise<PreviewEntryActionState> {
   const offeringSlug = String(formData.get("offeringSlug") ?? "");
@@ -94,11 +92,17 @@ export async function createPreviewEntry(
   }
 
   try {
-    const db = await createClient();
-    const { data: { user }, error: authError } = await db.auth.getUser();
-    if (authError || !user?.email_confirmed_at) {
+    const session = await accountSession();
+    if (session.status === "unavailable") {
+      if (previous.status === "error" && previous.code === "outcome_unknown") {
+        return { status: "error", code: "outcome_unknown", message: "We couldn’t check your saved entry. Try checking it again in a moment." };
+      }
+      return { status: "error", message: "We couldn’t check your wallet. Try the entry again in a moment." };
+    }
+    if (session.status !== "signed_in" || !session.user.email_confirmed_at) {
       return { status: "error", code: "sign_in", message: "Sign in with a confirmed preview account to enter." };
     }
+    const { db, user } = session;
     const owner = formData.get("ownerId");
     if (owner !== null && owner !== user.id) return { status: "error", message: "Your signed-in account changed. Reload and review your entry again." };
     await ensurePreviewCustomer(db, user);
@@ -150,9 +154,10 @@ export async function createPreviewEntry(
 export async function acknowledgeEntryReceipt(requestId: string): Promise<{ error?: string }> {
   if (!isPreviewDataEnvironment() || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requestId)) return { error: "Invalid receipt." };
   try {
-    const db = await createClient();
-    const { data: { user }, error } = await db.auth.getUser();
-    if (error || !user) return { error: "Sign in again to check this receipt." };
+    const session = await accountSession();
+    if (session.status === "unavailable") return { error: "We couldn’t check your receipt. Try again in a moment." };
+    if (session.status !== "signed_in") return { error: "Sign in again to check this receipt." };
+    const { db } = session;
     const result = await db.rpc("acknowledge_entry_receipt", { p_request_id: requestId });
     if (result.error) throw result.error;
     return {};
@@ -165,10 +170,10 @@ export async function checkSavedPreviewEntry(slug: string, key: string, ownerId?
   const unavailable: PreviewEntryActionState = { status: "error", code: "outcome_unknown", message: "We couldn’t check this saved submission. Try again when your connection returns." };
   if (!isPreviewDataEnvironment() || !slugPattern.test(slug) || !keyPattern.test(key)) return unavailable;
   try {
-    const db = await createClient();
-    const { data: { user }, error: authError } = await db.auth.getUser();
-    if ((authError?.status ?? 0) >= 500) return unavailable;
-    if (!user?.email_confirmed_at) return { status: "error", code: "sign_in", message: "Sign in again to check this saved submission." };
+    const session = await accountSession();
+    if (session.status === "unavailable") return unavailable;
+    if (session.status !== "signed_in" || !session.user.email_confirmed_at) return { status: "error", code: "sign_in", message: "Sign in again to check this saved submission." };
+    const { db, user } = session;
     if (ownerId && ownerId !== user.id) return { status: "error", code: "sign_in", message: "Sign back into the account that started this submission." };
     const { data, error } = await db.from("entry_requests").select("id,status,preview_batch_id")
       .eq("customer_id", user.id).eq("offering_slug", slug).eq("idempotency_key", key).maybeSingle();
@@ -201,9 +206,10 @@ export async function checkSavedPreviewEntry(slug: string, key: string, ownerId?
 export async function listPendingEntryRequests(): Promise<{ requests: EntryRequest[]; error?: string }> {
   if (!isPreviewDataEnvironment()) return { requests: [] };
   try {
-    const db = await createClient();
-    const { data: { user }, error } = await db.auth.getUser();
-    if (error || !user) return { requests: [] };
+    const session = await accountSession();
+    if (session.status === "unavailable") return { requests: [], error: "Could not refresh pending entries." };
+    if (session.status !== "signed_in") return { requests: [] };
+    const { db } = session;
     const result = await db.rpc("list_preview_entry_requests");
     // Compatible with the app-before-switch rollout; absent schema is not success
     // for a submission, but there cannot yet be any pending requests to display.
@@ -220,9 +226,10 @@ export async function resolvePendingEntryRequest(requestId: string, undo: boolea
     return { error: "Invalid entry request." };
   }
   try {
-    const db = await createClient();
-    const { data: { user }, error: authError } = await db.auth.getUser();
-    if (authError || !user) return { error: "Sign in again to check this entry." };
+    const session = await accountSession();
+    if (session.status === "unavailable") return { error: "We couldn’t check your account. Try checking the saved entry again." };
+    if (session.status !== "signed_in") return { error: "Sign in again to check this entry." };
+    const { db } = session;
     const { data, error } = await db.rpc("resolve_preview_entry_request", { p_request_id: requestId, p_undo: undo });
     if (error) throw error;
     const request = parseEntryRequest(data);
@@ -240,9 +247,10 @@ export async function confirmPendingEntryRequest(requestId: string): Promise<{ r
     return { error: "Invalid entry request." };
   }
   try {
-    const db = await createClient();
-    const { data: { user }, error: authError } = await db.auth.getUser();
-    if (authError || !user?.email_confirmed_at) return { error: "Sign in again to confirm this entry." };
+    const session = await accountSession();
+    if (session.status === "unavailable") return { error: "We couldn’t check your account. Check the saved entry before confirming again." };
+    if (session.status !== "signed_in" || !session.user.email_confirmed_at) return { error: "Sign in again to confirm this entry." };
+    const { db } = session;
     const { data, error } = await db.rpc("confirm_preview_entry_request", { p_request_id: requestId });
     if (error) throw error;
     const request = parseEntryRequest(data);

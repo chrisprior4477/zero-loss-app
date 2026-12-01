@@ -4,7 +4,6 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { AccountReadRetryLink } from "@/components/account/AccountReadRetryLink";
 import { AccountSettingsLandingScroll } from "@/components/account/AccountSettingsLandingScroll";
 import { MyZeroLossActivity } from "@/components/account/MyZeroLossActivity";
@@ -35,7 +34,7 @@ const accountLinks = [
 ] as const;
 
 export default async function MyZeroLossPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const account = await getAccountContext().catch(() => null);
+  const account = await getAccountContext("report").catch(() => "unavailable" as const);
   const query = await searchParams;
   const filter = activityFilter(query.filter);
   const returnFromDeclined = query.landing === "declined-offers";
@@ -44,11 +43,9 @@ export default async function MyZeroLossPage({ searchParams }: { searchParams: P
   if (query.filter !== undefined && query.filter !== filter) {
     redirect(accountPageReturnPath("/account/entries", { ...query, filter: undefined, filterReset: "1" }, `#${openEntriesAnchorId}`));
   }
-  if (!account) {
+  if (!account || account === "unavailable") {
     const returnTo = accountPageReturnPath("/account/entries", query, returnFromDeclined ? "#activity-declined-offers" : query.filterReset === "1" || query.fromUpdates === "1" || query.filter === "completed" && (query.viewed || query.viewedReward || query.prize) ? `#${openEntriesAnchorId}` : query.filter === "completion" || query.filter === "active" ? "#my-activity-filters" : "");
-    const authUnavailable = await createClient().then(client => client.auth.getUser())
-      .then(({ data, error }) => Boolean(data.user) || isAuthRetryableFetchError(error) || (error?.status ?? 0) >= 500, () => true);
-    if (authUnavailable) return <main className={styles.page}><h1>My Activity</h1><p>We couldn’t load your activity right now.</p><AccountReadRetryLink href={returnTo}>Try again</AccountReadRetryLink></main>;
+    if (account === "unavailable") return <main data-account-session-retry className={styles.page}><h1>My Activity</h1><p>We couldn’t load your activity right now.</p><AccountReadRetryLink href={returnTo}>Try again</AccountReadRetryLink></main>;
     redirect(authNavigationHref("/login", returnTo));
   }
   const transactionReturn = transactionOriginHref(query);

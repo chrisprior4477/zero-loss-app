@@ -30,10 +30,11 @@ test("login preserves the selected entry and filter", async () => {
 });
 
 test("an unavailable sign-in check preserves the current activity view for retry", async () => {
-  mocks.account.mockResolvedValueOnce(null);
-  mocks.auth.mockResolvedValueOnce({ data: { user: null }, error: { status: 503 } });
+  mocks.account.mockResolvedValueOnce("unavailable");
   render(await MyZeroLossPage({ searchParams: Promise.resolve({ filter: "active" }) }));
   expect(screen.getByRole("link", { name: "Try again" }).getAttribute("href")).toBe("/account/entries?filter=active#my-activity-filters");
+  expect(mocks.account).toHaveBeenCalledWith("report");
+  expect(mocks.auth).not.toHaveBeenCalled();
   expect(mocks.redirect).not.toHaveBeenCalled();
 });
 

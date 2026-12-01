@@ -122,6 +122,29 @@ test.each(["active", "not_selected", "winner"])("old %s responses go to an unamb
 });
 
 const pendingReceipt = { requestId: "41414141-4141-4141-8141-414141414141", slug: "samsung-m70h-tv", title: "TV", quantity: 3, amountCents: 300, status: "pending", undoUntil: "2026-09-21T12:00:30Z", serverNow: "2026-09-21T12:00:00Z", receipt: null };
+test.each([429, 503])("a temporary wallet read error (%i) keeps a saved request recoverable without submitting it", async status => {
+  mocks.getUser.mockResolvedValue({ data: { user: null }, error: { status } });
+  expect(await listPendingEntryRequests()).toMatchObject({ requests: [], error: expect.any(String) });
+  expect(await createPreviewEntry({ status: "idle" }, entryForm())).toMatchObject({ status: "error", message: expect.not.stringMatching(/sign in/i) });
+  expect(await createPreviewEntry({ status: "error", code: "outcome_unknown", message: "Connection interrupted" }, entryForm())).toMatchObject({ code: "outcome_unknown" });
+  expect(await checkSavedPreviewEntry(pendingReceipt.slug, "entry_quantity_request_001")).toMatchObject({ code: "outcome_unknown" });
+  const pending = await Promise.all([confirmPendingEntryRequest(pendingReceipt.requestId), resolvePendingEntryRequest(pendingReceipt.requestId, true)]);
+  for (const result of pending) expect(result.error).toEqual(expect.not.stringMatching(/sign in/i));
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  mocks.getUser.mockResolvedValue({ data: { user: { id: "own-user", email_confirmed_at: "2026-09-18" } } });
+  mocks.rpc.mockResolvedValue({ data: [pendingReceipt] });
+  expect(await listPendingEntryRequests()).toMatchObject({ requests: [{ requestId: pendingReceipt.requestId, status: "pending" }] });
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
+});
+
+test("a verified sign-out still requires sign-in and clears the pending list", async () => {
+  mocks.getUser.mockResolvedValue({ data: { user: null }, error: { status: 401 } });
+  expect(await listPendingEntryRequests()).toEqual({ requests: [] });
+  expect(await createPreviewEntry({ status: "idle" }, entryForm())).toMatchObject({ code: "sign_in" });
+  expect(await confirmPendingEntryRequest(pendingReceipt.requestId)).toMatchObject({ error: expect.stringMatching(/sign in/i) });
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
 test("pending submission has no premature result or redirect", async () => {
   mocks.rpc.mockResolvedValue({ data: pendingReceipt });
   expect(await createPreviewEntry({ status: "idle" }, entryForm())).toMatchObject({ status: "request", request: { status: "pending", href: null, quantity: 3 } });
