@@ -1,5 +1,9 @@
 export const crewViewReturnKey = "zeroLossCrewViewReturn";
 
+export function homeCrewReturnHash(hash: string) {
+  return /^(?:#find-your-crew-heading){2,}$/.test(hash) ? "#find-your-crew-heading" : hash;
+}
+
 /** A navigation hint only. The destination still checks current Crew membership. */
 export function crewPickReturnPath(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 500 || !value.startsWith("/account/crew?") || /[\\\s\u0000-\u001f]/.test(value)) return null;

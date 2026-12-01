@@ -92,8 +92,10 @@ test.each([false, true])("returning to a Crew pick focuses the matching prize (d
     expect(location.pathname + location.search + location.hash).toBe(product.searchParams.get("from"));
     expect(history.length).toBe(length);
     open.unmount();
+    if (discovery) history.replaceState(history.state, "", location.href + location.hash);
     render(<CrewAndWinnerPreview />);
     await waitFor(() => expect((document.activeElement as HTMLElement).dataset.crewHomePrize).toBe(slug));
+    expect(location.hash).toBe("#find-your-crew-heading");
   } finally {
     history.replaceState({}, "", "/");
   }

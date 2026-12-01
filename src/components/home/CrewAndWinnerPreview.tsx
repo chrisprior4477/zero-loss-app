@@ -8,6 +8,7 @@ import styles from "./CrewAndWinnerPreview.module.css";
 import popupStyles from "@/components/layout/responsive-popup.module.css";
 import { SharedPicksConcept } from "./SharedPicksConcept";
 import { showPageChoice } from "@/lib/personal-demo/page-choice";
+import { homeCrewReturnHash } from "@/lib/crew/view-return";
 import { CrewDiscoveryPanel } from "./CrewDiscoveryDialog";
 import { addSampleCrewPreview, featuredCrewPeople, useSampleCrewPreviews } from "@/lib/crew/sample-preview";
 
@@ -87,7 +88,9 @@ export function CrewAndWinnerPreview() {
 
   useEffect(() => {
     const restore = () => {
-      if (location.hash !== "#find-your-crew-heading") return;
+      const hash = homeCrewReturnHash(location.hash);
+      if (hash !== "#find-your-crew-heading") return;
+      if (hash !== location.hash) history.replaceState(history.state, "", location.pathname + location.search + hash);
       const person = new URLSearchParams(location.search).get("crew-person");
       const match = people.find(item => item.name === person);
       if (new URLSearchParams(location.search).get("crew-panel") === "discovery") {
@@ -101,9 +104,11 @@ export function CrewAndWinnerPreview() {
     restore();
     window.addEventListener("pageshow", restore);
     window.addEventListener("popstate", restore);
+    window.addEventListener("hashchange", restore);
     return () => {
       window.removeEventListener("pageshow", restore);
       window.removeEventListener("popstate", restore);
+      window.removeEventListener("hashchange", restore);
     };
   }, []);
   useEffect(() => {

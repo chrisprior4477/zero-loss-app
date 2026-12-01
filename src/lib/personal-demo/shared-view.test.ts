@@ -67,6 +67,8 @@ describe("shopping views shared between demo devices", () => {
       expect(sharedDestination(url)).toBe(url);
       expect(sharedDestination(from)).toBe(from);
     }
+    expect(sharedDestination("/?crew-person=Maya&crew-prize=ps5&crew-panel=discovery&crew-search=personal#find-your-crew-heading#find-your-crew-heading"))
+      .toBe("/?crew-person=Maya&crew-prize=ps5&crew-panel=discovery#find-your-crew-heading");
     expect(sharedDestination("/?crew-person=Maya&crew-prize=ps5&crew-panel=discovery&crew-search=personal#find-your-crew-heading"))
       .toBe("/?crew-person=Maya&crew-prize=ps5&crew-panel=discovery#find-your-crew-heading");
   });

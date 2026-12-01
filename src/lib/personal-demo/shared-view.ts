@@ -1,5 +1,6 @@
 import { depositRequestKeyPattern, isFundingAmount } from "../payments/provider";
 import { productBrowseReturnPath } from "../catalog/product-return";
+import { homeCrewReturnHash } from "../crew/view-return";
 import { shareUuid } from "../sharing/saved-shares";
 import { readLedgerView } from "./ledger-view";
 import { bundleViewPattern } from "./bundle-view";
@@ -126,6 +127,7 @@ export function sharedDestination(input: string): string | null {
     return null;
   }
   if (url.origin !== origin) return null;
+  if (url.pathname === "/") url.hash = homeCrewReturnHash(url.hash);
   if (url.pathname === "/legal" || url.pathname === "/terms") {
     if (url.searchParams.get("from") === "signup") return null;
     const anchor = url.pathname === "/legal" ? "#free-entry-legal-link" : "#free-entry";
