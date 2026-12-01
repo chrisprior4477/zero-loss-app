@@ -53,6 +53,12 @@ export const walletHistoryHref = "/account/wallet?view=history";
 export const walletTransactionsHref = `${walletHistoryHref}&panel=transactions#transactions`;
 export const walletDepositsHref = `${walletHistoryHref}&panel=deposits#payment-deposits`;
 
+export function walletTransactionListHref(ordersFilter?: FulfillmentFilter) {
+  if (!ordersFilter) return walletTransactionsHref;
+  const filter = ordersFilter === "all" ? "" : `&orderFilter=${ordersFilter}`;
+  return walletTransactionsHref.replace("#transactions", `&fromOrders=1${filter}#transactions`);
+}
+
 export function declinedOfferHref(optionId?: string | null, filter: ActivityFilter = "all", transaction?: { id: string; restoreView: boolean; orderFilter?: FulfillmentFilter }) {
   const params = new URLSearchParams();
   if (optionId) params.set("offer", optionId);

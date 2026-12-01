@@ -55,9 +55,15 @@ test("connects orders to rewards, activity and support", () => {
   expect(related.getAllByRole("link").map(link => [link.textContent, link.getAttribute("href")])).toEqual([
     ["My Activity", "/account/entries"],
     ["Gift Cards & Rewards", "/account/wallet"],
-    ["Wallet & Transactions", "/account/wallet?view=history&panel=transactions#transactions"],
+    ["Wallet & Transactions", "/account/wallet?view=history&panel=transactions&fromOrders=1#transactions"],
     ["Confirmed payments", "/account/orders?filter=payment#fulfillment-records"],
   ]);
+});
+
+test("related wallet history remembers the filtered list of issued orders", () => {
+  render(<OrdersFulfillment state={{ source: "stored", orders: [order("fulfilled", "ready")] }} filter="fulfilled" />);
+  const link = within(screen.getByRole("navigation", { name: "Related pages" })).getByRole("link", { name: "Wallet & Transactions" });
+  expect(link.getAttribute("href")).toBe("/account/wallet?view=history&panel=transactions&fromOrders=1&orderFilter=fulfilled#transactions");
 });
 
 test("both order help links open the selected transaction's problem form", () => {

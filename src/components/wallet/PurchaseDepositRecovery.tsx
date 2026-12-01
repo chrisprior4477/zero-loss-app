@@ -7,6 +7,7 @@ import type { DemoFundingRequest } from "@/lib/payments/demo-provider";
 import type { WalletSnapshot } from "@/lib/wallet/snapshot";
 import type { FundingContinuation } from "@/lib/wallet/funding-navigation";
 import type { FulfillmentFilter } from "@/lib/account/fulfillment";
+import { walletTransactionListHref } from "@/lib/account/activity";
 import { purchaseDepositKeyPattern, purchaseOptionReturnPath, withDepositWeek } from "@/lib/wallet/funding-navigation";
 import { depositSupportHref } from "@/lib/support/references";
 import { formatUsdFromCents as usd } from "@/lib/wallet/money";
@@ -49,7 +50,7 @@ export function PurchaseDepositRecovery({ requestKey, requests, wallet, continue
         status={`Deposit credited to your wallet. ${wallet ? "Current balance" : "Last verified balance"}: ${usd(credited.balance)}.${fromCheckout ? " Confirm your purchase separately." : ""}`}>
         {request && <DepositCreditLink notificationReturnHref={notificationReturnHref} ordersFilter={ordersFilter} week={depositWeek} request={request} restoreLedgerView={restoreLedgerView} fromDeposits={fromDeposits && "receipt"} timeZone={timeZone} />}
         {continuation ? <ContinueAfterDeposit destination={continuation} />
-          : !fromDeposits && <Link href="/account/wallet?view=history&panel=transactions#transactions" scroll={false} className={paymentStyles.secondary}>View wallet history</Link>}
+          : !fromDeposits && <Link href={walletTransactionListHref(ordersFilter)} scroll={false} className={paymentStyles.secondary}>View wallet history</Link>}
       </DepositReceipt> : request?.reconciliation === "discrepancy" ? <DepositReceipt amount={request.amount} date={date} tone="review"
         status="This deposit needs review. Contact Support before adding more funds.">
         <Link href={supportHref} className={paymentStyles.secondary}>Contact Support</Link>

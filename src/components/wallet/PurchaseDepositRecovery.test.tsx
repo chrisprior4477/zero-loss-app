@@ -36,6 +36,8 @@ test("a receipt can return to the credit with its original Orders & Fulfillment 
   expect(url.searchParams.get("fromOrders")).toBe("1");
   expect(url.searchParams.get("orderFilter")).toBe("fulfilled");
   expect(url.searchParams.get("panel")).toBe("transactions");
+  expect(screen.getByRole("link", { name: "View wallet history" }).getAttribute("href"))
+    .toBe("/account/wallet?view=history&panel=transactions&fromOrders=1&orderFilter=fulfilled#transactions");
 });
 
 test("a receipt opened from Payment deposits links back to the same deposit row", () => {

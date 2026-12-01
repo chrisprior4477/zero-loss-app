@@ -7,7 +7,7 @@ import { OrderTicketGallery } from "./OrderTicketGallery";
 import { AccountReadRetryButton } from "./AccountReadRetryButton";
 import { SelectedOrderScroll } from "./SelectedOrderScroll";
 import { AccountSettingsLandingScroll } from "./AccountSettingsLandingScroll";
-import { readyWalletRewards, walletHistoryHref, walletRewardHref, walletTransactionsHref, type AccountActivity } from "@/lib/account/activity";
+import { readyWalletRewards, walletHistoryHref, walletRewardHref, walletTransactionListHref, walletTransactionsHref, type AccountActivity } from "@/lib/account/activity";
 import { accountRoutes } from "@/lib/account/navigation";
 import { notificationHref, type NotificationFilter } from "@/lib/account/notification-return";
 import { walletTransactionHelpHref } from "@/lib/account/order-support";
@@ -19,7 +19,7 @@ type OrdersOverview = { balanceLabel: string; fundingEnabled: boolean; activity:
 
 export function OrdersFulfillment({ state, overview, filter = "all", filterReset = false, focusRewardId, selectedRewardId, selectedOrderNumber, fromNotification = false, alerts, notice, openSelectionDetails = false, supportHref = walletTransactionHelpHref, supportUnavailable = false }: { state: AccountOrders; overview?: OrdersOverview; filter?: FulfillmentFilter; filterReset?: boolean; focusRewardId?: string; selectedRewardId?: string; selectedOrderNumber?: string; fromNotification?: boolean; alerts?: NotificationFilter; notice?: string; openSelectionDetails?: boolean; supportHref?: string; supportUnavailable?: boolean }) {
   const chooseTransaction = supportHref === walletTransactionHelpHref;
-  const transactionHelp = walletTransactionHelpHref.replace("#transactions", `&fromOrders=1${filter === "all" ? "" : `&orderFilter=${filter}`}#transactions`);
+  const transactionHelp = walletTransactionListHref(filter);
   const reportHref = chooseTransaction ? transactionHelp : supportHref;
   const reportReward = supportHref.startsWith("/support?rewardId=");
   const supportLabel = chooseTransaction ? "Choose a transaction to report" : reportReward ? "Report a problem with this reward" : "Report a problem with this order";
@@ -139,7 +139,7 @@ export function OrdersFulfillment({ state, overview, filter = "all", filterReset
         <div className={styles.relatedLinks}>
           <Link href={accountRoutes.activity}><AccountIcon name="layers" /><span>My Activity</span></Link>
           <Link href={accountRoutes.rewards}><AccountIcon name="gift" /><span>Gift Cards &amp; Rewards</span></Link>
-          <Link href={walletTransactionsHref} data-history-return><AccountIcon name="wallet" /><span>Wallet &amp; Transactions</span></Link>
+          <Link href={hasSelection ? walletTransactionsHref : transactionHelp} data-history-return><AccountIcon name="wallet" /><span>Wallet &amp; Transactions</span></Link>
           <a href={paymentHref} aria-current={showingPayments ? "page" : undefined}>
             <AccountIcon name="completion" /><span>Confirmed payments</span>
           </a>
