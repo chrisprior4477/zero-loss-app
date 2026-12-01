@@ -584,6 +584,28 @@ test("joining one friend's demo preserves a second text opened during the first 
   fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
 });
 
+test.each([
+  ["#notification-tickets-filters", "#alert-settings"],
+  ["#alert-settings", "#notification-tickets-filters"],
+  ["#alert-settings", ""],
+])("following the alert settings visit signals the exact landing (%s to %s)", async (start, end) => {
+  const base = "/account/notifications?filter=activity&notice=wallet-posted";
+  history.replaceState({}, "", base + start);
+  const landed = vi.fn();
+  window.addEventListener("hashchange", landed);
+  vi.useFakeTimers();
+  try {
+    const view: DemoView = { seq: 5, source: "friend", url: base + end, surface: "page", mark: "", x: 500, y: 500 };
+    render(<SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false}
+      view={view} onShortfall={() => {}} send={vi.fn()} />);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(location.hash).toBe(end);
+    expect(landed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      oldURL: location.origin + base + start, newURL: location.origin + base + end,
+    }));
+  } finally { window.removeEventListener("hashchange", landed); vi.useRealTimers(); }
+});
+
 test("a repeat visit to Add funds lands at the form after the companion closes their private review", async () => {
   const url = "/account/wallet?view=history#add-funds";
   history.replaceState({}, "", url);

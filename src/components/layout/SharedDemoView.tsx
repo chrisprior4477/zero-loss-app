@@ -999,8 +999,10 @@ export function SharedDemoView({
       if (target.url !== url) {
         // A cross-page navigation can finish with the previous fragment still attached.
         // Check the landed address even while waiting for that same navigation.
+        const alertSettingsVisit = destination.pathname === "/account/notifications" &&
+          (destination.hash === "#alert-settings" || location.hash === "#alert-settings" && destination.hash === "#notification-tickets-filters");
         if (panel === "page" && location.hash !== destination.hash &&
-            (!destination.hash || navigating === target.url) &&
+            (!destination.hash || navigating === target.url || alertSettingsVisit) &&
             sharedDestination(location.pathname + location.search) === destination.pathname + destination.search) {
           const oldURL = location.href;
           const landed = new URL(oldURL);
