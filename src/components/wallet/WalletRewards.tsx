@@ -14,7 +14,7 @@ import { StatusTicket } from "@/components/account/StatusTicket";
 import stripStyles from "@/components/account/account-status-strip.module.css";
 import { AccountIcon } from "@/components/account/AccountIcon";
 import { accountRoutes } from "@/lib/account/navigation";
-import { fulfillmentFilterLabel, type FulfillmentFilter, fulfillmentHref } from "@/lib/account/fulfillment";
+import { fulfillmentFilterLabel, type FulfillmentFilter, fulfillmentHref, withFulfillmentShoppingOrigin } from "@/lib/account/fulfillment";
 import { rewardSupportHref } from "@/lib/support/references";
 import { RewardRedemptionActions } from "./RewardRedemptionActions";
 import { SampleRewardBarcode } from "./SampleRewardBarcode";
@@ -383,10 +383,10 @@ export function WalletRewardDetail({ firstWin = false, shoppingOrigin, item, isP
         <Link href="/browse" className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl bg-[#31e800] px-5 py-2 text-sm font-black text-[#062218] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Try another demo offer</Link>
       </div> : null}
       <nav aria-label="Reward detail exits" className={styles.detailExitActions}>
-        {item.rewardId ? <Link data-demo-journey-link={Boolean(fulfillmentReturn) || undefined} href={fulfillmentReturn ?? fulfillmentHref(item.rewardId, orderFilter)} className={styles.backToRewards}>View fulfillment status</Link> : null}
+        {item.rewardId ? <Link data-demo-journey-link={Boolean(fulfillmentReturn || shoppingOrigin) || undefined} href={withFulfillmentShoppingOrigin(fulfillmentReturn ?? fulfillmentHref(item.rewardId, orderFilter), shoppingOrigin)} className={styles.backToRewards}>View fulfillment status</Link> : null}
         {orderFilter !== "all" && !returnLink?.href.startsWith("/account/orders?") ? <Link href={fulfillmentHref(undefined, orderFilter, false, item.rewardId ?? undefined)} className={styles.backToRewards}>Return to {fulfillmentFilterLabel[orderFilter]}</Link> : null}
         <ContinueShoppingLink slug={item.slug} shoppingOrigin={shoppingOrigin} className={styles.detailShoppingButton} />
-        <Link data-demo-journey-link={returnLink?.href.startsWith("/account/notifications") || undefined} href={returnLink?.href ?? walletReturnHref} className={styles.backToRewards}>{returnLink?.label ?? "Back to Gift Cards & Rewards"}</Link>
+        <Link data-demo-journey-link={returnLink?.href.startsWith("/account/notifications") || undefined} href={withFulfillmentShoppingOrigin(returnLink?.href ?? walletReturnHref, shoppingOrigin)} className={styles.backToRewards}>{returnLink?.label ?? "Back to Gift Cards & Rewards"}</Link>
       </nav>
     </section>
   </div>;

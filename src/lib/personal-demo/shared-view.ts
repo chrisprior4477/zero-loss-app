@@ -187,6 +187,11 @@ export function sharedDestination(input: string): string | null {
   const entryFunding = wallet && url.searchParams.get("review") === "entry" &&
     /^ent_[a-f0-9]{32}$/.test(url.searchParams.get("entry") ?? "") && shareUuid.test(url.searchParams.get("entryTransaction") ?? "");
   for (const [key, value] of url.searchParams) {
+    if (key === "rewardBrowse" && url.pathname === "/account/orders" &&
+        (shareUuid.test(url.searchParams.get("rewardId") ?? "") || /^[a-zA-Z0-9_-]{1,80}$/.test(url.searchParams.get("order") ?? ""))) {
+      const shopping = receiptShoppingOrigin(value);
+      if (shopping) result.searchParams.set(key, shopping);
+    }
     if (entryFunding && (key === "entryTransaction" || key === "entryWalletView" && value === "1" ||
         key === "entryFromOrders" && value === "1" || key === "entryOrderFilter" && url.searchParams.get("entryFromOrders") === "1" &&
         /^(all|processing|fulfilled|exceptions|payment)$/.test(value))) result.searchParams.set(key, value);

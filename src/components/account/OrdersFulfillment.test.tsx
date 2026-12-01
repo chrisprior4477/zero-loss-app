@@ -43,6 +43,16 @@ test("identifies repeat payments by their actual checkout date and order number"
   expect(screen.queryByText("#OTHER123")).toBeNull();
 });
 
+test("opening the selected gift card carries the same search to a new device", () => {
+  const selected = order("fulfilled", "ready");
+  const shoppingOrigin = "/browse?q=Dunkin#prize-dunkin-card";
+  render(<OrdersFulfillment state={{ source: "stored", orders: [selected] }} selectedRewardId={selected.rewardId} shoppingOrigin={shoppingOrigin} />);
+  const pass = screen.getByRole("link", { name: /Open gift card/ }) as HTMLAnchorElement;
+  expect(new URL(pass.href).searchParams.get("rewardBrowse")).toBe(shoppingOrigin);
+  expect(new URL(pass.href).searchParams.get("rewardId")).toBe(selected.rewardId);
+  expect((screen.getByRole("link", { name: /Show all orders & rewards/ }) as HTMLAnchorElement).href).not.toContain("rewardBrowse");
+});
+
 test("connects orders to rewards, activity and support", () => {
   render(<OrdersFulfillment state={{ source: "stored", orders: [order("fulfilled", "ready")] }} />);
   expect(screen.getByRole("link", { name: /Open gift card/ }).getAttribute("href")).toBe("/account/wallet?reward=ready-reward&rewardId=ready-reward-id&via=orders");

@@ -1689,6 +1689,9 @@ const selectedOrderPass = sharedDestination(`/account/wallet?reward=card-one&rew
 const selectedRewardOrder = sharedDestination(`/account/orders?filter=fulfilled&rewardId=${issuedCardId}#fulfillment-records`)!;
 const selectedRewardPass = sharedDestination(`/account/wallet?reward=card-one&rewardId=${issuedCardId}&via=order-selection&orderFilter=fulfilled`)!;
 const selectedOrderDetails = sharedDestination(`/account/orders?order=${selectedOrderNumber}&filter=fulfilled&details=1#order-${selectedOrderNumber}`)!;
+const shoppingReturnParam = "&rewardBrowse=" + encodeURIComponent("/browse?q=Dunkin#prize-dunkin-card");
+const rewardOrderWithSearch = sharedDestination(selectedRewardOrder.replace("#", shoppingReturnParam + "#"))!;
+const rewardPassWithSearch = sharedDestination(selectedRewardPass + shoppingReturnParam)!;
 
 test.each([
   [issuedOrderList, orderPaymentHistory, false], [orderPaymentHistory, issuedOrderList, false],
@@ -1698,6 +1701,7 @@ test.each([
   [selectedOrderPass, selectedIssuedOrder, false], [selectedIssuedOrder, selectedOrderPass, false],
   [selectedRewardPass, selectedRewardOrder, false], [selectedOrderDetails, selectedOrderPass, false],
   [selectedIssuedOrder, selectedOrderPass, true],
+  [rewardOrderWithSearch, rewardPassWithSearch, false], [rewardPassWithSearch, rewardOrderWithSearch, false],
 ] as const)("a native orders link tapped while scripts load follows the current room (%s to %s, newer room %s)", async (source, destination, moved) => {
   const key = "zl-shared-navigation-4827";
   history.replaceState({}, "", source);
@@ -1742,6 +1746,8 @@ test.each([
   [selectedIssuedOrder, selectedOrderPass.replace(selectedOrderNumber, "ord_992200"), true, false, false],
   [selectedOrderPass, issuedCardList, false, false, false],
   [selectedRewardOrder, selectedRewardPass, false, false, true],
+  [rewardOrderWithSearch, rewardPassWithSearch, true, false, true],
+  [rewardOrderWithSearch, selectedRewardPass, true, false, false],
   [selectedRewardPass, selectedRewardOrder, true, false, true],
   [selectedRewardOrder, selectedRewardPass.replace(issuedCardId, "22222222-2222-4222-8222-222222222222"), false, false, false],
 ] as const)("a first tap after reloading orders or wallet history follows the same list (%s to %s, late %s, friend moved %s)", async (source, destination, late, moved, shouldFollow) => {

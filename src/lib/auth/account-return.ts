@@ -31,7 +31,7 @@ const routes: Record<string, ReturnRoute> = {
   "/account/security": { query: { section: oneOf("sessions") }, hash: /^#(?:security-controls|change-password|sign-out-everywhere|account-settings-sections)$/ },
   "/account/profile": { query: {}, hash: /^#(?:personal-details-heading|contact-details-heading|mailing-address-heading|profile-preferences-heading|personalize-menu(?:-heading)?|account-settings-sections|profile-intro|personalize-logo)$/ },
   "/account/payment-methods": { query: {} },
-  "/account/orders": { query: { filterReset: oneOf("1"), filter: oneOf("all", "processing", "fulfilled", "exceptions", "payment"), order: matches(identifier), rewardId: matches(uuid), focusReward: matches(uuid), support: oneOf("report"), details: oneOf("1"), from: oneOf("notifications"), alerts: alertFilter, notice: validNotice }, hash: /^#(?:fulfillment-records|order-status-filters|order-[a-zA-Z0-9_-]{1,80})$/ },
+  "/account/orders": { query: { rewardBrowse: value => receiptShoppingOrigin(value) === value, filterReset: oneOf("1"), filter: oneOf("all", "processing", "fulfilled", "exceptions", "payment"), order: matches(identifier), rewardId: matches(uuid), focusReward: matches(uuid), support: oneOf("report"), details: oneOf("1"), from: oneOf("notifications"), alerts: alertFilter, notice: validNotice }, hash: /^#(?:fulfillment-records|order-status-filters|order-[a-zA-Z0-9_-]{1,80})$/ },
   "/account/results": { query: {} },
   "/support": { query: { topic: oneOf("email", "account", "reward", "wallet", "entry"), fromUpdates: oneOf("1"), updateCategory: oneOf("support"), case: matches(uuid), rewardReturn: value => supportRewardReturn(value) !== null, messageAnchor: value => supportMessageAnchor(value) !== null, transaction: matches(uuid), walletView: oneOf("1"), rewardId: matches(uuid), deposit: matches(depositRequestKeyPattern), view: oneOf("inbox"), from: oneOf("wallet", "order", "contact"), fromOrders: oneOf("1"), orderFilter: oneOf("all", "processing", "fulfilled", "exceptions", "payment"), page: matches(/^[1-9]\d{0,4}$/), messages: matches(/^[1-9]\d{0,4}$/), details: oneOf("1"), alerts: alertFilter, notice: validNotice, checkoutReturn: value => purchaseOptionReturnPath(value) !== null, entryReturn: value => entryFundingReturnPath(value) !== null, depositList: oneOf("1") }, hash: /^#(?:conversation|case-list|report-problem|support-message-[0-9a-f-]{36})$/i },
 };
@@ -77,6 +77,7 @@ export function accountReturnPath(value: unknown): string | null {
         url.searchParams.get("rewardHistory") === "1" && /^#wallet-reward-ent_[a-f0-9]{32}$/i.test(url.hash)) &&
         url.searchParams.has("transaction") && !url.searchParams.has("view") && !url.searchParams.has("via"))) return null;
   if (url.pathname === "/support" && url.searchParams.has("walletView") && !url.searchParams.has("transaction") && !url.searchParams.has("case")) return null;
+  if (url.pathname === "/account/orders" && seen.has("rewardBrowse") && !seen.has("order") && !seen.has("rewardId")) return null;
   if (url.searchParams.has("details")) {
     if (url.pathname === "/account/orders" && !(url.searchParams.has("order") || url.searchParams.has("rewardId"))) return null;
     if (url.pathname === "/support" && (url.searchParams.get("from") !== "order" ||

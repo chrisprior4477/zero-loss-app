@@ -2,6 +2,7 @@ import { validNotice, type NotificationFilter } from "./notification-return";
 import type { AccountOrder, AccountOrders } from "./orders";
 import type { AccountActivity, RewardSource, RewardStatus } from "./activity";
 import { walletRewardHref } from "./activity";
+import { receiptShoppingOrigin } from "../personal-demo/shared-view";
 
 export type FulfillmentFilter = "all" | "processing" | "fulfilled" | "exceptions" | "payment";
 export type FulfillmentRecord = Omit<AccountOrder, "orderNumber" | "amountPaidCents" | "status"> & {
@@ -16,6 +17,17 @@ export type FulfillmentRecord = Omit<AccountOrder, "orderNumber" | "amountPaidCe
 
 export function fulfillmentFilter(value: unknown): FulfillmentFilter {
   return value === "processing" || value === "fulfilled" || value === "exceptions" || value === "payment" ? value : "all";
+}
+
+/** A shopping return follows the selected record, including when a new guest joins there. */
+export function withFulfillmentShoppingOrigin(href: string, shoppingOrigin?: string | null) {
+  if (!shoppingOrigin || !href.startsWith("/account/orders?")) return href;
+  const url = new URL(href, "https://navigation.invalid");
+  if (!url.searchParams.has("rewardId") && !url.searchParams.has("order")) return href;
+  const origin = receiptShoppingOrigin(shoppingOrigin);
+  if (!origin) return href;
+  url.searchParams.set("rewardBrowse", origin);
+  return url.pathname + url.search + url.hash;
 }
 
 export function fulfillmentHref(rewardId?: string, filter: FulfillmentFilter = "all", details = false, focusReward?: string, notification?: { filter: NotificationFilter; notice?: string }) {
@@ -41,7 +53,7 @@ export function exactOrderHref(orderNumber: string, filter: FulfillmentFilter = 
 
 export function orderRewardPassHref(slug: string, rewardId: string, origin: {
   via: "orders" | "order-selection" | "order-notification"; filter: FulfillmentFilter;
-  orderNumber?: string | null; alerts?: NotificationFilter; notice?: string;
+  orderNumber?: string | null; alerts?: NotificationFilter; notice?: string; shoppingOrigin?: string | null;
 }) {
   const params = new URLSearchParams({ via: origin.via });
   if (origin.via === "order-notification") {
@@ -50,6 +62,8 @@ export function orderRewardPassHref(slug: string, rewardId: string, origin: {
   }
   if (origin.filter !== "all") params.set("orderFilter", origin.filter);
   if (origin.via !== "orders" && origin.orderNumber) params.set("order", origin.orderNumber);
+  const shopping = origin.via !== "orders" && receiptShoppingOrigin(origin.shoppingOrigin);
+  if (shopping) params.set("rewardBrowse", shopping);
   return walletRewardHref({ slug, rewardId }) + "&" + params;
 }
 

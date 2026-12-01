@@ -35,6 +35,18 @@ const item: ActivityItem = {
 const nextRewardId = "22222222-2222-4222-8222-222222222222";
 const unclaimed = { ...item, rewardClaimedAt: null };
 
+test("the status link and the return to this reward keep its original search", () => {
+  const shoppingOrigin = "/browse?q=Dunkin#prize-dunkin-card";
+  const selected = `/account/orders?rewardId=${item.rewardId}#fulfillment-records`;
+  render(<WalletRewardDetail item={item} isPreview shoppingOrigin={shoppingOrigin}
+    returnLink={{ href: selected, label: "Back to this reward" }} />);
+  for (const name of ["View fulfillment status", "Back to this reward"]) {
+    const link = screen.getByRole("link", { name }) as HTMLAnchorElement;
+    expect(new URL(link.href).searchParams.get("rewardBrowse")).toBe(shoppingOrigin);
+    expect(link.hash).toBe("#fulfillment-records");
+  }
+});
+
 test("an issued gift card preserves both displayed exits to its order update", () => {
   render(<WalletRewardDetail item={item} isPreview fulfillmentReturn="/account/orders?order=ord_443311"
     returnLink={{ href: "/account/notifications?filter=orders&notice=order-issued", label: "Back to order updates" }} />);

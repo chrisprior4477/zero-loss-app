@@ -10,6 +10,7 @@ import { fulfillmentFilter } from "@/lib/account/fulfillment";
 import { notificationFilter, validNotice } from "@/lib/account/notification-return";
 import { getOrderSupportHref, walletTransactionHelpHref } from "@/lib/account/order-support";
 import { createClient } from "@/lib/personal-demo/shopper";
+import { receiptShoppingOrigin } from "@/lib/personal-demo/shared-view";
 import { accountPageReturnPath } from "@/lib/auth/account-return";
 import { authNavigationHref } from "@/lib/auth/entry-return";
 import { walletRewards } from "@/lib/account/activity";
@@ -65,7 +66,7 @@ export default async function LiveAccountSection({
   searchParams,
 }: {
   params: Promise<{ section: string }>;
-  searchParams?: Promise<{ filter?: string | string[]; filterReset?: string | string[]; rewardId?: string | string[]; focusReward?: string | string[]; order?: string | string[]; support?: string | string[]; details?: string | string[]; from?: string | string[]; alerts?: string | string[]; notice?: string | string[]; section?: string | string[] }>;
+  searchParams?: Promise<{ filter?: string | string[]; filterReset?: string | string[]; rewardBrowse?: string | string[]; rewardId?: string | string[]; focusReward?: string | string[]; order?: string | string[]; support?: string | string[]; details?: string | string[]; from?: string | string[]; alerts?: string | string[]; notice?: string | string[]; section?: string | string[] }>;
 }) {
   const { section } = await params;
   if (!Object.hasOwn(liveSections, section)) notFound();
@@ -129,7 +130,7 @@ export default async function LiveAccountSection({
     const reportContext = `${filter === "all" ? "" : `&orderFilter=${filter}`}${alerts ? `&alerts=${alerts}` : ""}${notice ? `&notice=${encodeURIComponent(notice)}` : ""}`;
     const reportHref = supportHref.replace("#report-problem", `${reportContext}#report-problem`);
     if (query?.support === "report" && selectedOrder && supportHref !== walletTransactionHelpHref) redirect(query.details === "1" ? reportHref.replace("#report-problem", "&from=order&details=1#report-problem") : reportHref);
-    return <OrdersFulfillment state={account.orders} filter={filter} filterReset={query?.filterReset === "1"} focusRewardId={focusRewardId} selectedRewardId={selectedRewardId} selectedOrderNumber={selectedOrderNumber} fromNotification={fromNotification} alerts={alerts} notice={notice} openSelectionDetails={query?.details === "1" && query.support !== "report"} supportHref={reportHref} supportUnavailable={query?.support === "report" && Boolean(selectedOrder) && supportHref === walletTransactionHelpHref} overview={{ balanceLabel: account.balanceLabel, fundingEnabled: account.fundingEnabled, activity: account.activity }} />;
+    return <OrdersFulfillment state={account.orders} filter={filter} filterReset={query?.filterReset === "1"} focusRewardId={focusRewardId} selectedRewardId={selectedRewardId} selectedOrderNumber={selectedOrderNumber} shoppingOrigin={receiptShoppingOrigin(query?.rewardBrowse) ?? undefined} fromNotification={fromNotification} alerts={alerts} notice={notice} openSelectionDetails={query?.details === "1" && query.support !== "report"} supportHref={reportHref} supportUnavailable={query?.support === "report" && Boolean(selectedOrder) && supportHref === walletTransactionHelpHref} overview={{ balanceLabel: account.balanceLabel, fundingEnabled: account.fundingEnabled, activity: account.activity }} />;
   }
 
   return (

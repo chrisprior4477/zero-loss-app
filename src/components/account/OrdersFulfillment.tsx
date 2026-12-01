@@ -17,7 +17,7 @@ import styles from "./orders-fulfillment.module.css";
 
 type OrdersOverview = { balanceLabel: string; fundingEnabled: boolean; activity: AccountActivity };
 
-export function OrdersFulfillment({ state, overview, filter = "all", filterReset = false, focusRewardId, selectedRewardId, selectedOrderNumber, fromNotification = false, alerts, notice, openSelectionDetails = false, supportHref = walletTransactionHelpHref, supportUnavailable = false }: { state: AccountOrders; overview?: OrdersOverview; filter?: FulfillmentFilter; filterReset?: boolean; focusRewardId?: string; selectedRewardId?: string; selectedOrderNumber?: string; fromNotification?: boolean; alerts?: NotificationFilter; notice?: string; openSelectionDetails?: boolean; supportHref?: string; supportUnavailable?: boolean }) {
+export function OrdersFulfillment({ state, overview, filter = "all", filterReset = false, focusRewardId, selectedRewardId, selectedOrderNumber, shoppingOrigin, fromNotification = false, alerts, notice, openSelectionDetails = false, supportHref = walletTransactionHelpHref, supportUnavailable = false }: { state: AccountOrders; overview?: OrdersOverview; filter?: FulfillmentFilter; filterReset?: boolean; focusRewardId?: string; selectedRewardId?: string; selectedOrderNumber?: string; shoppingOrigin?: string; fromNotification?: boolean; alerts?: NotificationFilter; notice?: string; openSelectionDetails?: boolean; supportHref?: string; supportUnavailable?: boolean }) {
   const chooseTransaction = supportHref === walletTransactionHelpHref;
   const transactionHelp = walletTransactionListHref(filter);
   const reportHref = chooseTransaction ? transactionHelp : supportHref;
@@ -108,7 +108,7 @@ export function OrdersFulfillment({ state, overview, filter = "all", filterReset
               <p role="status">Some fulfillment records could not be verified right now. The records below are available, and totals may be incomplete.</p>
               <AccountReadRetryButton label={retryLabel} />
             </div> : null}
-            <OrderTicketGallery key={`${filter}:${selectedRewardId ?? "all"}:${selectedOrderNumber ?? "all"}:${openSelectionDetails}`} orders={visibleOrders} purchaseStamps={repeatPurchaseStamps(state.orders)} filter={filter} fromNotification={fromNotification} alerts={alerts} notice={notice} exactSelection={hasSelection} initialAnchorId={missingFocusReward ? undefined : focusRewardId} initialDetailsId={hasSelection && openSelectionDetails ? visibleOrders[0]?.rewardId : undefined} />
+            <OrderTicketGallery key={`${filter}:${selectedRewardId ?? "all"}:${selectedOrderNumber ?? "all"}:${openSelectionDetails}`} orders={visibleOrders} purchaseStamps={repeatPurchaseStamps(state.orders)} filter={filter} fromNotification={fromNotification} alerts={alerts} notice={notice} exactSelection={hasSelection} shoppingOrigin={hasSelection ? shoppingOrigin : undefined} initialAnchorId={missingFocusReward ? undefined : focusRewardId} initialDetailsId={hasSelection && openSelectionDetails ? visibleOrders[0]?.rewardId : undefined} />
           </> : !selectionComplete ? <div className={styles.empty}>
             <span><AccountIcon name="orders" /></span>
             <h3 id="order-status-empty" tabIndex={-1}>{selectedOrderNumber ? "We couldn’t load this order right now" : selectedRewardId ? "We couldn’t load this reward right now" : filter === "exceptions" ? "We couldn’t load Exceptions right now" : "Fulfillment unavailable"}</h3>

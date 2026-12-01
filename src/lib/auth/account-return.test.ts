@@ -2,6 +2,13 @@ import { expect, test } from "vitest";
 import { accountPageReturnPath, accountReturnPath } from "./account-return";
 import { authNavigationHref, signInReturnPath, signupVerificationPath } from "./entry-return";
 const id = "11111111-1111-4111-8111-111111111111";
+test("an exact fulfillment return can keep the original public search after sign-in", () => {
+  const browse = encodeURIComponent("/browse?q=Dunkin#prize-dunkin-card");
+  const href = `/account/orders?rewardId=${id}&rewardBrowse=${browse}#fulfillment-records`;
+  expect(accountReturnPath(href)).toBe(href);
+  expect(accountReturnPath("/account/orders?rewardBrowse=" + browse)).toBeNull();
+  expect(accountReturnPath(href.replace(browse, encodeURIComponent("/account/security")))).toBeNull();
+});
 const destinations = [
   "/account/entries/ent_11111111111111111111111111111111?fromUpdates=1&updateCategory=entries",
   "/account/purchase-options/publix?option=ent_11111111111111111111111111111111&fromUpdates=1&updateCategory=entries",

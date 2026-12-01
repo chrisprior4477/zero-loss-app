@@ -251,7 +251,7 @@ function OrderDetails({ order, anchor, onClose, filter, phone, alertContext }: {
   </div>, document.body);
 }
 
-export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fromNotification = false, alerts, notice, exactSelection = false, initialDetailsId, initialAnchorId }: { orders: FulfillmentRecord[]; purchaseStamps?: Record<string, PurchaseStamp>; filter?: FulfillmentFilter; fromNotification?: boolean; alerts?: NotificationFilter; notice?: string; exactSelection?: boolean; initialDetailsId?: string; initialAnchorId?: string }) {
+export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fromNotification = false, alerts, notice, exactSelection = false, shoppingOrigin, initialDetailsId, initialAnchorId }: { orders: FulfillmentRecord[]; purchaseStamps?: Record<string, PurchaseStamp>; filter?: FulfillmentFilter; fromNotification?: boolean; alerts?: NotificationFilter; notice?: string; exactSelection?: boolean; shoppingOrigin?: string; initialDetailsId?: string; initialAnchorId?: string }) {
   const phone = useSyncExternalStore(subscribePhone, isPhone, serverPhone);
   const [pageAnchor, setPageAnchor] = useState<string | null>(initialDetailsId ?? initialAnchorId ?? null);
   const [opened, setOpened] = useState<{ id: string; anchor: HTMLButtonElement } | null>(null);
@@ -570,7 +570,7 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
           const purchaseStamp = stamp && stamp.orderNumber === order.orderNumber ? stamp : undefined;
           const href = orderRewardPassHref(order.rewardSlug, order.rewardId, {
             via: fromNotification ? "order-notification" : exactSelection ? "order-selection" : "orders",
-            filter, orderNumber: order.orderNumber, alerts, notice,
+            filter, orderNumber: order.orderNumber, alerts, notice, shoppingOrigin,
           });
           const position = index % size;
           const page = Math.floor(index / size);
@@ -588,7 +588,7 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
               {purchaseStamp ? <div className={styles.purchaseStamp}><dt className="sr-only">Purchase reference</dt><dd><RepeatPurchaseStamp {...purchaseStamp} /></dd></div> : null}
             </dl>
             <span className="sr-only" id={`order-reference-${ticketId}`}>{order.title}, gift-card reference ending {order.rewardId.slice(-8).toUpperCase()}</span>
-            <div className={styles.actions}><button type="button" data-order-details className={styles.detailsButton} aria-haspopup="dialog" aria-label={`${order.source === "winner" ? "Reward details" : "Order details"} for ${order.title}, ${order.orderNumber ? "order number" : "reward reference"} ending ${(order.orderNumber ?? order.rewardId).slice(-8).toUpperCase()}`} aria-expanded={opened?.id === ticketId} onClick={event => openDetails(ticketId, event.currentTarget)}>{order.source === "winner" ? "Reward details" : "Order details"}</button><Link href={href} data-demo-journey-link={(fromNotification && visible) || undefined} data-order-reward-action aria-describedby={`order-reference-${ticketId}`} className={styles.open}>{detail.action}<AccountIcon name="arrow" /></Link></div>
+            <div className={styles.actions}><button type="button" data-order-details className={styles.detailsButton} aria-haspopup="dialog" aria-label={`${order.source === "winner" ? "Reward details" : "Order details"} for ${order.title}, ${order.orderNumber ? "order number" : "reward reference"} ending ${(order.orderNumber ?? order.rewardId).slice(-8).toUpperCase()}`} aria-expanded={opened?.id === ticketId} onClick={event => openDetails(ticketId, event.currentTarget)}>{order.source === "winner" ? "Reward details" : "Order details"}</button><Link href={href} data-demo-journey-link={((fromNotification || shoppingOrigin) && visible) || undefined} data-order-reward-action aria-describedby={`order-reference-${ticketId}`} className={styles.open}>{detail.action}<AccountIcon name="arrow" /></Link></div>
           </article>;
         })}
       </div>

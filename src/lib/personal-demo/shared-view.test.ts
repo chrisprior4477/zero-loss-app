@@ -5,6 +5,14 @@ import { readLedgerView } from "./ledger-view";
 import { retailerView } from "./retailer-view";
 
 describe("shopping views shared between demo devices", () => {
+  it("carries a public search only on the selected fulfillment record", () => {
+    const selected = "/account/orders?rewardId=11111111-1111-4111-8111-111111111111";
+    const search = "/browse?q=Dunkin#prize-dunkin-card";
+    const show = (href: string, origin: string) => new URL(sharedDestination(href + "&rewardBrowse=" + encodeURIComponent(origin))!, "https://example.test").searchParams.get("rewardBrowse");
+    expect(show(selected, search)).toBe(search);
+    expect(show(selected, "/account/favorites?tab=shared")).toBeNull();
+    expect(show("/account/orders?filter=fulfilled", search)).toBeNull();
+  });
   it("carries the public shopping return into the guest’s active ticket and skips private account returns", () => {
     const ticket = "/account/entries/ent_" + "a".repeat(32);
     const browse = "/browse?category=electronics#prize-instax-mini-12-camera";
