@@ -293,7 +293,7 @@ export function WalletRewardDetail({ firstWin = false, shoppingOrigin, item, isP
   const optionCount = accountOverview?.activity.source === "unavailable" || accountOverview?.activity.incomplete ? null : accountOverview?.activity.activity.filter(activity => activity.status === "completion").length;
   const singleReady = !accountOverview?.activity.incomplete && ready.length === 1 ? ready[0] : null;
 
-  return <div key={item.rewardId ?? item.slug} className={styles.detailPage}>
+  return <div key={item.rewardId ?? item.slug} className={styles.detailPage} data-demo-checkout-receipt={checkoutContext?.receipt}>
     {isWin && item.rewardId && available && <VisibleOutcomeRead id={"reward-" + item.rewardId} heading="winning-reward-heading" />}
     {fromPurchase
       ? <AccountSettingsLandingScroll target="reward-pass" initialTarget="reward-pass" focusTarget="reward-pass-title" visitKey={item.rewardId ?? item.slug} settleAfterNavigation allScreens />

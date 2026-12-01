@@ -225,7 +225,22 @@ type SoloPage = {
   submitted?: { from: string | null; url: string };
 };
 
-type NavigationHandoff = { url: string | null; previous: string | null; view?: Pick<DemoView, "seq" | "source"> };
+function displayedCheckoutLinks() {
+  const receipt = new URLSearchParams(location.search).get("receipt");
+  if (!receipt) return;
+  const checkout = document.querySelector<HTMLElement>("[data-demo-checkout-receipt]");
+  if (checkout?.dataset.demoCheckoutReceipt !== receipt) return;
+  const links = new Set<string>();
+  for (const link of checkout.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+    const url = new URL(link.href);
+    if (url.origin !== location.origin || url.searchParams.get("receipt") !== receipt) continue;
+    const destination = sharedDestination(url.pathname + url.search + url.hash);
+    if (destination) links.add(destination);
+  }
+  return links.size ? [...links] : undefined;
+}
+
+type NavigationHandoff = { url: string | null; previous: string | null; view?: Pick<DemoView, "seq" | "source">; checkoutLinks?: string[] };
 
 function takeNavigationHandoff(key: string): NavigationHandoff | null {
   try {
@@ -237,6 +252,7 @@ function takeNavigationHandoff(key: string): NavigationHandoff | null {
     return {
       url: typeof stored.url === "string" ? stored.url : null,
       previous: typeof stored.previous === "string" ? stored.previous : null,
+      checkoutLinks: Array.isArray(stored.checkoutLinks) && stored.checkoutLinks.every((url: unknown) => typeof url === "string") ? stored.checkoutLinks : undefined,
       view: view && Number.isSafeInteger(view.seq) && typeof view.source === "string" ? view : undefined,
     };
   } catch { return null; }
@@ -336,7 +352,7 @@ export function SharedDemoView({
       initialized = false,
       localIntent = false;
     let lastRemote: DemoView | null = null;
-    let reloadedDetail: { opened: URL; view: DemoView } | null = null;
+    let reloadedDetail: { opened: URL; view: DemoView; checkoutLinks?: string[] } | null = null;
     let conflict: DemoView | null = null;
     let editedFundingDetail: string | undefined;
     let editedTicketQuantity: string | null = null;
@@ -674,7 +690,8 @@ export function SharedDemoView({
     function pagehide() {
       const currentUrl = here();
       const room = latest.current.view;
-      const tracksReturn = location.pathname === "/browse" || location.pathname.startsWith("/items/") || isOrdersHandoff(new URL(location.href));
+      const checkoutLinks = displayedCheckoutLinks();
+      const tracksReturn = checkoutLinks || location.pathname === "/browse" || location.pathname.startsWith("/items/") || isOrdersHandoff(new URL(location.href));
       const view = tracksReturn && room && room.url === currentUrl && room.surface === "page" &&
         latest.current.following && !latest.current.paused && !localReview() ? { seq: room.seq, source: room.source } : undefined;
       try {
@@ -682,6 +699,7 @@ export function SharedDemoView({
           url: leavingFor !== currentUrl ? leavingFor : null,
           previous: latest.current.following && !latest.current.paused ? currentUrl : null,
           view,
+          checkoutLinks: view ? checkoutLinks : undefined,
           at: Date.now(),
         }));
       } catch {}
@@ -747,6 +765,11 @@ export function SharedDemoView({
         const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
         if (navigation?.type === "reload") {
           const opened = new URL(navigation.name);
+          const openedPath = sharedDestination(opened.pathname + opened.search + opened.hash);
+          // Keep only links the verified checkout actually displayed for this purchase.
+          const savedLinks = handoff?.previous === openedPath && handoff?.view?.seq === remote.seq && handoff.view.source === remote.source
+            ? handoff.checkoutLinks : undefined;
+          const checkoutLinks = savedLinks ?? (openedPath === url && !handoff?.view ? displayedCheckoutLinks() : undefined);
           const walletReceipt = opened.pathname === "/account/wallet" && (opened.searchParams.has("rewardId") || opened.searchParams.has("deposit"));
           const savedPrize = opened.pathname === "/account/favorites" && (opened.searchParams.has("share") || opened.searchParams.has("item"));
           const shoppingPanel = opened.pathname.startsWith("/items/") && panel === "info" ||
@@ -757,9 +780,8 @@ export function SharedDemoView({
             seen = remote.seq;
             lastSurface = "page";
             localIntent = true;
-          } else if ((opened.pathname.startsWith("/items/") || walletReceipt || savedPrize || isOrdersHandoff(opened)) &&
-              remote.url === sharedDestination(opened.pathname + opened.search + opened.hash)) {
-            reloadedDetail = { opened, view: remote };
+          } else if ((checkoutLinks || opened.pathname.startsWith("/items/") || walletReceipt || savedPrize || isOrdersHandoff(opened)) && remote.url === openedPath) {
+            reloadedDetail = { opened, view: remote, checkoutLinks };
           }
         }
       }
@@ -770,7 +792,7 @@ export function SharedDemoView({
         } else if (url !== original.url) {
           // The tap can precede the first poll and the route can finish after
           // it. Only the exact return from the still-current detail may lead.
-          if (panel === "page" && returnedFromDetail(opened, url, original.url)) {
+          if (panel === "page" && (reloadedDetail.checkoutLinks?.includes(url) || returnedFromDetail(opened, url, original.url))) {
             seen = remote.seq;
             lastUrl = original.url;
             target = null;
@@ -801,7 +823,9 @@ export function SharedDemoView({
             const referring = new URL(document.referrer);
             // Browsers omit the fragment from the referrer.
             referring.hash = new URL(handoff.previous, location.origin).hash;
-            if ((referring.pathname.startsWith("/items/") || isOrdersHandoff(referring)) && returnedFromDetail(referring, url, handoff.previous)) {
+            const checkoutReturn = handoff.checkoutLinks?.includes(url) && referring.origin === location.origin &&
+              sharedDestination(referring.pathname + referring.search + referring.hash) === handoff.previous;
+            if (checkoutReturn || (referring.pathname.startsWith("/items/") || isOrdersHandoff(referring)) && returnedFromDetail(referring, url, handoff.previous)) {
               resumed = true;
               arrived = !!remote && handoff.previous === remote.url && handoff.view.seq === remote.seq &&
                 handoff.view.source === remote.source && state.following && !state.paused && !localReview() && panel === "page";

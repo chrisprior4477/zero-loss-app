@@ -24,7 +24,7 @@ export function CompletedPurchaseReceipt({ title, totalCents, count, cards, slug
     setShowCards(true);
     cardsHeading.current?.focus();
   }
-  return <div className={checkout.page}><div className={checkout.shell}>
+  return <div className={checkout.page} data-demo-checkout-receipt={receipt}><div className={checkout.shell}>
     <AccountSettingsLandingScroll target="purchase-complete" visitKey={receipt} settleAfterNavigation allScreens />
     {notificationReturnHref ? <Link href={notificationReturnHref} className={styles.secondary}>← Back to this notification</Link> : null}
     {transactionReturnHref && <Link href={transactionReturnHref} className={styles.secondary}>← Back to this transaction</Link>}

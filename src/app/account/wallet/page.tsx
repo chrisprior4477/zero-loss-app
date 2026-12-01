@@ -168,7 +168,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
   if (!requestedReward && checkoutSlug && receiptId) {
     const focused = purchasedCards.find(card => card.id === query.card);
     const target = focused ? `checkout-card-${focused.id}` : "checkout-gift-cards";
-    return <div className={checkout.page}><div className={checkout.shell}>
+    return <div className={checkout.page} data-demo-checkout-receipt={receipt?.status === "succeeded" ? receiptId : undefined}><div className={checkout.shell}>
       <AccountSettingsLandingScroll target={target} visitKey={`${receiptId}:${target}`} settleAfterNavigation allScreens />
       <h1 id="checkout-gift-cards" className={cardStyles.title}>Gift Cards &amp; Rewards</h1>
       <section className={`${checkout.ticket} ${checkout.content}`} aria-labelledby="checkout-cards-heading">

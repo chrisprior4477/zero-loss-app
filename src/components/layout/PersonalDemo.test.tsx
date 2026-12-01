@@ -1450,6 +1450,44 @@ test.each([
   } finally { timing.mockRestore(); vi.useRealTimers(); }
 });
 
+const purchaseReceiptId = "342f4ee4-f69b-4e27-910d-d65fae418805";
+const purchaseReceipt = "/account/purchase-options/card-one?receipt=" + purchaseReceiptId;
+const purchasedCard = sharedDestination(`/account/wallet?reward=card-one&rewardId=${issuedCardId}&via=purchase&receipt=${purchaseReceiptId}#reward-pass`)!;
+const checkoutCards = sharedDestination(`/account/wallet?checkout=card-one&receipt=${purchaseReceiptId}&card=${issuedCardId}#checkout-gift-cards`)!;
+
+test.each([
+  [purchaseReceipt, purchasedCard, "navigate", true, false],
+  [purchaseReceipt, purchasedCard, "reload", true, false],
+  [purchasedCard, checkoutCards, "navigate", true, false],
+  [checkoutCards, purchasedCard, "reload", true, false],
+  [purchaseReceipt, purchasedCard, "navigate", false, false],
+  [purchaseReceipt, purchasedCard, "reload", false, false],
+  [purchaseReceipt, purchasedCard, "reload", true, true],
+  [purchasedCard, checkoutCards, "navigate", true, true],
+] as const)("only a displayed checkout link hands off after refresh (%s to %s, %s, displayed %s, friend moved %s)", async (origin, destination, type, displayed, moved) => {
+  const key = "zl-shared-navigation-4827";
+  const original: DemoView = { source: "friend", seq: 21, url: origin, surface: "page", mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockImplementation(async msg => ({ ...msg, seq: 23 }));
+  const room = (view: DemoView) => <SharedDemoView code="4827" canLeadInitially={false} followExistingView following
+    view={view} send={send} paused={false} onShortfall={() => {}} />;
+  history.replaceState({}, "", origin);
+  vi.useFakeTimers();
+  const timing = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "navigate", name: location.href }] as PerformanceNavigationTiming[]);
+  const referrer = vi.spyOn(document, "referrer", "get").mockReturnValue(location.href.split("#")[0]);
+  try {
+    const previous = render(<><div data-demo-checkout-receipt={purchaseReceiptId}><a href={displayed ? destination : "/browse"}>Open gift card</a></div>{room(original)}</>);
+    await act(() => vi.advanceTimersByTimeAsync(350));
+    fireEvent(window, new Event("pagehide"));
+    previous.unmount();
+    history.replaceState({}, "", destination);
+    timing.mockReturnValue([{ type, name: location.origin + (type === "reload" ? origin : destination) }] as PerformanceNavigationTiming[]);
+    render(room(moved ? { ...original, seq: 22, url: "/browse" } : original));
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    if (displayed && !moved) expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: destination, baseSeq: 21 }));
+    else expect(send).not.toHaveBeenCalled();
+  } finally { sessionStorage.removeItem(key); referrer.mockRestore(); timing.mockRestore(); vi.useRealTimers(); }
+});
+
 const guestSelections = {
   share: ["/account/favorites?tab=shared", "/account/favorites?share=11111111-1111-4111-8111-111111111111&tab=shared"],
   item: ["/account/favorites", "/account/favorites?item=nike-court-shot-shoes"],
