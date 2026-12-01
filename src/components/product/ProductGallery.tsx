@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import type { DemoProduct } from "@/lib/catalog/demo-products";
 import { FavoriteButton } from "@/components/ui/FavoriteButton";
 import { DemoOutcomeLetter } from "@/components/catalog/DemoOutcomeLetter";
@@ -13,22 +13,40 @@ import styles from "./product-entry-layout.module.css";
 export function ProductGallery({ gallery, title, slug, signedOutCompact = false, compact = false, productInfo }: Pick<DemoProduct, "gallery" | "title" | "slug"> & { signedOutCompact?: boolean; compact?: boolean; productInfo?: ReactNode }) {
   const [selected, setSelected] = useState(0);
   const personalDemo = usePersonalDemoSession();
+  const choosePhoto = useCallback((index: number) => {
+    setSelected(index);
+    if (!personalDemo || location.pathname !== "/items/" + slug) return;
+    const page = location.pathname + location.search;
+    const saved = history.state?.zeroLossProductPhoto;
+    if (saved?.page !== page || saved.index !== index) {
+      try { history.replaceState({ ...history.state, zeroLossProductPhoto: { page, index } }, ""); }
+      catch { /* The shopper can still change pictures if history is unavailable. */ }
+    }
+  }, [personalDemo, slug]);
+  useLayoutEffect(() => {
+    const saved = history.state?.zeroLossProductPhoto;
+    if (!personalDemo || saved?.page !== location.pathname + location.search) return;
+    if (Number.isInteger(saved.index) && saved.index >= 0 && saved.index < gallery.length) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelected(saved.index);
+    }
+  }, [personalDemo, slug, gallery.length]);
   useEffect(() => {
     if (!personalDemo) return;
     const frame = requestAnimationFrame(() => {
       const index = takeFirstProductChoice("photo");
-      if (index !== undefined && index >= 0 && index < gallery.length) setSelected(index);
+      if (index !== undefined && index >= 0 && index < gallery.length) choosePhoto(index);
     });
     return () => cancelAnimationFrame(frame);
-  }, [personalDemo, gallery.length]);
+  }, [personalDemo, gallery.length, choosePhoto]);
   useEffect(() => {
     const follow = (event: Event) => {
       const match = /^photo:(\d{1,3})$/.exec((event as CustomEvent<string>).detail);
-      if (match && Number(match[1]) < gallery.length) setSelected(Number(match[1]));
+      if (match && Number(match[1]) < gallery.length) choosePhoto(Number(match[1]));
     };
     window.addEventListener("zl-demo-follow-page-detail", follow);
     return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
-  }, [gallery.length]);
+  }, [gallery.length, choosePhoto]);
   const image = gallery[selected];
 
   const picture = <Image
@@ -48,7 +66,7 @@ export function ProductGallery({ gallery, title, slug, signedOutCompact = false,
         </ProductInfoDialog> : picture}
         {compact && !productInfo ? <ProductInfoDialog title={title} className={styles.imageOpen} label={<span className="sr-only">View pictures of {title}</span>}>
           <Image src={image.src} alt={image.alt} width={1000} height={700} className={styles.enlargedImage} />
-          {gallery.length > 1 ? <div className={styles.enlargedThumbs}>{gallery.map((picture, index) => <button key={`${picture.src}-${index}`} type="button" aria-label={`Show enlarged image ${index + 1} of ${gallery.length}`} aria-pressed={selected === index} onClick={() => setSelected(index)}><Image src={picture.src} alt="" fill sizes="70px" className="object-contain p-1" /></button>)}</div> : null}
+          {gallery.length > 1 ? <div className={styles.enlargedThumbs}>{gallery.map((picture, index) => <button key={`${picture.src}-${index}`} type="button" aria-label={`Show enlarged image ${index + 1} of ${gallery.length}`} aria-pressed={selected === index} onClick={() => choosePhoto(index)}><Image src={picture.src} alt="" fill sizes="70px" className="object-contain p-1" /></button>)}</div> : null}
         </ProductInfoDialog> : null}
         <DemoOutcomeLetter product={slug} />
         <FavoriteButton itemName={title} itemHref={`/items/${slug}`} size="large" className={`absolute right-3 top-3 z-10 sm:right-5 sm:top-5 ${compact ? styles.favorite : ""}`} />
@@ -58,7 +76,7 @@ export function ProductGallery({ gallery, title, slug, signedOutCompact = false,
           <button
             key={`${galleryImage.src}-${index}`}
             type="button"
-            onClick={() => { rememberFirstProductChoice("photo", index); setSelected(index); }}
+            onClick={() => { rememberFirstProductChoice("photo", index); choosePhoto(index); }}
             data-demo-photo-choice={index}
             aria-label={`Show image ${index + 1} of ${gallery.length}`}
             aria-pressed={selected === index}

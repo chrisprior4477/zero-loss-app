@@ -8,6 +8,7 @@ import { useDialogBack } from "@/components/account/useDialogBack";
 import { containDialogTab } from "@/components/account/dialog-keyboard";
 import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { rememberFirstProductChoice, takeFirstProductChoice } from "@/lib/personal-demo/first-product-view";
+import { readEntrySelectionMark } from "@/lib/personal-demo/shared-view";
 
 /** Keep complete product information one tap away without expanding the entry card. */
 export function ProductInfoDialog({ title, label, children, className = "", triggerLabel, variant = "default" }: {
@@ -84,7 +85,12 @@ export function ProductInfoDialog({ title, label, children, className = "", trig
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
       if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || link.origin !== location.origin) return;
-      history.replaceState({ ...history.state, zeroLossProductInfoReturn: { title, link: link.getAttribute("href"), page: location.pathname + location.search } }, "");
+      const product = personalDemo ? event.currentTarget.closest("#product-entry-card") : null;
+      const quantityMark = product?.querySelector<HTMLElement>("[data-demo-page-detail]")?.dataset.demoPageDetail;
+      history.replaceState({ ...history.state, zeroLossProductInfoReturn: {
+        title, link: link.getAttribute("href"), page: location.pathname + location.search,
+        quantity: quantityMark ? readEntrySelectionMark(quantityMark)?.quantity : undefined,
+      } }, "");
     }}>
       <div className={variant === "ticket" ? styles.infoTicket : undefined}>
         <button ref={close} type="button" data-demo-close-info={sharedInfo} aria-label={`Close ${title.toLowerCase()}`} className={styles.dialogClose} onClick={() => dialog.current?.close()}>×</button>

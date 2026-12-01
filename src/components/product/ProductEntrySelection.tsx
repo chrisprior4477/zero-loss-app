@@ -5,6 +5,7 @@ import { createContext, useContext, useLayoutEffect, useRef, useState, type Reac
 import { rememberAccountHistoryReturn } from "@/components/account/AccountHistoryReturn";
 import { freeEntryHref } from "@/lib/catalog/product-return";
 import { isEntryQuantity } from "@/lib/entries/quantity";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 
 type Selection = [quantity: number, setQuantity: (quantity: number) => void, invalidDraft: string | null, setInvalidDraft: (draft: string | null) => void];
 const EntrySelection = createContext<{ selection: Selection; maximum: number } | null>(null);
@@ -15,16 +16,21 @@ export function ProductEntrySelection({ slug, initialQuantity, invalidBookmark =
   const maximum = Math.max(1, remaining);
   const [quantity, setQuantity] = useState(initialQuantity);
   const [invalidDraft, setInvalidDraft] = useState<string | null>(invalidBookmark);
+  const personalDemo = usePersonalDemoSession();
   useLayoutEffect(() => {
     // Browser Back restores this specific visit, even when the page is remounted.
-    const { freeEntryDraft } = window.history.state ?? {};
+    const { freeEntryDraft, zeroLossProductInfoReturn } = window.history.state ?? {};
     const current = window.location.pathname + window.location.search;
-    if (invalidBookmark !== null || freeEntryDraft?.slug !== slug || !isEntryQuantity(freeEntryDraft.quantity)) return;
-    if (freeEntryDraft.href ? freeEntryDraft.href !== current : new URLSearchParams(window.location.search).has("quantity")) return;
+    // A guest can arrive with the sheet already open and never edit the field personally.
+    const draft = personalDemo && zeroLossProductInfoReturn?.page === current && isEntryQuantity(zeroLossProductInfoReturn.quantity)
+      ? { slug, quantity: zeroLossProductInfoReturn.quantity, href: current }
+      : freeEntryDraft;
+    if (invalidBookmark !== null || draft?.slug !== slug || !isEntryQuantity(draft.quantity)) return;
+    if (draft.href ? draft.href !== current : new URLSearchParams(window.location.search).has("quantity")) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setQuantity(freeEntryDraft.quantity);
-    if (typeof freeEntryDraft.invalidDraft === "string") setInvalidDraft(freeEntryDraft.invalidDraft);
-  }, [slug, invalidBookmark]);
+    setQuantity(draft.quantity);
+    if (typeof draft.invalidDraft === "string") setInvalidDraft(draft.invalidDraft);
+  }, [slug, invalidBookmark, personalDemo]);
   return <EntrySelection.Provider value={{ maximum, selection: [quantity, next => {
     setQuantity(next);
     try { window.history.replaceState({ ...window.history.state, freeEntryDraft: { slug, quantity: next, href: window.location.pathname + window.location.search } }, ""); }
