@@ -89,6 +89,20 @@ test.each(["", "#security-controls"])("normal phone arrivals land on the filters
   expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 508, behavior: "instant" });
 });
 
+test("a repeated offer section opens the visible rail and preserves the browser history entry", () => {
+  const rail = "purchase-option-rail";
+  const { container, flush, scrollTo } = setup({ path: "/account/purchase-options/test-prize", hash: ("#" + rail).repeat(4) });
+  container.querySelector<HTMLElement>("#security-controls")!.id = rail;
+  history.replaceState({ previous: "transaction" }, "");
+  const length = history.length;
+  render(<AccountSettingsLandingScroll target={rail} restrictToTargetHash allScreens />);
+  flush();
+  expect(location.hash).toBe("#" + rail);
+  expect(history.state).toEqual({ previous: "transaction" });
+  expect(history.length).toBe(length);
+  expect(scrollTo).toHaveBeenCalledWith({ top: 908, behavior: "instant" });
+});
+
 test("the phone landing override leaves tablet and desktop scrolling to the browser", () => {
   const { scrollTo, flush } = setup({ mobile: false, hash: "#security-controls" });
   render(<AccountSettingsLandingScroll target="account-settings-sections" landingAlias="security-controls" />);

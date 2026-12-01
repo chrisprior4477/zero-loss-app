@@ -57,6 +57,12 @@ export function AccountSettingsLandingScroll({ target, initialTarget, landingAli
     };
     const reveal = (id = window.location.hash.slice(1)) => {
       if (disposed) return;
+      if (restrictToTargetHash && id.startsWith(target + "#") && id.split("#").every(part => part === target) &&
+          window.location.hash === "#" + id && document.getElementById(target)) {
+        window.history.replaceState(window.history.state, "", "#" + target);
+        id = target;
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      }
       if (skipForHash && window.location.hash === `#${skipForHash}` || restrictToTargetHash && id !== target && id !== landingAlias) {
         interrupted = true;
         cancel();

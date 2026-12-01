@@ -261,6 +261,7 @@ export function sharedDestination(input: string): string | null {
   }
   result.searchParams.sort();
   if (/^#[a-z][a-z0-9_-]{0,90}$/.test(url.hash)) result.hash = url.hash;
+  if (url.pathname.startsWith("/account/purchase-options/") && /^(?:#purchase-option-rail){2,}$/.test(url.hash)) result.hash = "#purchase-option-rail";
   if (wallet && result.searchParams.has("deposit") && /^(?:#purchase-deposit){2,}$/.test(url.hash)) result.hash = "#purchase-deposit";
   // The editor is private. Friends stay at the list the visitor opened it from.
   if (wallet && /^#wallet-edit-card\/demo_card_[0-9]{4}$/.test(url.hash)) result.hash = "#payment-methods";

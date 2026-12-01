@@ -137,6 +137,12 @@ describe("shopping views shared between demo devices", () => {
       expect(sharedDestination("/browse?" + key + "=" + id)).toBe("/browse");
     }
   });
+  it("keeps the offer landing when navigation repeats its section name", () => {
+    const offer = "/account/purchase-options/test-prize";
+    const rail = "#purchase-option-rail";
+    expect(sharedDestination(offer + rail.repeat(4))).toBe(offer + rail);
+    expect(sharedDestination(offer + rail + "#different")).toBe(offer);
+  });
   it("accepts committed shared selections only for the corresponding screen", () => {
     const source = "acde0000-0000-4000-8000-000000000001";
     const packet = { code: "0007", source, x: 0, y: 0, mark: "", surface: "page" };
