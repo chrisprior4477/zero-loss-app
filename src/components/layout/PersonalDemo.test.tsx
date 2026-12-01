@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import Link from "next/link";
 import { PersonalDemo } from "./PersonalDemo";
 import { SharedDemoView } from "./SharedDemoView";
-import { DEMO_FUNDING_CONTINUATION, entrySelectionMark, SHARED_ENTRY_SELECTION, SHARED_SHOPPING_DESTINATION, type DemoView } from "@/lib/personal-demo/shared-view";
+import { DEMO_FUNDING_CONTINUATION, entrySelectionMark, SHARED_ENTRY_SELECTION, SHARED_SHOPPING_DESTINATION, sharedDestination, type DemoView } from "@/lib/personal-demo/shared-view";
 import { resumeIncoming, watchIncomingInvitations } from "@/lib/personal-demo/incoming-invite";
 
 const { router } = vi.hoisted(() => ({ router: { refresh: vi.fn(), replace: vi.fn(), push: vi.fn() } }));
@@ -1361,6 +1361,37 @@ test.each(["reload", "different page", "other wallet", "new visit", "private dra
     navigation.mockRestore();
     vi.useRealTimers();
   }
+});
+
+const issuedOrderList = "/account/orders?filter=fulfilled#fulfillment-records";
+const orderPaymentHistory = sharedDestination("/account/wallet?view=history&panel=transactions&fromOrders=1&orderFilter=fulfilled#transactions")!;
+
+test.each([
+  [issuedOrderList, orderPaymentHistory, false, false, true],
+  [issuedOrderList, orderPaymentHistory, true, false, true],
+  [orderPaymentHistory, issuedOrderList, false, false, true],
+  [orderPaymentHistory, issuedOrderList, true, false, true],
+  [issuedOrderList, orderPaymentHistory, true, true, false],
+  [orderPaymentHistory, "/account/orders?filter=exceptions#fulfillment-records", true, false, false],
+] as const)("a first tap after reloading orders or wallet history follows the same list (%s to %s, late %s, friend moved %s)", async (source, destination, late, moved, shouldFollow) => {
+  history.replaceState({}, "", late ? source : destination);
+  vi.useFakeTimers();
+  const timing = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "reload", name: location.origin + source }] as PerformanceNavigationTiming[]);
+  const room: DemoView = { source: "friend", seq: 12, url: source, surface: "page", mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 13 }));
+  const view = (snapshot: DemoView) => <SharedDemoView code="4827" canLeadInitially={false} followExistingView following
+    view={snapshot} send={send} paused={false} onShortfall={() => {}} />;
+  try {
+    const page = render(view(room));
+    if (late) {
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      history.replaceState({}, "", destination);
+      if (moved) page.rerender(view({ ...room, seq: 13, url: "/browse" }));
+    }
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    if (shouldFollow) expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: destination, baseSeq: 12 }));
+    else expect(send).not.toHaveBeenCalled();
+  } finally { timing.mockRestore(); vi.useRealTimers(); }
 });
 
 const guestSelections = {

@@ -35,6 +35,8 @@ import { clearPageChoice } from "@/lib/personal-demo/page-choice";
 import { CARD_SAVE_CONFIRMED } from "@/lib/payments/card-save-review";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { followLedgerLink, transactionOriginHref } from "@/lib/wallet/ledger-return";
+import { walletTransactionListHref } from "@/lib/account/activity";
+import { fulfillmentFilter, fulfillmentHref } from "@/lib/account/fulfillment";
 import styles from "./personal-demo.module.css";
 
 // Only these read-only disclosures can open on the other screen. Every
@@ -181,8 +183,22 @@ function samePublishedView(message: ViewMessage | null, view: DemoView) {
     view.mark === message.mark && view.x === message.x && view.y === message.y;
 }
 
+function linkedOrdersAndHistoryPage(opened: URL): string | null {
+  const orders = opened.pathname === "/account/orders";
+  if (!orders && (opened.pathname !== "/account/wallet" || opened.searchParams.get("fromOrders") !== "1")) return null;
+  const filter = fulfillmentFilter(opened.searchParams.get(orders ? "filter" : "orderFilter"));
+  const list = fulfillmentHref(undefined, filter);
+  const history = walletTransactionListHref(filter);
+  const source = sharedDestination(opened.pathname + opened.search + opened.hash);
+  if (orders && (source === "/account/orders" || source === sharedDestination(list))) return sharedDestination(history);
+  if (!orders && source === sharedDestination(history)) return sharedDestination(list);
+  return null;
+}
+
 function returnedFromDetail(opened: URL, current: string, room: string) {
   if (opened.origin !== location.origin || sharedDestination(opened.pathname + opened.search + opened.hash) !== room) return false;
+  const ordersHandoff = linkedOrdersAndHistoryPage(opened);
+  if (ordersHandoff) return current === ordersHandoff;
   if (opened.pathname === "/account/favorites") {
     if (opened.searchParams.get("tab") === "shared" && opened.searchParams.has("share")) {
       return current === savedShareHref(undefined, opened.searchParams.get("view") === "declined" ? "declined" : "available");
@@ -755,7 +771,7 @@ export function SharedDemoView({
             seen = remote.seq;
             lastSurface = "page";
             localIntent = true;
-          } else if ((opened.pathname.startsWith("/items/") || walletReceipt || savedPrize) &&
+          } else if ((opened.pathname.startsWith("/items/") || walletReceipt || savedPrize || linkedOrdersAndHistoryPage(opened)) &&
               remote.url === sharedDestination(opened.pathname + opened.search + opened.hash)) {
             reloadedDetail = { opened, view: remote };
           }
