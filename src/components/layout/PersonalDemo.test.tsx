@@ -450,6 +450,48 @@ test.each([
   } finally { sessionStorage.removeItem(key); visible.mockRestore(); navigation.mockRestore(); vi.useRealTimers(); }
 });
 
+test.each(["close", "escape", "back", "enter"])("dismissing a focused retailer picker with %s follows the friend's chosen results", async action => {
+  const url = "/browse?q=Sony", chosen = "/browse?q=Sony&retailer=Publix#search-results";
+  history.replaceState({}, "", url);
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+  const capture = vi.spyOn(document, "addEventListener");
+  const visible = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+  const send = vi.fn();
+  const start: DemoView = { seq: 5, source: "friend", surface: "retailers", detail: "retailers:all", url, mark: "", x: 500, y: 500 };
+  const next: DemoView = { ...start, seq: 6, url: chosen, surface: "page", detail: undefined };
+  const tree = (room: DemoView, open: boolean) => <>
+    <button data-browse-categories aria-expanded={open}>Categories</button>
+    {open && <dialog open>
+      <input type="search" /><button aria-label="Close browse options">×</button>
+      <button data-demo-picker-mode="retailers" aria-pressed="true">Retailers</button><div data-demo-retailer-results="retailers:all" />
+    </dialog>}
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={room} />
+  </>;
+  function trusted(type: string, target: Element, values = {}) {
+    const listener = capture.mock.calls.find(([name, , options]) => name === type && options === true)?.[1];
+    if (typeof listener !== "function") throw Error("Expected document listener for " + type);
+    listener.call(document, { type, isTrusted: true, target, ...values } as unknown as Event);
+  }
+  try {
+    const page = render(tree(start, true));
+    const input = screen.getByRole("searchbox"), close = screen.getByRole("button", { name: "Close browse options" });
+    input.focus();
+    trusted("input", input);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    page.rerender(tree(next, true));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(router.push).not.toHaveBeenCalled();
+    if (action === "close") trusted("click", close, { button: 0 });
+    else if (action === "back") fireEvent.popState(window);
+    else trusted("keydown", action === "escape" ? input : close, { key: action === "escape" ? "Escape" : "Enter" });
+    input.blur();
+    page.rerender(tree(next, false));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(router.push).toHaveBeenCalledWith(chosen);
+    expect(send).not.toHaveBeenCalled();
+  } finally { visible.mockRestore(); capture.mockRestore(); vi.useRealTimers(); }
+});
+
 test.each([
   ["reward", false, false], ["reward", false, true], ["reward", true, true],
   ["deposit", false, false], ["deposit", false, true], ["deposit", true, true],

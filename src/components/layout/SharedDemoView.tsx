@@ -323,8 +323,8 @@ export function SharedDemoView({
     let target: DemoView | null = null,
       navigating = "",
       navigateStarted = 0;
-    // A private dialog and its dismissal share the shopping page's URL.
-    // Its Back event must not discard a friend's view waiting on that page.
+    // A private review or focused browse editor can hold a friend's next
+    // page. Closing it should release that page, including on browser Back.
     let reviewPage: string | null = null;
     let pickerOpenStarted = 0;
     let waitingSince = 0;
@@ -427,6 +427,9 @@ export function SharedDemoView({
       packedEdits = false;
       void flush();
     }
+    function waitingBehindBrowsePicker() {
+      return target && location.pathname === "/browse" && reviewPage === here() && target.url !== reviewPage;
+    }
     function click(event: MouseEvent) {
       if (
         !event.isTrusted || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
@@ -436,6 +439,7 @@ export function SharedDemoView({
         return;
       const el = event.target.closest<HTMLElement>(targets);
       if (!el) return;
+      if (el.matches('dialog[open] button[aria-label="Close browse options"]') && waitingBehindBrowsePicker()) return;
       // The first + opens a private explanation. Only accepting it changes the count.
       if (location.pathname.startsWith("/items/") && el.matches('fieldset[data-demo-page-detail] button[aria-haspopup="dialog"]')) return;
       cardReceiptUntil = 0;
@@ -610,6 +614,9 @@ export function SharedDemoView({
       back();
     }
     function key(event: KeyboardEvent) {
+      if (event.target instanceof Element && waitingBehindBrowsePicker() &&
+          (event.key === "Escape" && event.target.closest("dialog[open]") ||
+           event.key === "Enter" && event.target.closest('button[aria-label="Close browse options"]'))) return;
       if (!localReview() && event.isTrusted && (event.key === "Escape" || event.key === "Enter")) back();
     }
     function edit(event: Event) {
@@ -872,12 +879,15 @@ export function SharedDemoView({
       const purchaseSnapshot = target?.surface === "page" && target.url.startsWith("/account/purchase-options/") && target.detail?.startsWith("pc1:");
       const sameCheckout = purchaseSnapshot && target?.url === url;
       const reviewing = localReview();
-      if (target && reviewing && !sameCheckout) reviewPage = url;
+      const editing = editingField === document.activeElement ? editingField : null;
+      const editingPicker = editing && (panel === "filters" || panel === "categories" || panel === "retailers") &&
+        editing.closest("dialog[open]:not([data-demo-refine])");
+      if (target && (reviewing && !sameCheckout || editingPicker && target.url !== url)) reviewPage = url;
       if (
         !target ||
         !state.following ||
         state.paused || (reviewing && (!sameCheckout || Boolean(document.querySelector(privateDialog)))) ||
-        (editingField && editingField === document.activeElement) ||
+        editing ||
         (Date.now() < cardReceiptUntil && location.pathname === "/account/wallet") ||
         (isAccountRefreshHeld() && !sameCheckout)
       ) {
