@@ -119,6 +119,13 @@ test("saved decline links render the modern checkout with the compact confirmati
   expect(page.props.initialBalance).toBe(10000);
 });
 
+test("refreshing an active undo window keeps the private review on the device that opened it", async () => {
+  getAccountContext.mockResolvedValue({ userId: "owner", wallet: { scope: "demo" },
+    activity: { source: "stored", activity: [{ ...open, completionOptionStatus: "declined" }] } });
+  const page = await PurchaseOptionsPage({ params: Promise.resolve({ slug }), searchParams: Promise.resolve({ option: open.entryId, decline: "undo" }) });
+  expect(page.props["data-demo-review"]).toBe(true);
+});
+
 test("refreshing an exact receipt after the final offer sells shows the authoritative amount and gift card", async () => {
   const receipt = "33333333-3333-4333-8333-333333333333";
   const card = { ...paid, rewardKind: "digital", rewardStatus: "ready" };

@@ -740,6 +740,25 @@ test.each(["succeeded", "pending", "elsewhere"])("shared funding follows only th
   } finally { vi.useRealTimers(); }
 });
 
+test.each(["arrived", "cancelled", "other ticket"])("reviving a declined ticket shares only the saved return (%s)", async outcome => {
+  const offer = "/account/purchase-options/dunkin?fromUpdates=1&option=ent_11111111111111111111111111111111&updateCategory=options";
+  history.replaceState({}, "", "/account/declined-offers?offer=11111111-1111-4111-8111-111111111111");
+  const send = vi.fn().mockResolvedValue(null);
+  vi.useFakeTimers();
+  try {
+    render(<SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} view={null} send={send} onShortfall={() => {}} />);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    window.dispatchEvent(new CustomEvent("zl-demo-revive-continuation", { detail: offer }));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(send).not.toHaveBeenCalled();
+    if (outcome === "cancelled") window.dispatchEvent(new CustomEvent("zl-demo-revive-continuation", { detail: null }));
+    history.replaceState({}, "", outcome === "other ticket" ? offer.replace("ent_1", "ent_2") : offer);
+    await act(() => vi.advanceTimersByTimeAsync(220));
+    if (outcome === "arrived") expect(send).toHaveBeenCalledWith(expect.objectContaining({ url: offer, surface: "page" }));
+    else expect(send).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
 test.each(["delayed", "lost"])("an exact room snapshot releases the next shopping page when the first reply is %s", async reply => {
   vi.useFakeTimers();
   history.replaceState({}, "", "/browse?q=books");

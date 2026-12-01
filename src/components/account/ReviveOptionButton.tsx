@@ -4,19 +4,26 @@ import { useActionState, useCallback, useEffect, useRef, useState } from "react"
 import { unstable_rethrow } from "next/navigation";
 import { readDeclineForRevival, revivePurchaseOption, type PurchaseOptionActionState } from "@/lib/account/lifecycle-actions";
 import { restoreDialogTrigger } from "./dialog-keyboard";
+import { DEMO_REVIVE_CONTINUATION } from "@/lib/personal-demo/shared-view";
 import { PurchaseDialog } from "./PurchaseCheckoutDialog";
 import styles from "./my-activity.module.css";
 import dialogStyles from "./decline-purchase-offers.module.css";
 
 const initialState: PurchaseOptionActionState = { status: "idle" };
 
-export function ReviveOptionButton({ optionId, ticketLabel, productTitle, expiresAt, statusHref = "/account/entries?filter=completion" }: {
-  optionId: string; ticketLabel: string; productTitle: string; expiresAt: string | null; statusHref?: string;
+export function ReviveOptionButton({ optionId, ticketLabel, productTitle, expiresAt, statusHref = "/account/entries?filter=completion", revivedHref }: {
+  optionId: string; ticketLabel: string; productTitle: string; expiresAt: string | null; statusHref?: string; revivedHref?: string;
 }) {
   const [state, action, pending] = useActionState(async (previous: PurchaseOptionActionState, data: FormData): Promise<PurchaseOptionActionState> => {
-    try { return await revivePurchaseOption(previous, data); }
+    if (revivedHref) window.dispatchEvent(new CustomEvent(DEMO_REVIVE_CONTINUATION, { detail: revivedHref }));
+    try {
+      const result = await revivePurchaseOption(previous, data);
+      if (revivedHref && result.status !== "succeeded") window.dispatchEvent(new CustomEvent(DEMO_REVIVE_CONTINUATION, { detail: null }));
+      return result;
+    }
     catch (error) {
       unstable_rethrow(error);
+      if (revivedHref) window.dispatchEvent(new CustomEvent(DEMO_REVIVE_CONTINUATION, { detail: null }));
       return { status: "error", recovery: "check", message: "We couldn’t confirm whether this offer was revived. Check its saved status before trying again." };
     }
   }, initialState);

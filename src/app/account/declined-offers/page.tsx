@@ -163,6 +163,7 @@ export default async function DeclinedOffersPage({ searchParams }: { searchParam
                     initialReminderStatus={reminderStatus.get(optionId) ?? null}
                     canRequestReminder={remindersAvailable && account.emailConfirmed} statusHref={statusHref} />
                   <ReviveOptionButton optionId={optionId} ticketLabel={ticketLabel} productTitle={offer.title} expiresAt={expiresAt}
+                    revivedHref={offer.entryId ? fromHeader(`/account/purchase-options/${encodeURIComponent(slug)}?option=${encodeURIComponent(offer.entryId)}`) : undefined}
                     statusHref={statusHref} />
                 </article>;
               })}

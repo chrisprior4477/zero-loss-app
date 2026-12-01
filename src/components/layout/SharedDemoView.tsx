@@ -11,6 +11,7 @@ import {
   entrySelectionMark,
   isPostcardView,
   DEMO_FUNDING_CONTINUATION,
+  DEMO_REVIVE_CONTINUATION,
   mobileWeeklyReceiptPath,
   SHARED_FUNDING_SHORTFALL,
   SHARED_PURCHASE_RESULT,
@@ -310,7 +311,7 @@ export function SharedDemoView({
     const cardSaved = () => { cardReceiptUntil = Date.now() + 6000; };
     let revealedMethodsSeq = -1;
     let leavingFor: string | null = null;
-    let fundingReturn: { from: string; to: string } | null = null;
+    let accountReturn: { from: string; to: string } | null = null;
     let explicitDestination: ViewMessage | null = null;
     let explicitOrigin: string | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -496,17 +497,20 @@ export function SharedDemoView({
       const url = submittedShoppingPage(event);
       if (url && latest.current.following) announceShoppingDestination(url);
     }
-    function expectFundingReturn(event: Event) {
+    function expectAccountReturn(event: Event) {
+      const revival = event.type === DEMO_REVIVE_CONTINUATION;
+      if (location.pathname !== (revival ? "/account/declined-offers" : "/account/wallet")) return;
       const href = (event as CustomEvent<string | null>).detail;
-      if (fundingReturn && leavingFor === fundingReturn.to) leavingFor = null;
-      fundingReturn = null;
-      if (!latest.current.following || location.pathname !== "/account/wallet" || typeof href !== "string") return;
+      if (accountReturn && leavingFor === accountReturn.to) leavingFor = null;
+      accountReturn = null;
+      if (!latest.current.following || typeof href !== "string") return;
       const from = here();
       const to = sharedDestination(href);
       if (!from || !to || !/^\/(?:items\/|account\/(?:entries(?:[/?]|$)|purchase-options\/))/.test(to)) return;
+      if (revival && (!to.startsWith("/account/purchase-options/") || !/^ent_[a-f0-9]{32}$/.test(new URL(to, location.origin).searchParams.get("option") ?? ""))) return;
       // The server may redirect the whole document. Announce only the destination
       // the customer actually reaches, after their own confirmation has finished.
-      fundingReturn = { from, to };
+      accountReturn = { from, to };
       leavingFor = to;
     }
     function announceShoppingDestination(url: string) {
@@ -531,7 +535,7 @@ export function SharedDemoView({
       localIntent = false;
       target = pendingTap = lastPulse = null;
       navigating = "";
-      publish(url, "page", null);
+      publish(url, "page", null, undefined, true);
     }
     function back(event?: Event) {
       if (event && (isDialogHistoryReturn(event) || (target && reviewPage && reviewPage === here()) || (mirroredClose && mirroredClose.url === here() &&
@@ -650,9 +654,9 @@ export function SharedDemoView({
       }
       lastRemote = remote;
       if (state.view && conflict && state.view.seq >= conflict.seq) conflict = null;
-      if (fundingReturn && url !== fundingReturn.from) {
-        const arrived = url === fundingReturn.to;
-        fundingReturn = null;
+      if (accountReturn && url !== accountReturn.from) {
+        const arrived = url === accountReturn.to;
+        accountReturn = null;
         if (arrived && state.following && !state.paused) announceShoppingDestination(url);
       }
       if (!initialized) {
@@ -968,7 +972,8 @@ export function SharedDemoView({
     window.addEventListener("zl-demo-page-detail-edited", pageDetailEdited);
     window.addEventListener(SHARED_PURCHASE_RESULT, committedPurchaseResult);
     window.addEventListener(SHARED_SHOPPING_DESTINATION, openShoppingDestination);
-    window.addEventListener(DEMO_FUNDING_CONTINUATION, expectFundingReturn);
+    window.addEventListener(DEMO_FUNDING_CONTINUATION, expectAccountReturn);
+    window.addEventListener(DEMO_REVIVE_CONTINUATION, expectAccountReturn);
     window.addEventListener(PRODUCT_SHARE_EVENT, openedPrivateShare);
     window.addEventListener("zl-demo-funding-review", fundingReview);
     window.addEventListener(CARD_SAVE_CONFIRMED, cardSaved);
@@ -991,7 +996,8 @@ export function SharedDemoView({
       window.removeEventListener("zl-demo-page-detail-edited", pageDetailEdited);
       window.removeEventListener(SHARED_PURCHASE_RESULT, committedPurchaseResult);
       window.removeEventListener(SHARED_SHOPPING_DESTINATION, openShoppingDestination);
-      window.removeEventListener(DEMO_FUNDING_CONTINUATION, expectFundingReturn);
+      window.removeEventListener(DEMO_FUNDING_CONTINUATION, expectAccountReturn);
+      window.removeEventListener(DEMO_REVIVE_CONTINUATION, expectAccountReturn);
       window.removeEventListener(PRODUCT_SHARE_EVENT, openedPrivateShare);
       window.removeEventListener("zl-demo-funding-review", fundingReview);
       window.removeEventListener(CARD_SAVE_CONFIRMED, cardSaved);

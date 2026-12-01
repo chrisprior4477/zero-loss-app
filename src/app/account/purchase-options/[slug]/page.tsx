@@ -154,7 +154,7 @@ export default async function PurchaseOptionsPage({ params, searchParams }: { pa
     .sort((left, right) => (left.enteredAt ?? "").localeCompare(right.enteredAt ?? "") || (left.entryId ?? "").localeCompare(right.entryId ?? ""));
   if (decline === "undo" && account.wallet?.scope === "demo" && isPreviewDataEnvironment()) {
     const item = options[0] ?? activity.find(ticket => ticket.slug === slug && ticket.completionOptionStatus === "declined");
-    if (item) return <div className={styles.page}><section className={styles.shell}>
+    if (item) return <div className={styles.page} data-demo-review><section className={styles.shell}>
       <h1>Check your declined offers</h1>
       <Link href={keepOrigin(prizePath)}>View purchase options</Link>
       {originLinks}
