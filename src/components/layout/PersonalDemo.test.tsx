@@ -1635,6 +1635,37 @@ test.each(["reload", "different page", "other wallet", "new visit", "private dra
   }
 });
 
+test.each([
+  ["/", "/items/samsung-m70h-tv?from=%2F%3Fending-prize%3Dsamsung-m70h-tv%23ending-soon", false],
+  ["/", "/browse?category=groceries", false],
+  ["/browse?category=groceries", "/items/publix-100-gift-card", false],
+  ["/", "/browse?category=groceries", true],
+] as const)("a displayed shopping link opened before scripts load follows the room (%s to %s, newer choice %s)", async (source, href, moved) => {
+  const key = "zl-shared-navigation-4827";
+  const destination = sharedDestination(href)!;
+  history.replaceState({}, "", source);
+  vi.useFakeTimers();
+  const timing = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "navigate", name: location.origin + href }] as PerformanceNavigationTiming[]);
+  const referrer = vi.spyOn(document, "referrer", "get").mockReturnValue(location.origin + source);
+  const first: DemoView = { source: "friend", seq: 12, url: source, surface: "page", mark: "", x: 0, y: 0 };
+  const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 14 }));
+  const view = (room: DemoView) => <SharedDemoView code="4827" canLeadInitially={false} followExistingView following view={room}
+    send={send} paused={false} onShortfall={() => {}} />;
+  try {
+    const old = render(<><main><a href={href}>Shop</a></main>{view(first)}</>);
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    fireEvent(window, new Event("pagehide"));
+    old.unmount();
+    history.replaceState({}, "", href);
+    render(view(moved ? { ...first, seq: 13, url: "/browse?category=electronics" } : first));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    if (moved) {
+      expect(send).not.toHaveBeenCalled();
+      expect(router.push).toHaveBeenCalledWith("/browse?category=electronics");
+    } else expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: destination, baseSeq: first.seq }));
+  } finally { sessionStorage.removeItem(key); timing.mockRestore(); referrer.mockRestore(); vi.useRealTimers(); }
+});
+
 const issuedOrderList = "/account/orders?filter=fulfilled#fulfillment-records";
 const orderPaymentHistory = sharedDestination("/account/wallet?view=history&panel=transactions&fromOrders=1&orderFilter=fulfilled#transactions")!;
 const issuedCardId = "11111111-1111-4111-8111-111111111111";

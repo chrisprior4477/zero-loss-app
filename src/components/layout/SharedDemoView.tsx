@@ -257,6 +257,14 @@ function displayedCheckoutLinks() {
 
 function displayedHandoffLinks() {
   const links = new Set(displayedCheckoutLinks());
+  // A visible catalog link can open a new document before the shared click listener is ready.
+  if (location.pathname === "/" || location.pathname === "/browse") {
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('main a[href^="/items/"], main a[href^="/browse"]')) {
+      if (link.origin !== location.origin || !(link.pathname === "/browse" || /^\/items\/[a-z0-9-]+$/.test(link.pathname))) continue;
+      const destination = sharedDestination(link.pathname + link.search + link.hash);
+      if (destination) links.add(destination);
+    }
+  }
   for (const link of document.querySelectorAll<HTMLAnchorElement>("#footer a[href], a[data-demo-journey-link][href]")) {
     const url = new URL(link.href);
     if (url.origin !== location.origin) continue;
