@@ -319,6 +319,61 @@ test("a friend's expired link waits for the current device decision", async () =
   } finally { clock.mockRestore(); }
 });
 
+test.each(["active", "ended", "same room"])("reloading a device decision with a %s invitation keeps the decision available", async link => {
+  history.replaceState({}, "", "/#demo-invite=" + "c".repeat(64) + "." + "e".repeat(64));
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let pending: string | null = "aaaaaaa1-1111-4111-8111-111111111111";
+  let inspections = 0;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const { action } = JSON.parse(String(init.body));
+    if (action === "inspect") {
+      inspections++;
+      return link === "ended" ? Response.json({ inviteEnded: true }, { status: 410 })
+        : Response.json({ sharedCode: link === "same room" ? "4827" : "2222" });
+    }
+    if (action === "deny") pending = null;
+    return Response.json({ code: "4827", guest: false, guests: 0, balance: 0, pending });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  await waitFor(() => expect(inspections).toBeGreaterThan(0));
+  fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+  const after = link === "active" ? "Join demo 2222?" : link === "ended" ? "Your friend’s shared demo has ended" : "Demo tools";
+  await screen.findByRole("heading", { name: after });
+  if (link === "same room") expect(location.hash).toBe("");
+  else {
+    fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+    expect(location.hash).toBe("");
+  }
+});
+
+test("a brief loss of connection keeps the host's device decision open above their invitation", async () => {
+  history.replaceState({}, "", "/#demo-invite=" + "c".repeat(64) + "." + "f".repeat(64));
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let pending: string | null = null;
+  let offline = false;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (offline) throw new TypeError("Failed to fetch");
+    const { action } = JSON.parse(String(init.body));
+    if (action === "inspect") return Response.json({ sharedCode: "2222" });
+    if (action === "deny") pending = null;
+    return Response.json({ code: "4827", guest: false, guests: 0, balance: 0, pending });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("heading", { name: "Join demo 2222?" });
+  pending = "aaaaaaa1-1111-4111-8111-111111111111";
+  fireEvent(window, new Event("focus"));
+  await screen.findByRole("button", { name: "Connect device" });
+  offline = true;
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
+  offline = false;
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+  await screen.findByRole("heading", { name: "Join demo 2222?" });
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+});
+
 test("an old approval error clears when the next device is waiting", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   let pending = "aaaaaaa1-1111-4111-8111-111111111111";

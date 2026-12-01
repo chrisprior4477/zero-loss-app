@@ -446,12 +446,22 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       setMessage("");
     }
   });
+  const reportReadError = useEffectEvent((failure: unknown, initial: boolean) => {
+    // A background invitation lookup can retry while the owner decides whether to connect a device.
+    if (panel === "approve" || (!initial && !incomingToken.current)) return;
+    setError(failure instanceof Error ? failure.message : "Couldn’t reach your demo.");
+    if (incomingToken.current) setPanel("opening");
+    else if (!setupErrorDismissed.current) setPanel("menu");
+  });
   useEffect(() => {
     if (registered || authPage || inviteOnly && !linkInAddress() && !incomingToken.current && !resumeIncoming()) return;
+    function showInvitation(next: "opening" | "join" | "invite-ended" | "", rechecking = false) {
+      setPanel(old => old === "approve" || (rechecking && old !== "opening") ? old : next);
+    }
     if (linkInAddress()) rememberIncoming(linkInAddress());
     incomingToken.current = linkInAddress() || incomingToken.current || resumeIncoming();
     restoreIncomingAddress(incomingToken.current);
-    if (linkInAddress() && !invite.current) setPanel("opening");
+    if (linkInAddress() && !invite.current) showInvitation("opening");
     let live = true,
       timer: ReturnType<typeof setTimeout>,
       checking = false;
@@ -464,7 +474,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         let data = await (initial ? startDemo() : command("state"));
         if (data.missing) data = await startDemo();
         if (!live || epoch !== version.current || data.registered || !data.code) return;
-        if (linkInAddress() && !current.current) setPanel("opening");
+        if (linkInAddress() && !current.current) showInvitation("opening");
         const first = !current.current;
         if (first && !incomingToken.current) setError("");
         reconcileSharingPanel(data);
@@ -493,7 +503,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             if (e instanceof InviteEnded) {
               invite.current = token;
               invitationPanel.current = "invite-ended";
-              setPanel(old => checkingOpenInvite && old === "approve" ? old : "invite-ended");
+              showInvitation("invite-ended");
               setError("");
               return null;
             }
@@ -511,23 +521,19 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
               if (!data.guest && (data.guests > 0 || data.paired)) setResumedRoom(data.code);
               incomingToken.current = "";
               finishLink();
-              setPanel("");
+              showInvitation("");
               if (!hasDemoAccount) router.refresh();
             } else {
               invitationPanel.current = "join";
               setOffer(offered.sharedCode ?? "");
-              setPanel(old => !checkingOpenInvite || old === "opening" ? "join" : old);
+              showInvitation("join", checkingOpenInvite);
             }
           }
         }
       } catch (e) {
         if (!live || epoch !== version.current) return;
         if (live && epoch === version.current) setConnectionPaused(true);
-        if (initial || incomingToken.current) {
-          setError(e instanceof Error ? e.message : "Couldn’t reach your demo.");
-          if (incomingToken.current) setPanel("opening");
-          else if (!setupErrorDismissed.current) setPanel("menu");
-        }
+        reportReadError(e, initial);
       } finally {
         checking = false;
         if (live) setRetryPending(false);
@@ -571,7 +577,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       }
       rememberIncoming(token);
       incomingToken.current = token;
-      if (token && invite.current !== token) setPanel("opening");
+      if (token && invite.current !== token) showInvitation("opening");
       onFocus();
     };
     window.addEventListener("popstate", onHashChange);
