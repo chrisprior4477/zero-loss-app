@@ -69,20 +69,23 @@ test("partial declines retain an undo for only the IDs actually saved", async ()
   expect(mocks.close).not.toHaveBeenCalled();
 });
 
-test("reloading during Undo restores the original receipts even when no offers remain", async () => {
+test.each([false, true])("reloading during Undo restores the original receipts and exact alert selection (%s)", async fromAlert => {
   saved();
-  window.history.replaceState(null, "", `/account/purchase-options/${item.slug}`);
+  const optionPath = `/account/purchase-options/${item.slug}`;
+  const selector = fromAlert ? "?option=ent_11111111111111111111111111111111&fromUpdates=1&updateCategory=options" : "";
+  window.history.replaceState(null, "", optionPath + selector);
   try {
     const original = render(<DeclinePurchaseOffersDialog item={item} ownerId="demo" offeredOptionIds={ids} onClose={mocks.close} />);
     fireEvent.click(screen.getByRole("button", { name: "Decline 2 offers" }));
     await screen.findByRole("button", { name: "Undo decline" });
-    expect(window.location.search).toBe("?decline=undo");
+    expect(window.location.search).toBe(selector ? selector + "&decline=undo" : "?decline=undo");
     original.unmount();
     mocks.undo.mockResolvedValue({ status: "succeeded", optionIds: ids, message: "Restored." });
     render(<DeclinePurchaseOffersDialog item={item} ownerId="demo" offeredOptionIds={[]} recovering onClose={mocks.close} />);
     fireEvent.click(await screen.findByRole("button", { name: "Undo decline" }));
     await waitFor(() => expect(mocks.close).toHaveBeenCalledOnce());
     expect(mocks.undo).toHaveBeenCalledExactlyOnceWith(receipts);
+    expect(mocks.router.replace).toHaveBeenCalledWith(optionPath + selector, { scroll: false });
   } finally {
     sessionStorage.clear();
     window.history.replaceState(null, "", "/");
@@ -99,6 +102,24 @@ test("the countdown finishes a saved decline once, without writing or refunding 
   expect(mocks.router.replace).toHaveBeenCalledTimes(1);
   expect(mocks.decline).toHaveBeenCalledOnce();
   expect(mocks.undo).not.toHaveBeenCalled();
+});
+
+test("the guest receives the declined offer with the same way back as the presenter", async () => {
+  window.history.replaceState(null, "", `/account/purchase-options/${item.slug}?fromUpdates=1&updateCategory=options`);
+  const published: string[] = [];
+  const receive = (event: Event) => published.push((event as CustomEvent<string>).detail);
+  window.addEventListener("zl-demo-purchase-result", receive);
+  try {
+    saved(); setup();
+    fireEvent.click(screen.getByRole("button", { name: "Decline 2 offers" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Finish" }));
+    const result = `/account/declined-offers?offer=${ids[0]}&fromUpdates=1&updateCategory=options#declined-offer-${ids[0]}`;
+    expect(published).toEqual([result, result]);
+    expect(mocks.router.replace).toHaveBeenCalledExactlyOnceWith(result);
+  } finally {
+    window.removeEventListener("zl-demo-purchase-result", receive);
+    window.history.replaceState(null, "", "/");
+  }
 });
 
 test("Undo started before expiry is allowed to finish without countdown navigation", async () => {

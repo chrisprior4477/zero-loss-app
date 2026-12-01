@@ -41,6 +41,20 @@ test("the original paid-ticket selector survives sign-in", async () => {
   await expect(visit(paid.entryId)).rejects.toThrow(`/login?next=${next}`);
 });
 
+test("an option opened from the header keeps its return through sign-in, retry, and settlement", async () => {
+  const params = Promise.resolve({ slug });
+  const searchParams = Promise.resolve({ option: paid.entryId, fromUpdates: "1", updateCategory: "options" });
+  const expected = `/account/purchase-options/${slug}?option=${paid.entryId}&fromUpdates=1&updateCategory=options`;
+  getAccountContext.mockResolvedValueOnce(null);
+  await expect(PurchaseOptionsPage({ params, searchParams })).rejects.toThrow(`/login?next=${encodeURIComponent(expected)}`);
+  getAccountContext.mockResolvedValueOnce({ activity: { source: "unavailable", activity: [] } });
+  const view = render(await PurchaseOptionsPage({ params, searchParams }));
+  expect(screen.getByRole("link", { name: "Try again" }).getAttribute("href")).toBe(expected);
+  view.unmount();
+  getAccountContext.mockResolvedValueOnce({ activity: { source: "stored", activity: [paid] } });
+  await expect(PurchaseOptionsPage({ params, searchParams })).rejects.toThrow("/account/wallet?reward=publix&rewardId=reward-1&via=purchase&fromUpdates=1&updateCategory=options#reward-pass");
+});
+
 const choice = "33333333-3333-4333-8333-333333333333";
 const walletQuery = { option: open.entryId, resume: "wallet", choice };
 const walletReturn = `/account/purchase-options/${slug}?option=${open.entryId}&resume=wallet&choice=${choice}`;

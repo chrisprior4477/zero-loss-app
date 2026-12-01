@@ -1,6 +1,7 @@
 "use server";
 
 import { purchasedRewardHref } from "./activity";
+import { ticketAlertDestination } from "./header-notifications";
 import { revalidatePath } from "next/cache";
 import { redirect, RedirectType } from "next/navigation";
 import { createClient } from "@/lib/personal-demo/shopper";
@@ -118,7 +119,7 @@ export async function revivePurchaseOption(
     revalidatePath("/account/notifications");
     const purchasePath = `/account/purchase-options/${encodeURIComponent(saved.slug)}`;
     revalidatePath(purchasePath);
-    href = `${purchasePath}?option=${encodeURIComponent(saved.entry_id)}`;
+    href = ticketAlertDestination(`${purchasePath}?option=${encodeURIComponent(saved.entry_id)}`, formData.get("fromUpdates"), formData.get("updateCategory"));
   } catch {
     return { status: "error", recovery: "check", message: "The connection was interrupted. Check Purchase Options before trying again." };
   }

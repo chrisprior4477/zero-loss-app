@@ -21,14 +21,16 @@ import { createClient } from "@/lib/personal-demo/shopper";
 import { isPreviewDataEnvironment } from "@/lib/preview/environment";
 import { accountPageReturnPath } from "@/lib/auth/account-return";
 import { notificationHref, notificationFilter, validNotice } from "@/lib/account/notification-return";
+import { ticketAlertDestination } from "@/lib/account/header-notifications";
 import { transactionOriginHref } from "@/lib/wallet/ledger-return";
 import styles from "@/components/account/my-activity.module.css";
 
 export const metadata: Metadata = { title: "Declined Offers" };
 type DeclinedOffer = ActivityItem & { completionOptionId: string };
 
-export default async function DeclinedOffersPage({ searchParams }: { searchParams?: Promise<{ from?: string | string[]; offer?: string | string[]; prize?: string | string[]; rewardPrize?: string | string[]; filter?: string | string[]; transaction?: string | string[]; walletView?: string | string[]; fromOrders?: string | string[]; orderFilter?: string | string[]; notice?: string | string[]; alerts?: string | string[] }> }) {
+export default async function DeclinedOffersPage({ searchParams }: { searchParams?: Promise<{ from?: string | string[]; offer?: string | string[]; prize?: string | string[]; rewardPrize?: string | string[]; filter?: string | string[]; transaction?: string | string[]; walletView?: string | string[]; fromOrders?: string | string[]; orderFilter?: string | string[]; notice?: string | string[]; alerts?: string | string[]; fromUpdates?: string | string[]; updateCategory?: string | string[] }> }) {
   const query = await searchParams;
+  const fromHeader = (href: string) => ticketAlertDestination(href, query?.fromUpdates, query?.updateCategory);
   const requested = query?.offer;
   const prize = typeof query?.prize === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(query.prize) ? query.prize : undefined;
   const offerId = typeof requested === "string" && crewUuid.test(requested) ? requested : undefined;
@@ -111,7 +113,7 @@ export default async function DeclinedOffersPage({ searchParams }: { searchParam
     {requestedMissing && requestedAnchor && <div id={requestedAnchor} role="status" className={`${styles.empty} ${styles.declinedDestination}`}>
       <AccountSettingsLandingScroll target={requestedAnchor} initialTarget={requestedAnchor} focusTarget="missing-declined-offer" allScreens settleAfterNavigation />
       <h2 id="missing-declined-offer" tabIndex={-1}>This offer is no longer in Declined Offers</h2>
-      {currentOfferHref && <Link href={currentOfferHref}>View its current status →</Link>}
+      {currentOfferHref && <Link href={fromHeader(currentOfferHref)}>View its current status →</Link>}
     </div>}
     {account.activity.source === "unavailable" || account.activity.incomplete && (declined.length === 0 || offerId && !declined.some(item => item.completionOptionId === offerId)) ? <div id={requestedAnchor} className={`${styles.empty} ${styles.declinedDestination}`}><h2>Declined offers unavailable</h2><p>We can’t verify your saved options right now. Please try again shortly.</p><AccountReadRetryLink href={selectedHref}>Try again</AccountReadRetryLink></div>
       : declined.length === 0 ? <div className={styles.empty}>{prize && !requestedMissing ? <AccountSettingsLandingScroll target="no-declined-offers" initialTarget="no-declined-offers" focusTarget="no-declined-offers" allScreens /> : null}<h2 id="no-declined-offers" tabIndex={-1}>{prize ? "No declined offers for this prize" : "No declined offers yet"}</h2><p>Any purchase option you decline will appear here while your demo activity is saved.</p><Link href={backHref} scroll={false}>Back to {backLabel} →</Link></div>
@@ -141,7 +143,7 @@ export default async function DeclinedOffersPage({ searchParams }: { searchParam
             <div className={styles.declinedTickets}>
               {offers.map(offer => {
                 const optionId = offer.completionOptionId;
-                const statusHref = declinedOfferHref(optionId, filter);
+                const statusHref = fromHeader(declinedOfferHref(optionId, filter));
                 const ticketLabel = labels[optionId];
                 const expiresAt = offer.completionExpiresAt && Number.isFinite(Date.parse(offer.completionExpiresAt)) ? offer.completionExpiresAt : null;
                 return <article key={optionId} id={`declined-offer-${optionId}`} tabIndex={-1} className={styles.declinedRow}>

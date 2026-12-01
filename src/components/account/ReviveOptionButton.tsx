@@ -21,6 +21,7 @@ export function ReviveOptionButton({ optionId, ticketLabel, productTitle, expire
     }
   }, initialState);
   const needsCheck = state.status === "error" && state.recovery === "check";
+  const origin = new URL(statusHref, "https://navigation.invalid").searchParams;
   const [reviewing, setReviewing] = useState(false);
   const [reading, setReading] = useState(false);
   const [declineEventId, setDeclineEventId] = useState<string | null>(null);
@@ -93,6 +94,10 @@ export function ReviveOptionButton({ optionId, ticketLabel, productTitle, expire
       <form action={action} className={dialogStyles.actions}>
         <input type="hidden" name="completionOptionId" value={optionId} />
         <input type="hidden" name="declineEventId" value={declineEventId ?? ""} />
+        {origin.get("fromUpdates") === "1" && <>
+          <input type="hidden" name="fromUpdates" value="1" />
+          <input type="hidden" name="updateCategory" value={origin.get("updateCategory") ?? ""} />
+        </>}
         <button type="button" onClick={closeReview} disabled={pending} className={dialogStyles.keep}>Cancel</button>
         <button ref={confirmButton} type="submit" disabled={disabled} className={`${dialogStyles.finish} disabled:opacity-50`}>
           {!hasDeadline ? "Deadline unavailable" : expired ? "Expired" : pending ? "Reviving…" : "Confirm revive"}

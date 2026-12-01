@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { declinedOfferHref, type ActivityItem } from "@/lib/account/activity";
+import { ticketAlertDestination } from "@/lib/account/header-notifications";
 import { checkDeclinedOfferStatuses, declineAllDemoPurchaseOptions, undoBulkDemoPurchaseOptions, type DeclineReceipt } from "@/lib/account/bulk-decline-actions";
 import { formatUsdFromCents } from "@/lib/wallet/money";
 import { EntryUndoCountdown } from "@/components/product/EntryUndoCountdown";
@@ -18,6 +19,11 @@ type SavedDecline = { receipts: DeclineReceipt[]; reviewed: string[]; kept: stri
 
 function declineDeadline() {
   return Date.now() + 30_000;
+}
+
+function fromCurrentTicket(href: string) {
+  const query = new URLSearchParams(window.location.search);
+  return ticketAlertDestination(href, query.get("fromUpdates"), query.get("updateCategory"));
 }
 
 type Phase = "recover" | "confirm" | "working" | "undo" | "undoing" | "error" | "leaving";
@@ -101,7 +107,7 @@ export function DeclinePurchaseOffersDialog({ item, offeredOptionIds, selectedOp
     setUndoUntil(null);
     setPhase("leaving");
     if (returnToRemaining) onClose?.();
-    const destination = returnToRemaining ? `/account/purchase-options/${encodeURIComponent(item.slug)}` : declinedOfferHref(firstDeclined);
+    const destination = fromCurrentTicket(returnToRemaining ? `/account/purchase-options/${encodeURIComponent(item.slug)}` : declinedOfferHref(firstDeclined));
     if (firstDeclined) window.dispatchEvent(new CustomEvent(SHARED_PURCHASE_RESULT, { detail: destination }));
     router.replace(destination);
     router.refresh();
@@ -152,7 +158,7 @@ export function DeclinePurchaseOffersDialog({ item, offeredOptionIds, selectedOp
       if (result.receipts.length) {
         notifyAccountChanged();
         setReceipts(result.receipts);
-        window.dispatchEvent(new CustomEvent(SHARED_PURCHASE_RESULT, { detail: declinedOfferHref(result.receipts[0].optionId) }));
+        window.dispatchEvent(new CustomEvent(SHARED_PURCHASE_RESULT, { detail: fromCurrentTicket(declinedOfferHref(result.receipts[0].optionId)) }));
         const confirmed = new Set(result.receipts.map(receipt => receipt.optionId));
         setUnresolvedIds(reviewedOptionIds.filter(id => !confirmed.has(id)));
         const deadline = declineDeadline();
@@ -162,7 +168,6 @@ export function DeclinePurchaseOffersDialog({ item, offeredOptionIds, selectedOp
             kept, deadline, message: result.message } satisfies SavedDecline));
           const recoveryUrl = new URL(window.location.href);
           if (recoveryUrl.pathname === `/account/purchase-options/${item.slug}`) {
-            recoveryUrl.searchParams.delete("option");
             recoveryUrl.searchParams.set("decline", "undo");
             window.history.replaceState(window.history.state, "", recoveryUrl);
           }
@@ -206,10 +211,13 @@ export function DeclinePurchaseOffersDialog({ item, offeredOptionIds, selectedOp
       if (result.status === "succeeded" && unresolvedIds.length) {
         keepUndoRecovery(result.optionIds, "The confirmed declines were restored. Check the other offers for their current status.");
       } else if (result.status === "succeeded") {
-        window.dispatchEvent(new CustomEvent(SHARED_PURCHASE_RESULT, { detail: `/account/purchase-options/${encodeURIComponent(item.slug)}` }));
+        const optionPath = `/account/purchase-options/${encodeURIComponent(item.slug)}`;
+        const selected = window.location.pathname === optionPath ? new URLSearchParams(window.location.search).get("option") : null;
+        const destination = fromCurrentTicket(selected && /^ent_[a-f0-9]{32}$/.test(selected) ? `${optionPath}?option=${selected}` : optionPath);
+        window.dispatchEvent(new CustomEvent(SHARED_PURCHASE_RESULT, { detail: destination }));
         clearSaved();
         if (storageKey && new URLSearchParams(window.location.search).get("decline") === "undo") {
-          router.replace(`/account/purchase-options/${encodeURIComponent(item.slug)}`, { scroll: false });
+          router.replace(destination, { scroll: false });
         }
         onClose?.();
         router.refresh();

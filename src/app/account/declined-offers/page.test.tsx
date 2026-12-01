@@ -141,15 +141,15 @@ test("the requested offer takes precedence over a stale fragment", async () => {
   }
 });
 
-test("an old declined link lands on a notice with the exact revived purchase option", async () => {
+test.each([false, true])("an old declined link lands on the exact revived offer, including its header origin (%s)", async (header) => {
   const id = "11111111-1111-4111-8111-111111111111";
   const entryId = "ent_11111111111111111111111111111111";
   mocks.account.mockResolvedValue({ userId: "owner", activity: { source: "stored", activity: [{
     slug: "nintendo-switch", entryId, completionOptionId: id, status: "completion", completionOptionStatus: "available",
   }] } });
-  render(await DeclinedOffersPage({ searchParams: Promise.resolve({ offer: id }) }));
+  render(await DeclinedOffersPage({ searchParams: Promise.resolve({ offer: id, ...(header ? { fromUpdates: "1", updateCategory: "options" } : {}) }) }));
   const notice = screen.getByRole("status");
   expect(notice.id).toBe(`declined-offer-${id}`);
   expect(within(notice).getByRole("link", { name: /View its current status/ }).getAttribute("href"))
-    .toBe(`/account/purchase-options/nintendo-switch?option=${entryId}`);
+    .toBe(`/account/purchase-options/nintendo-switch?option=${entryId}${header ? "&fromUpdates=1&updateCategory=options" : ""}`);
 });

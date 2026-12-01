@@ -2,7 +2,7 @@ import { fulfillmentFilter } from "../account/fulfillment";
 import { notificationFilter, validNotice } from "../account/notification-return";
 import { shareUuid } from "../sharing/saved-shares";
 import { activityHref, openPrizeOptions, type ActivityItem } from "../account/activity";
-import { isResultCategory, notificationDestination } from "../account/header-notifications";
+import { ticketAlertDestination } from "../account/header-notifications";
 
 export type EntryReviewContext = { transaction?: unknown; walletView?: unknown; fromOrders?: unknown; orderFilter?: unknown; alerts?: unknown; notice?: unknown };
 
@@ -33,6 +33,5 @@ export function resolvedEntryHref(item: ActivityItem, query: EntryReviewContext 
   }
   for (const [key, value] of Object.entries(context)) if (value) target.searchParams.set(key, value);
   const href = target.pathname + target.search + target.hash;
-  const category = typeof query.updateCategory === "string" ? query.updateCategory : null;
-  return fromUpdates ? notificationDestination(href, isResultCategory(category) ? category : undefined) : href;
+  return ticketAlertDestination(href, query.fromUpdates, query.updateCategory);
 }

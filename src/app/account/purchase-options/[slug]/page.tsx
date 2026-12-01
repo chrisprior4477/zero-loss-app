@@ -14,6 +14,7 @@ import { authNavigationHref } from "@/lib/auth/entry-return";
 import { accountReturnPath } from "@/lib/auth/account-return";
 import { isPreviewDataEnvironment } from "@/lib/preview/environment";
 import { notificationHref, notificationFilter, validNotice } from "@/lib/account/notification-return";
+import { ticketAlertDestination } from "@/lib/account/header-notifications";
 import { matchingQueryValue } from "@/lib/navigation/query-value";
 import { transactionOriginHref, transactionOriginParams } from "@/lib/wallet/ledger-return";
 import styles from "@/components/account/purchase-options.module.css";
@@ -28,7 +29,7 @@ import { createClient } from "@/lib/personal-demo/shopper";
 
 export const metadata: Metadata = { title: "Your Purchase Options" };
 
-type OfferQuery = Partial<Record<"option" | "activityEntry" | "activityFilter" | "resume" | "choice" | "decline" | "receipt" | "transaction" | "walletView" | "fromOrders" | "orderFilter" | "alerts" | "notice", string | string[]>>;
+type OfferQuery = Partial<Record<"option" | "activityEntry" | "activityFilter" | "resume" | "choice" | "decline" | "receipt" | "transaction" | "walletView" | "fromOrders" | "orderFilter" | "alerts" | "notice" | "fromUpdates" | "updateCategory", string | string[]>>;
 
 export default async function PurchaseOptionsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<OfferQuery> }) {
   const { slug: requestedSlug } = await params;
@@ -63,7 +64,8 @@ export default async function PurchaseOptionsPage({ params, searchParams }: { pa
     if (Array.isArray(value)) notFound();
     if (value !== undefined) selectors.set(key, value);
   }
-  const returnPath = accountReturnPath(selectors.size ? `${prizePath}?${selectors}` : prizePath);
+  const fromHeader = (href: string) => ticketAlertDestination(href, query.fromUpdates, query.updateCategory);
+  const returnPath = accountReturnPath(fromHeader(selectors.size ? `${prizePath}?${selectors}` : prizePath));
   if (!returnPath) notFound();
   const staleContinuation = (raw.choice !== undefined && !validChoice) || (raw.resume !== undefined && !query.resume);
   if (!invalidOption && (staleContinuation || requestedSlug !== slug || (optionId && optionId !== option))) redirect(returnPath);
@@ -96,11 +98,11 @@ export default async function PurchaseOptionsPage({ params, searchParams }: { pa
       destination.searchParams.set("notice", query.notice);
       destination.searchParams.set("alerts", notificationFilter(query.alerts));
     }
-    return destination.pathname + destination.search + destination.hash;
+    return fromHeader(destination.pathname + destination.search + destination.hash);
   }
   const legacyDeclineSelectors = new URLSearchParams(selectors);
   legacyDeclineSelectors.delete("decline");
-  const legacyDeclineReturnHref = legacyDeclineSelectors.size ? `${prizePath}?${legacyDeclineSelectors}` : prizePath;
+  const legacyDeclineReturnHref = fromHeader(legacyDeclineSelectors.size ? `${prizePath}?${legacyDeclineSelectors}` : prizePath);
   const account = await getAccountContext("report");
   if (account === "unavailable") return <AccountSessionRetry />;
   if (!account) redirect(authNavigationHref("/login", returnPath));

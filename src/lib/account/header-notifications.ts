@@ -95,3 +95,8 @@ export function notificationDestination(href: string, category?: HeaderCategory)
   if (category && isResultCategory(category)) url.searchParams.set("updateCategory", category);
   return `${url.pathname}${url.search}${url.hash}`;
 }
+
+export function ticketAlertDestination(href: string, fromUpdates: unknown, category: unknown): string {
+  if (fromUpdates !== "1") return href;
+  return notificationDestination(href, category === "entries" || category === "options" || category === "wins" ? category : undefined);
+}

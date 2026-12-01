@@ -34,6 +34,15 @@ test("revival redirects from the server to the exact owned option after revalida
   expect(mocks.redirect.mock.invocationCallOrder[0]).toBeGreaterThan(mocks.revalidate.mock.invocationCallOrder.at(-1)!);
 });
 
+test.each(["entries", "options", "wins", "other"])("reviving from a ticket alert keeps only supported return categories (%s)", async category => {
+  const data = form();
+  data.set("fromUpdates", "1");
+  data.set("updateCategory", category);
+  const href = `/account/purchase-options/${slug}?option=${entryId}&fromUpdates=1${category === "other" ? "" : "&updateCategory=" + category}`;
+  await expect(revivePurchaseOption({ status: "idle" }, data)).rejects.toThrow(`redirect:${href}`);
+  expect(mocks.redirect).toHaveBeenCalledWith(href, "replace");
+});
+
 test.each([
   { data: [] }, { error: { code: "504" } },
   { data: [{ ...saved, slug: "https://example.test" }] },
