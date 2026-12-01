@@ -5,6 +5,7 @@ import { purchaseChoicePattern } from "./purchase-selection-handoff";
 import { shareUuid } from "@/lib/sharing/saved-shares";
 import { entryReviewContext, type EntryReviewContext } from "@/lib/entries/review-context";
 import { notificationFilter, validNotice } from "@/lib/account/notification-return";
+import { isTicketAlertCategory } from "@/lib/account/header-notifications";
 export { entryReviewContext };
 
 const productSlugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -20,6 +21,12 @@ export function purchaseOptionReturnPath(value: unknown): string | null {
   const url = new URL(value, "https://zeroloss.local");
   if (url.pathname !== value.split(/[?#]/, 1)[0]) return null;
   const context = Object.fromEntries(url.searchParams);
+  if (url.searchParams.has("fromUpdates") || url.searchParams.has("updateCategory")) {
+    if (url.searchParams.getAll("fromUpdates").length !== 1 || context.fromUpdates !== "1" ||
+      url.searchParams.getAll("updateCategory").length !== 1 || !isTicketAlertCategory(context.updateCategory)) return null;
+    url.searchParams.delete("fromUpdates");
+    url.searchParams.delete("updateCategory");
+  }
   const validated = entryReviewContext(context);
   for (const key of ["transaction", "walletView", "fromOrders", "orderFilter", "alerts", "notice"] as const) {
     if (url.searchParams.has(key) && (url.searchParams.getAll(key).length !== 1 || validated[key] !== context[key])) return null;
@@ -66,7 +73,7 @@ export function entryFundingAmounts(priceCents: number | null, quantity: number,
 }
 
 /** Carry catalog identifiers and an allowlisted marketplace address, never an arbitrary redirect. */
-export function fundingHref(productSlug?: string, entryId?: string, quantity?: number, browseReturn?: unknown, choice?: unknown, share?: unknown): string {
+export function fundingHref(productSlug?: string, entryId?: string, quantity?: number, browseReturn?: unknown, choice?: unknown, share?: unknown, alertCategory?: unknown): string {
   const params = new URLSearchParams({ view: "history" });
   if (productSlug && productSlugPattern.test(productSlug)) params.set("from", productSlug);
   if (params.has("from") && entryId && entryPattern.test(entryId)) params.set("entry", entryId);
@@ -75,6 +82,7 @@ export function fundingHref(productSlug?: string, entryId?: string, quantity?: n
   if (params.has("from") && !params.has("entry") && browse) params.set("browse", browse);
   if (params.has("from") && !params.has("entry") && typeof share === "string" && shareUuid.test(share)) params.set("share", share);
   if (params.has("entry") && typeof choice === "string" && purchaseChoicePattern.test(choice)) params.set("choice", choice);
+  if (params.has("entry") && isTicketAlertCategory(alertCategory)) params.set("updateCategory", alertCategory);
   // Fragments never reach the server. Mark generic funding links explicitly so
   // sign-in can distinguish Add funds from an ordinary Wallet History visit.
   if (!params.has("from")) params.set("panel", "funding");
@@ -120,13 +128,14 @@ export function fundingReturnPath(value: unknown): string | null {
     if (params.has("notice") && (!validNotice(params.get("notice")) || params.get("alerts") !== notificationFilter(params.get("alerts")))) return null;
     return parseEntryQuantity(params.get("quantity")) !== null ? value : null;
   }
-  if (!/^\/account\/wallet\?view=history(?:&panel=funding|&from=[a-z0-9]+(?:-[a-z0-9]+)*(?:&entry=ent_[a-f0-9]{32}|&quantity=[1-9]\d*)?(?:&browse=[^&#]+)?(?:&share=[^&#]+)?(?:&choice=[0-9a-f-]{36})?(?:&entryTransaction=[^&#]+(?:&entryWalletView=1)?(?:&entryFromOrders=1&entryOrderFilter=(?:all|processing|fulfilled|exceptions|payment))?)?(?:&alerts=[^&#]+&notice=[^&#]+)?)?#add-funds$/.test(value)) return null;
+  if (!/^\/account\/wallet\?view=history(?:&panel=funding|&from=[a-z0-9]+(?:-[a-z0-9]+)*(?:&entry=ent_[a-f0-9]{32}|&quantity=[1-9]\d*)?(?:&browse=[^&#]+)?(?:&share=[^&#]+)?(?:&choice=[0-9a-f-]{36})?(?:&entryTransaction=[^&#]+(?:&entryWalletView=1)?(?:&entryFromOrders=1&entryOrderFilter=(?:all|processing|fulfilled|exceptions|payment))?)?(?:&alerts=[^&#]+&notice=[^&#]+)?(?:&updateCategory=(?:entries|wins|options))?)?#add-funds$/.test(value)) return null;
   const params = new URL(value, "https://navigation.invalid").searchParams;
   if (params.has("entryTransaction") && !transactionPattern.test(params.get("entryTransaction")!)) return null;
   if (params.has("notice") && (!validNotice(params.get("notice")) || params.get("alerts") !== notificationFilter(params.get("alerts")))) return null;
   if (params.has("browse") && (params.has("entry") || !productBrowseReturnPath(params.get("browse")))) return null;
   if (params.has("share") && (params.has("entry") || !shareUuid.test(params.get("share")!))) return null;
   if (params.has("choice") && (!params.has("entry") || !purchaseChoicePattern.test(params.get("choice")!))) return null;
+  if (params.has("updateCategory") && !params.has("entry")) return null;
   const selected = params.get("quantity");
   return selected === null || parseEntryQuantity(selected) !== null ? value : null;
 }

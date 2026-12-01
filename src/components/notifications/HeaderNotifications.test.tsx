@@ -121,6 +121,19 @@ test("Back to updates restores the exact followed ticket after refresh without o
     history.replaceState({}, "", "/");
   }
 });
+test("returning through Wallet restores the actual purchase alert when several offers exist", () => {
+  const href = "/account/purchase-options/dunkin?option=ent_11111111111111111111111111111111";
+  mock.notifications = [make("offer-2", "completion", { title: "Other offer", href: href.replace("ent_1", "ent_2") }),
+    make("offer-1", "completion", { title: "Original offer", href })];
+  mock.unread = [];
+  try {
+    history.replaceState({}, "", href + "&resume=wallet&choice=11111111-1111-4111-8111-111111111111&fromUpdates=1&updateCategory=options");
+    render(<HeaderNotifications>{metrics}</HeaderNotifications>);
+    fireEvent(window, new CustomEvent("zero-loss-restore-update-category", { detail: "options" }));
+    expect(within(screen.getByRole("dialog")).getByText("Original offer", { selector: "strong" })).toBeTruthy();
+  } finally { history.replaceState({}, "", "/"); }
+});
+
 test("empty accounts get noninteractive samples only while customizing",()=>{
  mock.unread=[];mock.notifications=[];mock.preview=true;
  const {rerender}=render(<HeaderNotifications>{metrics}</HeaderNotifications>);

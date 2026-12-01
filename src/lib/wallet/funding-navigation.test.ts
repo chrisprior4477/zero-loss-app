@@ -1,8 +1,20 @@
 import { expect, test } from "vitest";
-import { entryFundingAmounts, entryReviewFundingHref, entryReviewHref, fundingHref, fundingReturnPath } from "./funding-navigation";
+import { entryFundingAmounts, entryReviewFundingHref, entryReviewHref, fundingHref, fundingReturnPath, purchaseOptionReturnPath } from "./funding-navigation";
 import { productEntryHref, fundedProductEntryHref } from "@/lib/entries/return-intent";
 import { productBrowseReturnHref } from "@/lib/catalog/product-return";
 import { authNavigationHref, entryReturnPath, signInReturnPath } from "@/lib/auth/entry-return";
+
+test("an option alert returns through funding with its exact ticket and category", () => {
+  const entry = "ent_11111111111111111111111111111111";
+  const wallet = fundingHref("dunkin", entry, undefined, undefined, undefined, undefined, "options");
+  expect(fundingReturnPath(wallet)).toBe(wallet);
+  expect(wallet).toContain(`entry=${entry}&updateCategory=options#add-funds`);
+  expect(fundingReturnPath(wallet.replace(`&entry=${entry}`, ""))).toBeNull();
+  const offer = `/account/purchase-options/dunkin?option=${entry}&resume=wallet&fromUpdates=1&updateCategory=options`;
+  expect(purchaseOptionReturnPath(offer)).toBe(offer);
+  expect(purchaseOptionReturnPath(offer + "&updateCategory=wins")).toBeNull();
+  expect(purchaseOptionReturnPath(offer.replace("updateCategory=options", "updateCategory=unknown"))).toBeNull();
+});
 
 test("additional-entry funding preserves the exact review and quantity through sign-in", () => {
   const id = "ent_11111111111111111111111111111111";

@@ -78,6 +78,10 @@ export function HeaderNotifications({ children }: { children: ReactNode }) {
       const current = new URL(location.href);
       current.searchParams.delete("fromUpdates");
       current.searchParams.delete("updateCategory");
+      if (current.pathname.startsWith("/account/purchase-options/") && current.searchParams.get("resume") === "wallet") {
+        current.searchParams.delete("resume");
+        current.searchParams.delete("choice");
+      }
       current.searchParams.sort();
       const records = (value?.notifications ?? value?.unread ?? []).filter(record => headerCategory(record) === matched.key);
       const exact = records.find(record => {

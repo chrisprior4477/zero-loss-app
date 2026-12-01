@@ -96,7 +96,11 @@ export function notificationDestination(href: string, category?: HeaderCategory)
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
+export function isTicketAlertCategory(category: unknown): category is "wins" | "entries" | "options" {
+  return category === "entries" || category === "options" || category === "wins";
+}
+
 export function ticketAlertDestination(href: string, fromUpdates: unknown, category: unknown): string {
   if (fromUpdates !== "1") return href;
-  return notificationDestination(href, category === "entries" || category === "options" || category === "wins" ? category : undefined);
+  return notificationDestination(href, isTicketAlertCategory(category) ? category : undefined);
 }

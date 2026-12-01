@@ -147,10 +147,10 @@ test.each([{ browse: "https://evil.test/browse" }, { browse: ["/browse?category=
   render(await WalletPage({ searchParams: Promise.resolve({ view: "history", from: "samsung-m70h-tv", browse }) }));
   expect(screen.getByRole("link", { name: "Back to this prize" }).getAttribute("href")).toBe("/items/samsung-m70h-tv#entry-action");
 });
-test("funding returns to the exact authorized option even with another entry for the same product", async () => {
+test.each([false, true])("funding returns to the exact authorized option even with another ticket, preserving the alert origin (%s)", async fromAlert => {
   mocks.getAccountContext.mockResolvedValue({ wallet: null, fundingEnabled: false, activity: { source: "stored", activity: [{ ...purchaseActivity, entryId: "ent_22222222222222222222222222222222" }, purchaseActivity] } });
-  render(await WalletPage({ searchParams: Promise.resolve({ view: "history", from: purchaseActivity.slug, entry: purchaseEntry }) }));
-  expect(screen.getByRole("link", { name: "Back to purchase option" }).getAttribute("href")).toBe(`/account/purchase-options/${purchaseActivity.slug}?option=${purchaseEntry}&resume=wallet`);
+  render(await WalletPage({ searchParams: Promise.resolve({ view: "history", from: purchaseActivity.slug, entry: purchaseEntry, updateCategory: fromAlert ? "options" : undefined }) }));
+  expect(screen.getByRole("link", { name: "Back to purchase option" }).getAttribute("href")).toBe(`/account/purchase-options/${purchaseActivity.slug}?option=${purchaseEntry}&resume=wallet${fromAlert ? "&fromUpdates=1&updateCategory=options" : ""}`);
   expect(screen.queryByRole("link", { name: "Back to this prize" })).toBeNull();
 });
 test.each(["ent_99999999999999999999999999999999", [purchaseEntry, purchaseEntry]])("foreign or ambiguous funding selectors cannot substitute another entry: %j", async entry => {

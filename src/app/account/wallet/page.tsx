@@ -2,6 +2,7 @@ import { AccountSessionRetry } from "@/components/account/AccountSessionRetry";
 import { AccountReadRetryLink } from "@/components/account/AccountReadRetryLink";
 import { getOwnWinShareRecipients } from "@/lib/crew/actions";
 import { notificationFilter, notificationHref, validNotice } from "@/lib/account/notification-return";
+import { isTicketAlertCategory, ticketAlertDestination } from "@/lib/account/header-notifications";
 import { exactOrderHref, fulfillmentFilter, fulfillmentFilterLabel, fulfillmentHref } from "@/lib/account/fulfillment";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -46,7 +47,7 @@ export async function generateMetadata({ searchParams }: PageProps<"/account/wal
   return { title: history ? "Wallet & Transactions" : "Gift Cards & Rewards" };
 }
 
-export default async function WalletPage({ searchParams }: { searchParams: Promise<{ prize?: string | string[]; reward?: string | string[]; rewardId?: string | string[]; order?: string | string[]; via?: string | string[]; rewardBrowse?: string | string[]; view?: string | string[]; panel?: string | string[]; panelUnavailable?: string | string[]; rewards?: string | string[]; expiredEntry?: string | string[]; expiredFocus?: string | string[]; tile?: string | string[]; card?: string | string[]; rewardHistory?: string | string[]; orderFilter?: string | string[]; fromOrders?: string | string[]; from?: string | string[]; browse?: string | string[]; share?: string | string[]; entry?: string | string[]; quantity?: string | string[]; review?: string | string[]; filter?: string | string[]; transaction?: string | string[]; entryTransaction?: string | string[]; entryWalletView?: string | string[]; entryFromOrders?: string | string[]; entryOrderFilter?: string | string[]; landing?: string | string[]; walletView?: string | string[]; choice?: string | string[]; deposit?: string | string[]; depositRow?: string | string[]; depositAction?: string | string[]; weeklyDeposit?: string | string[]; depositWeek?: string | string[]; depositList?: string | string[]; alerts?: string | string[]; notice?: string | string[]; receipt?: string | string[]; checkout?: string | string[]; transactionSearch?: string | string[] }> }) {
+export default async function WalletPage({ searchParams }: { searchParams: Promise<{ updateCategory?: string | string[]; prize?: string | string[]; reward?: string | string[]; rewardId?: string | string[]; order?: string | string[]; via?: string | string[]; rewardBrowse?: string | string[]; view?: string | string[]; panel?: string | string[]; panelUnavailable?: string | string[]; rewards?: string | string[]; expiredEntry?: string | string[]; expiredFocus?: string | string[]; tile?: string | string[]; card?: string | string[]; rewardHistory?: string | string[]; orderFilter?: string | string[]; fromOrders?: string | string[]; from?: string | string[]; browse?: string | string[]; share?: string | string[]; entry?: string | string[]; quantity?: string | string[]; review?: string | string[]; filter?: string | string[]; transaction?: string | string[]; entryTransaction?: string | string[]; entryWalletView?: string | string[]; entryFromOrders?: string | string[]; entryOrderFilter?: string | string[]; landing?: string | string[]; walletView?: string | string[]; choice?: string | string[]; deposit?: string | string[]; depositRow?: string | string[]; depositAction?: string | string[]; weeklyDeposit?: string | string[]; depositWeek?: string | string[]; depositList?: string | string[]; alerts?: string | string[]; notice?: string | string[]; receipt?: string | string[]; checkout?: string | string[]; transactionSearch?: string | string[] }> }) {
   const rawQuery = await searchParams;
   const rewardId = matchingQueryValue(rawQuery.rewardId);
   const query = {
@@ -106,7 +107,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
         ? accountPageReturnPath(`/account/entries/${query.entry}`, { filter: query.filter, ...entryReviewContext(entryOrigin) }, "#add-entries-title")
       : history && !query.transaction && (fromProduct || query.panel === "funding") ? query.review === "entry" && fromProduct
       ? entryReviewFundingHref(fromProduct.slug, typeof query.entry === "string" ? query.entry : undefined, requestedQuantity, query.filter, entryOrigin)
-      : fundingHref(fromProduct?.slug, typeof query.entry === "string" ? query.entry : undefined, requestedQuantity, query.browse, query.choice, query.share)
+      : fundingHref(fromProduct?.slug, typeof query.entry === "string" ? query.entry : undefined, requestedQuantity, query.browse, query.choice, query.share, query.updateCategory)
       : accountPageReturnPath("/account/wallet", query, history && typeof query.transaction === "string" ? `#transaction-${query.transaction}` : weeklyDeposit ? "#weekly-deposit-heading" : purchaseArrival ? "#reward-pass" : typeof query.checkout === "string" ? "#checkout-gift-cards" : rewardSection);
     // A legacy bookmark may still carry only an in-page fragment. Let the browser
     // inherit it here so the sign-in form can recover the allowlisted panel.
@@ -129,6 +130,9 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
         : { title: fromEntry.title, href: fromEntry.status === "completion" ? purchaseOptionHref(fromEntry.slug, fromEntry.entryId!, query.choice) ? `${purchaseOptionHref(fromEntry.slug, fromEntry.entryId!, query.choice)}${Object.keys(entryReviewContext(entryOrigin)).length ? `&${new URLSearchParams(entryReviewContext(entryOrigin))}` : ""}` : activityHref(fromEntry) : activityHref(fromEntry), label: fromEntry.status === "completion" ? "Back to purchase option" : undefined }
     : undefined
     : fromProduct ? { title: fromProduct.title, href: productEntryHref(fromProduct.slug, requestedQuantity, query.browse, query.share).replace(/#enter-entry$/, "#entry-action") } : undefined;
+  if (fundingReturn && fromEntry && !forEntry && isTicketAlertCategory(query.updateCategory)) {
+    fundingReturn.href = ticketAlertDestination(fundingReturn.href, "1", query.updateCategory);
+  }
   if (fundingReturn && forEntry) {
     if (invalidQuantity) {
       fundingReturn.invalidQuantity = true;

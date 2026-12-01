@@ -14,7 +14,7 @@ import { authNavigationHref } from "@/lib/auth/entry-return";
 import { accountReturnPath } from "@/lib/auth/account-return";
 import { isPreviewDataEnvironment } from "@/lib/preview/environment";
 import { notificationHref, notificationFilter, validNotice } from "@/lib/account/notification-return";
-import { ticketAlertDestination } from "@/lib/account/header-notifications";
+import { isTicketAlertCategory, ticketAlertDestination } from "@/lib/account/header-notifications";
 import { matchingQueryValue } from "@/lib/navigation/query-value";
 import { transactionOriginHref, transactionOriginParams } from "@/lib/wallet/ledger-return";
 import styles from "@/components/account/purchase-options.module.css";
@@ -204,6 +204,7 @@ export default async function PurchaseOptionsPage({ params, searchParams }: { pa
       provider.getRequests().catch(() => null),
     ]);
     return <PurchaseCheckout key={JSON.stringify([account.userId, slug, selectedEntryId, decline === "confirm", query?.choice, query?.resume, options.map(option => option.completionOptionId)])} returnActivityHref={activityReturn} activityEntryId={activityEntry} activityFilter={activityFilter} returnTransactionHref={walletHref} notificationReturnHref={notificationReturn} ownerId={account.userId} walletId={account.wallet.walletAccountId ?? undefined} options={options}
+      alertCategory={query.fromUpdates === "1" && isTicketAlertCategory(query.updateCategory) ? query.updateCategory : undefined}
       ticketLabels={offerTicketLabels(options, activity)} initiallySelectedEntryId={selectedEntryId} initiallyConfirmDecline={decline === "confirm"} legacyDeclineReturnHref={legacyDeclineReturnHref} initialBalance={account.wallet.balanceCents}
       cards={cards ?? []} cardsUnavailable={cards === null} creditedDeposits={requests?.filter(request => request.reconciliation === "reconciled").map(request => request.idempotencyKey)} fundingAvailable={account.fundingEnabled && cards !== null}
       pendingDeposits={requests?.filter(request => request.reconciliation !== "reconciled")

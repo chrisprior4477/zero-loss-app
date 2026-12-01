@@ -79,7 +79,8 @@ type PurchaseReceipt = { status: "unconfirmed" | "unavailable" } | { status: "re
 
 type CheckoutDepositAttempt = { key: string; amount: number; token: DemoCardToken; makeDefault: boolean };
 
-export function PurchaseCheckout({ ownerId, walletId, options, ticketLabels = offerTicketLabels(options), initialBalance, cards, cardsUnavailable = false, creditedDeposits, pendingDeposits = [], fundingAvailable, fundingBlocked = false, initiallySelectedEntryId, initiallyConfirmDecline = false, returnActivityHref = "/account/entries?filter=completion#my-activity-filters", activityEntryId, activityFilter, returnTransactionHref, notificationReturnHref, legacyDeclineReturnHref }:  {
+export function PurchaseCheckout({ ownerId, walletId, options, ticketLabels = offerTicketLabels(options), initialBalance, cards, cardsUnavailable = false, creditedDeposits, pendingDeposits = [], fundingAvailable, fundingBlocked = false, initiallySelectedEntryId, initiallyConfirmDecline = false, returnActivityHref = "/account/entries?filter=completion#my-activity-filters", activityEntryId, activityFilter, returnTransactionHref, notificationReturnHref, legacyDeclineReturnHref, alertCategory }:  {
+  alertCategory?: "wins" | "options" | "entries";
   cardsUnavailable?: boolean;
   returnActivityHref?: string;
   activityEntryId?: string;
@@ -221,12 +222,17 @@ export function PurchaseCheckout({ ownerId, walletId, options, ticketLabels = of
     const url = new URL(href, "https://navigation.invalid");
     const context = new URLSearchParams(url.pathname === "/account/wallet" ? fundingContext : receiptContext);
     for (const [key, value] of context) url.searchParams.set(key, value);
+    if (alertCategory) {
+      // Wallet is an intermediate stop. Restore the updates controls at the offer or receipt.
+      url.searchParams.set("updateCategory", alertCategory);
+      if (!(url.pathname === "/account/wallet" && url.searchParams.has("from") && url.searchParams.has("entry"))) url.searchParams.set("fromUpdates", "1");
+    }
     if (activityEntryId && url.pathname.startsWith("/account/purchase-options/")) {
       url.searchParams.set("activityEntry", activityEntryId);
       if (activityFilter) url.searchParams.set("activityFilter", activityFilter);
     }
     return url.pathname + url.search + url.hash;
-  }, [activityEntryId, activityFilter, fundingContext, receiptContext]);
+  }, [activityEntryId, activityFilter, alertCategory, fundingContext, receiptContext]);
   const walletHref = keepAlert(depositRequestKey ? purchaseDepositRecoveryHref(item.slug, selectedEntryId ?? undefined, handoffId, depositRequestKey) : fundingHref(item.slug, selectedEntryId ?? undefined, undefined, undefined, handoffId));
   const rememberSelectionFor = (href: string) => {
     rememberWalletSelection({ href, ownerId, slug: item.slug, available, selected: [...selected], decline, needsReview, freezeSelection: freezeHandoff });
