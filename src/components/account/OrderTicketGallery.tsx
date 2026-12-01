@@ -226,7 +226,7 @@ function OrderDetails({ order, anchor, onClose, filter, phone, alertContext, sho
     ? withFulfillmentShoppingOrigin(`/account/orders?order=${encodeURIComponent(order.orderNumber)}&support=report&details=1${alertContext}${filter === "all" ? "" : `&filter=${filter}`}`, shoppingOrigin)
     : withOrderSupportShoppingOrigin(`/support?rewardId=${encodeURIComponent(order.rewardId)}&from=order&details=1${alertContext.replace(/^&from=notifications/, "")}${filter === "all" ? "" : `&orderFilter=${filter}`}#report-problem`, shoppingOrigin);
   return createPortal(<div className={phone ? styles.mobileDetailsLayer : styles.detailsLayer} onClick={event => { if (event.target === event.currentTarget) closeDetails(); }}>
-    <section ref={panel} className={styles.detailsPanel} role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={containDialogTab}>
+    <section ref={panel} className={styles.detailsPanel} data-yields-to-demo-tools role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={containDialogTab}>
       <div className={styles.detailsHeading}><h2 id={titleId}>{order.source === "winner" ? "Reward details" : "Order details"}</h2><button ref={close} className={styles.close} type="button" onClick={closeDetails} aria-label="Close details">×</button></div>
       <p className={styles.detailsProduct}>{order.title} · {order.retailer}</p>
       {detail.tone !== "reward" ? <p className={styles.detailsNotice}>{detail.message}{order.rewardStatus === "redeemed" && order.status !== "fulfilled" ? " The gift card was already used." : ""}</p> : null}

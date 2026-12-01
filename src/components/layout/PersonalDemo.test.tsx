@@ -125,7 +125,7 @@ test("a first visitor choosing their own demo carries that choice into the walle
   expect(screen.queryByText("Join demo 2222?")).toBeNull();
 });
 
-test("Escape in a private confirmation preserves the invitation underneath it", async () => {
+test.each(["native review", "account menu"])("Escape in the %s preserves the invitation underneath it", async (surface) => {
   history.replaceState({}, "", "/#demo-invite=" + "c".repeat(64) + "." + "1".repeat(64));
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) =>
@@ -133,8 +133,12 @@ test("Escape in a private confirmation preserves the invitation underneath it", 
       : { code: "4827", guests: 0, guest: false, balance: 0 })));
   render(<PersonalDemo hasDemoAccount />);
   await screen.findByRole("heading", { name: "Join demo 2222?" });
-  const review = document.createElement("dialog");
-  review.setAttribute("open", "");
+  const review = document.createElement(surface === "native review" ? "dialog" : "aside");
+  if (surface === "native review") review.setAttribute("open", "");
+  else {
+    review.setAttribute("role", "dialog");
+    review.setAttribute("aria-modal", "true");
+  }
   document.body.append(review);
   try {
     fireEvent.keyDown(review, { key: "Escape" });
@@ -310,6 +314,35 @@ test.each(["browsing", "entering", "sharing"])("a withdrawn device request resto
   if (place === "entering") expect(screen.getByRole("textbox")).toHaveProperty("value", "034");
   else if (place === "sharing") expect(screen.getByRole("heading", { name: "Try Zero Loss together" })).toBeTruthy();
   else expect(document.querySelector("#personal-demo-panel")).toBeNull();
+});
+
+test.each([
+  ["approve", false], ["approve", true], ["wait", false], ["wait", true],
+] as const)("a %s request waits for the open account menu and respects withdrawal (withdrawn %s)", async (side, withdrawn) => {
+  let pending: string | null = null;
+  const commands: string[] = [];
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    commands.push(JSON.parse(String(init.body)).action);
+    return Response.json({ code: "4827", guest: false, guests: 0, balance: 0,
+      pending: side === "approve" ? pending : null, waiting: side === "wait" && Boolean(pending), waitingId: pending });
+  }));
+  const view = (drawer: boolean) => <><PersonalDemo hasDemoAccount />
+    {drawer && <aside role="dialog" aria-modal="true" aria-label="Account menu" />}</>;
+  const page = render(view(true));
+  await screen.findByRole("button", { name: /Demo · 4827/ });
+  pending = "aaaaaaa1-1111-4111-8111-111111111111";
+  await act(async () => { fireEvent(window, new Event("focus")); });
+  expect(document.querySelector("#personal-demo-panel")).toBeNull();
+  expect(history.state?.["zeroLossDialog-personal-demo-tools"]).toBeUndefined();
+  if (withdrawn) pending = null;
+  page.rerender(view(false));
+  await act(async () => { fireEvent(window, new Event("focus")); });
+  if (withdrawn) expect(document.querySelector("#personal-demo-panel")).toBeNull();
+  else expect(screen.getByRole("button", { name: side === "approve" ? "Connect device" : "Cancel" })).toBeTruthy();
+  expect(commands).not.toContain("deny");
+  expect(commands).not.toContain("allow");
+  expect(commands).not.toContain("cancel");
 });
 
 test("an incoming device request clears the previous link-copy instructions", async () => {

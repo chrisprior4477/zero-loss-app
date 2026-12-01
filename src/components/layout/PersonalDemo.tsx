@@ -125,6 +125,8 @@ function startDemo() {
   }
   return starting;
 }
+const blockingDemoModal = 'dialog[open], [role="dialog"][aria-modal="true"]:not(#personal-demo-panel, [data-yields-to-demo-tools])';
+
 function onShoppingForm() {
   return (
     /\/wallet|\/purchase-options|\/checkout|\/identity/.test(location.pathname) ||
@@ -140,6 +142,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const [signedInDuringDemo, setSignedInDuringDemo] = useState(false);
   const signedIn = registered || signedInDuringDemo;
   const interruptedTools = useRef<Panel>("");
+  const presentedPairingRequest = useRef<string | null>(null);
   useLayoutEffect(() => {
     if (panel === "approve") return;
     // Invitations and connection decisions are restored from their current server state.
@@ -288,6 +291,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       const previous = current.current;
       const ended = data.notice?.kind === "ended" && previous?.notice?.kind !== "ended";
       const walletChanged = previous != null && previous.code !== data.code;
+      const request = data.waiting ? "wait:" + (data.waitingId ?? data.code) : data.pending;
+      const presented = presentedPairingRequest.current;
+      if (!request) presentedPairingRequest.current = null;
       if (previous?.pending && previous.pending !== data.pending) setPairingError(null);
       const leftInAnotherTab = action === "state" && previous?.guest && !data.guest && previous.code !== data.code && !ended;
       const returning = action === "home" || (action === "leave" && previous?.guest) || leftInAnotherTab;
@@ -350,16 +356,17 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         (previous?.notice?.kind !== "ended" || previous.notice.code !== data.notice.code)
       )
         setPanel("ended");
-      else if (data.waiting && (!previous?.waiting || previous.waitingId !== data.waitingId)) {
-        cancelAttempt.current = undefined;
-        setError("");
-        setPanel("wait");
-      }
-      else if (data.pending && previous?.pending !== data.pending) {
-        setCopied(null);
-        setError("");
-        setMessage("");
-        setPanel("approve");
+      else if (request && request !== presented) {
+        // Give the pairing prompt its Back step only after the current dialog
+        // closes and a fresh read confirms the request is still pending.
+        if (!document.querySelector(blockingDemoModal)) {
+          presentedPairingRequest.current = request;
+          cancelAttempt.current = undefined;
+          setCopied(null);
+          setError("");
+          setMessage("");
+          setPanel(data.waiting ? "wait" : "approve");
+        }
       }
       else if (data.notice?.kind === "connected" && (previous?.notice?.kind !== "connected" || previous?.code !== data.code || previous?.waiting)) {
         setPanel("menu");
@@ -368,7 +375,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       } else if (data.notice?.kind === "declined" && previous?.notice?.kind !== "declined") {
         setPanel("entry");
         setError("The connection was declined. You can try again.");
-      } else if (action === "state" && previous?.waiting && !data.waiting && !data.notice) {
+      } else if (action === "state" && previous?.waiting && presented?.startsWith("wait:") && !data.waiting && !data.notice) {
         setPanel("entry");
         const canceledHere = Boolean(previous.waitingId && cancelAttempt.current === previous.waitingId);
         setError(canceledHere ? "" : "This connection request is no longer active. You can enter the code again.");
@@ -784,7 +791,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   useEffect(() => {
     if (!panel) return;
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector("dialog[open]")) dismissOnEscape();
+      if (event.key === "Escape" && !event.defaultPrevented && !document.querySelector(blockingDemoModal)) dismissOnEscape();
     };
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
