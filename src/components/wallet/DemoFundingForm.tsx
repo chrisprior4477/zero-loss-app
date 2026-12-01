@@ -292,9 +292,7 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
     const snapshot = window.history.state?.fundingReview;
     if (!locked && !blocked && !cardUnavailable && snapshot?.scope === reviewStorageKey && snapshot.request === requestKey) {
       clearConfirmation();
-      if (restoreDraft(snapshot.draft)) {
-        try { sessionStorage.setItem(reviewStorageKey, JSON.stringify(snapshot.draft)); } catch {}
-      }
+      restoreDraft(snapshot.draft);
     }
   });
   const showConfirmation = useCallback(() => {
@@ -335,7 +333,7 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
   }
   function openConfirmation() {
     if (!amountIsValid || (!recoveryOnly && selectedToken === null) || pending || (locked && !recovered) || (cardUnavailable && !recovered) || blocked) return;
-    if (!recovered && state.status === "idle") try {
+    if (!personalDemo && !recovered && state.status === "idle") try {
       sessionStorage.setItem(reviewStorageKey, JSON.stringify({ amountCents: Number(amount), custom: Boolean(customAmount), token: selectedToken, saved: cards.some(card => card.token === selectedToken), url: window.location.href }));
     } catch { /* The review still works without tab storage. */ }
     clearConfirmation();
@@ -364,7 +362,7 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
   }, [personalDemo, locked, confirmationOpen, recoveryOnly, manageCards, editingCard, showWholeDollarNotice, amountSection]);
   const restoredReview = useRef(false);
   const restoreDraft = useCallback((draft: FundingReviewDraft | null) => {
-    if (!draft || draft.url !== location.href || !isFundingAmount(draft.amountCents) || draft.amountCents % 100 !== 0) return false;
+    if (!draft || draft.url !== location.href || !isFundingAmount(draft.amountCents) || draft.amountCents % 100 !== 0) return;
     const token = demoCardFixture(draft.token)?.token;
     setAmount(String(draft.amountCents));
     setCustomAmount(draft.custom === true ? String(draft.amountCents / 100) : "");
@@ -372,20 +370,28 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
       try { sessionStorage.removeItem(reviewStorageKey); } catch {}
       setSelectedToken(null);
       setCardMessage("Your previous card is no longer available. Choose a card to review this deposit.");
-      return false;
+      return;
     }
     setSelectedToken(token);
     showConfirmation();
-    return true;
   }, [cards, reviewStorageKey, showConfirmation, visibleTokens]);
   useEffect(() => {
     if (restoredReview.current || locked || blocked || cardUnavailable || !confirmation.current) return;
     restoredReview.current = true;
     if (window.location.hash === fundingEditorHash) return;
+    if (personalDemo) {
+      // Rejoining a shared wallet can land on this same URL. Only the browser
+      // entry that opened the private confirmation may restore it on refresh.
+      const entry = window.history.state;
+      if (entry?.["zeroLossDialog-funding-review"] && entry.fundingReview?.scope === reviewStorageKey) {
+        restoreDraft(entry.fundingReview.draft);
+      }
+      return;
+    }
     try {
       restoreDraft(JSON.parse(sessionStorage.getItem(reviewStorageKey) ?? "null"));
     } catch { /* The deposit can still be reviewed normally. */ }
-  }, [blocked, cardUnavailable, fundingEditorHash, locked, reviewStorageKey, restoreDraft]);
+  }, [blocked, cardUnavailable, fundingEditorHash, locked, personalDemo, reviewStorageKey, restoreDraft]);
   useEffect(() => {
     const leaveFunding = () => {
       if (!confirmation.current?.open || pending || window.location.hash === "#add-funds") return;

@@ -228,6 +228,35 @@ test.each(["same wallet", "removed card", "different wallet"])("Forward restores
   }
 });
 
+test.each(["refresh", "rejoin"])("a personal demo restores only its original funding review history entry on %s", scenario => {
+  history.replaceState({}, "", "/account/wallet#add-funds");
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+  const page = (requestKey: string) => <PersonalDemoSession active>
+    <DemoFundingForm walletId="shared-wallet" requestKey={requestKey} savedCards={refreshCards} />
+  </PersonalDemoSession>;
+  const mounted = render(page("first_visit"));
+  fireEvent.click(screen.getByRole("button", { name: "Add $25 in demo funds" }));
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("checkbox"));
+  const entry = history.state;
+  expect(entry.fundingReview.draft.amountCents).toBe(2500);
+  // Earlier releases also saved this review for the whole tab.
+  sessionStorage.setItem(entry.fundingReview.scope, JSON.stringify(entry.fundingReview.draft));
+  // Both journeys reach the same wallet and URL, with a new server request key.
+  // Only a refresh is on the entry where this browser opened a review.
+  history.replaceState({}, "", "/browse");
+  mounted.unmount();
+  history.pushState(scenario === "refresh" ? entry : {}, "", "/account/wallet#add-funds");
+  render(page("next_visit"));
+  if (scenario === "refresh") {
+    expect(within(screen.getByRole("dialog")).getByRole("checkbox")).toHaveProperty("checked", false);
+  } else {
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Add $25 in demo funds" })).toBeTruthy();
+  }
+  expect(completeDemoFunding).not.toHaveBeenCalled();
+});
+
 test("refresh restores an unsubmitted custom deposit without carrying approval forward", () => {
   const props = { requestKey: "unsubmitted_review_key_01", walletId: "wallet-a", savedCards: refreshCards };
   const view = render(<DemoFundingForm {...props} />);
