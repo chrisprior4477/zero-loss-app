@@ -298,6 +298,13 @@ test("payment-method default changes use the shared action without a deposit", a
 });
 
 
+test("mounting saved cards leaves a restored wallet transaction in view", () => {
+  window.history.replaceState({}, "", "/account/wallet?view=history&landing=balance#balance");
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
+  render(<><article id="balance" /><WalletPaymentMethods enabled savedCards={initialCards} /></>);
+  expect(window.scrollTo).not.toHaveBeenCalled();
+});
+
 test("wallet links open panels before client routing and close the deposit editor", () => {
   render(<><a href="#wallet-add-card" onClick={event => event.preventDefault()}>Wallet Add Card</a><a href="#balance">Balance</a><WalletPaymentMethods enabled savedCards={initialCards} /><DemoFundingForm requestKey="navigation_request_key" savedCards={initialCards} /></>);
   fireEvent.click(screen.getByRole("button", { name: "Add Card" }));

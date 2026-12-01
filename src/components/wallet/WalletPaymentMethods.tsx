@@ -154,7 +154,9 @@ export function WalletPaymentMethods({ savedCards = emptyCards, displayName, ena
       }
       else if (hash === "#payment-methods") revealMethods();
       else if (hash === "#wallet-add-card" || hash.startsWith(savedCardEditPrefix)) revealWalletSection("wallet-card-editor", "wallet-card-editor", true);
-      else if (hash === "#balance" || hash === "#add-funds") revealWalletSection(hash.slice(1));
+      // WalletOverview owns the balance landing. A late card-panel mount
+      // must not pull a companion away from the restored transaction.
+      else if (hash === "#add-funds") revealWalletSection("add-funds");
     };
     const click = (event: MouseEvent) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
