@@ -220,11 +220,16 @@ export function FaqExplorer({ signedIn = false, demoWallet }: { signedIn?: boole
     const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
     if (!(anchor instanceof HTMLAnchorElement) || anchor.target && anchor.target !== "_self") return;
     const answer = anchor.closest<HTMLElement>("[data-faq-id]");
-    const saved: FaqReturn = { href: window.location.href, query, category, collapsed, sharedResults: remoteResults ?? undefined,
+    const returnUrl = new URL(window.location.href);
+    // The other screen can return to the public question without receiving this tab's search.
+    if (demoWallet && answer && anchor.origin === returnUrl.origin && anchor.pathname !== returnUrl.pathname) {
+      returnUrl.hash = answer.id;
+    }
+    const saved: FaqReturn = { href: returnUrl.href, query, category, collapsed, sharedResults: remoteResults ?? undefined,
       expanded: Array.from(panel.current?.querySelectorAll<HTMLDetailsElement>("details[open][data-faq-id]") ?? []).map(element => element.dataset.faqId!),
       scrollY: window.scrollY, answer: answer?.dataset.faqId ?? null, answerTop: answer?.getBoundingClientRect().top ?? 0,
       answerLink: answer || anchor.closest("[data-faq-empty]") ? anchor.getAttribute("href") ?? undefined : undefined };
-    window.history.replaceState({ ...window.history.state, [faqReturnKey]: saved }, "");
+    window.history.replaceState({ ...window.history.state, [faqReturnKey]: saved }, "", returnUrl.href);
     const fragment = `#faq-${saved.answer}` as keyof typeof explicitFaqReturns;
     const explicitReturn = explicitFaqReturns[fragment];
     if (explicitReturn && anchor.pathname === explicitReturn.pathname) {

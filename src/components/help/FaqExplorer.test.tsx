@@ -175,6 +175,25 @@ test("Back restores the funding topic, pending search, and open answers", async 
   await waitFor(() => expect(window.scrollTo).toHaveBeenCalled());
 });
 
+test("a friend's Back from saved cards lands at the selected public question without copying the search", async () => {
+  const host = render(<FaqExplorer demoWallet="shared-room" />);
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "deposit" } });
+  fireEvent.click(screen.getByRole("button", { name: "Wallet & funding" }));
+  fireEvent.click(screen.getByRole("link", { name: "Manage saved cards" }));
+  expect(location.hash).toBe("#faq-delete-card");
+  expect(location.search).toBe("");
+  expect(history.state[faqReturnKey]).toMatchObject({ href: location.href, query: "deposit", category: "wallet" });
+  host.unmount();
+  history.replaceState({}, "", location.href);
+  const friend = render(<FaqExplorer demoWallet="shared-room" />);
+  const answer = friend.container.querySelector("[data-faq-id='delete-card']");
+  expect(answer).toHaveProperty("open", true);
+  const question = answer!.querySelector("summary")!;
+  vi.spyOn(question, "getClientRects").mockReturnValue([new DOMRect(0, 120, 320, 48)] as unknown as DOMRectList);
+  await waitFor(() => expect(document.activeElement).toBe(question));
+  expect(screen.getByRole("searchbox")).toHaveProperty("value", "");
+});
+
 test("a different FAQ history entry ignores a previous search bookmark", () => {
   window.history.replaceState({ [faqReturnKey]: { href: "https://other.test/faq", query: "pending", category: "wallet", expanded: [], scrollY: 100, answer: null, answerTop: 0 } }, "");
   render(<FaqExplorer />);
