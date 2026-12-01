@@ -1528,6 +1528,11 @@ test.each([
   [entryFunding, productEntry, "reload", true, false],
   [entryFunding, productEntry, "navigate", true, false],
   [entryFunding, productEntry, "reload", true, true],
+  ["/legal", "/free-entry", "reload", true, false],
+  ["/terms", "/free-entry?origin=terms", "navigate", true, false],
+  ["/free-entry?origin=terms", "/browse#search-results", "navigate", true, false],
+  ["/free-entry", "/legal#free-entry-legal-link", "reload", true, false],
+  ["/free-entry?origin=terms", "/terms#free-entry", "reload", true, true],
 ] as const)("a displayed journey link hands off after refresh (%s to %s, %s, displayed %s, friend moved %s)", async (origin, destination, type, displayed, moved) => {
   const key = "zl-shared-navigation-4827";
   const original: DemoView = { source: "friend", seq: 21, url: origin, surface: "page", mark: "", x: 500, y: 500 };
@@ -1540,9 +1545,9 @@ test.each([
   const referrer = vi.spyOn(document, "referrer", "get").mockReturnValue(location.href.split("#")[0]);
   try {
     const href = displayed ? destination : "/browse";
-    let links = <div data-demo-checkout-receipt={purchaseReceiptId}><a href={href}>Open gift card</a></div>;
+    let links = <a data-demo-journey-link href={href}>Continue</a>;
+    if ([purchaseReceipt, purchasedCard, checkoutCards].includes(origin)) links = <div data-demo-checkout-receipt={purchaseReceiptId}><a href={href}>Open gift card</a></div>;
     if (origin === "/account/orders") links = <footer id="footer"><a href={href}>Learn more</a></footer>;
-    if (origin === productEntry || origin === freeEntrySheet || origin === entryFunding) links = <a data-demo-journey-link href={href}>Continue</a>;
     const previous = render(<>{links}{room(original)}</>);
     await act(() => vi.advanceTimersByTimeAsync(350));
     fireEvent(window, new Event("pagehide"));

@@ -12,6 +12,7 @@ test.each([TermsPage, PrivacyPage, ResponsibleParticipationPage, LegalPageOvervi
   for (const name of ["Overview", "Terms of Service", "Privacy Policy", "Responsible Play"]) {
     expect(screen.getByRole("link", { name }).getAttribute("href")).toMatch(/\?from=signup$/);
   }
+  expect(document.querySelector("[data-demo-journey-link]")).toBeNull();
 });
 
 describe("legal and safety pages", () => {
@@ -19,6 +20,7 @@ describe("legal and safety pages", () => {
     render(await LegalPageOverview({ searchParams: Promise.resolve({}) }));
     expect(screen.getByRole("heading", { name: "Legal and safety" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Read Terms of Service/ }).getAttribute("href")).toBe("/terms");
+    expect(screen.getByRole("link", { name: "free-entry page" }).hasAttribute("data-demo-journey-link")).toBe(true);
     expect(screen.getByRole("link", { name: /Read Privacy Policy/ }).getAttribute("href")).toBe("/privacy");
     expect(screen.getByRole("link", { name: /Read Responsible Play/ }).getAttribute("href")).toBe("/responsible-participation");
     expect(screen.getByText(/not approved for publication or a live promotion/)).toBeTruthy();
@@ -30,6 +32,7 @@ describe("legal and safety pages", () => {
     expect(screen.getByText(/30-second pending window/)).toBeTruthy();
     expect(screen.getByText(/does not currently submit, reserve, or create an entry/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "free-entry page" }).getAttribute("href")).toBe("/free-entry?origin=terms");
+    expect(screen.getByRole("link", { name: "free-entry page" }).hasAttribute("data-demo-journey-link")).toBe(true);
   });
 
   test("privacy provides real account controls and a request route", async () => {
