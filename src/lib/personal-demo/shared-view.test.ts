@@ -147,7 +147,7 @@ describe("shopping views shared between demo devices", () => {
     }
     expect(read("/free-entry", "postcard:Sample Reader")).toBeNull();
     const groups = "groups:active-ent_" + "a".repeat(32) + ",wallet-" + source;
-    for (const [url, detail] of [["/account/wallet", "funding:10000"], ["/", "social:instagram"], ["/", "crew:Maya"],
+    for (const [url, detail] of [["/account/wallet", "funding:10000"], ["/account/wallet", "funding:cleared"], ["/", "social:instagram"], ["/", "crew:Maya"],
       ["/account/notifications", groups], ["/account/notifications", "groups:"], ["/account/notifications", groups + "~2"],
       ["/account/declined-offers", "declined:0:demo-gift-card"]]) {
       expect(read(url, detail)).not.toBeNull();

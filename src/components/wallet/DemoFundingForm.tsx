@@ -355,19 +355,21 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
   const beforePaymentError = state.status === "error" && state.beforePayment === true;
   const locked = !ready || pending || (!beforePaymentError && (recovered || state.status !== "idle"));
   function commitSharedAmount(value: string) {
-    if (personalDemo && !locked && readFundingSelection("funding:" + value) !== null)
-      showPageChoice(amountSection, "funding:" + value, true);
+    const detail = value === "" ? "funding:cleared" : "funding:" + value;
+    if (personalDemo && !locked && readFundingSelection(detail) !== null)
+      showPageChoice(amountSection, detail, true);
   }
   useEffect(() => {
     if (!personalDemo || locked || confirmationOpen || recoveryOnly || manageCards || editingCard || showWholeDollarNotice) return;
     function follow(event: Event) {
-      const cents = readFundingSelection((event as CustomEvent<string>).detail);
+      const detail = (event as CustomEvent<string>).detail;
+      const cents = readFundingSelection(detail);
       if (cents === null || (customAmountEdited.current && document.activeElement?.id === "demo-funding-custom-amount")) return;
       customAmountEdited.current = false;
       const value = String(cents);
       setAmount(value);
-      setCustomAmount(presetAmounts.includes(value) ? "" : String(cents / 100));
-      showPageChoice(amountSection, "funding:" + value, false);
+      setCustomAmount(typeof cents === "number" && !presetAmounts.includes(value) ? String(cents / 100) : "");
+      showPageChoice(amountSection, detail, false);
     }
     window.addEventListener("zl-demo-follow-page-detail", follow);
     return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
@@ -750,7 +752,8 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
         value={selectedPreset} onChange={value => { setAmount(value); setCustomAmount(""); commitSharedAmount(value); }} disabled={locked} />
       <label className={styles.fundingAmountLabel} htmlFor="demo-funding-custom-amount">Add specific amount (USD)
         <input id="demo-funding-custom-amount" type="text" inputMode="numeric" autoComplete="off" placeholder="Enter a whole-dollar amount" aria-invalid={!amountIsValid} aria-describedby={!amountIsValid ? "funding-amount-error" : undefined} value={customAmount ? `$${customAmount}` : ""} onBlur={() => {
-          if (customAmountEdited.current && customAmount) commitSharedAmount(amount);
+          // Clearing the field is a finished choice. Invalid or partial text stays local.
+          if (customAmountEdited.current && (customAmount === "" || amount !== "")) commitSharedAmount(amount);
           customAmountEdited.current = false;
         }} onKeyDown={event => { if (event.key === "Enter" && !recoveryOnly) { event.preventDefault(); openConfirmation(); } }} onChange={event => {
           customAmountEdited.current = true;

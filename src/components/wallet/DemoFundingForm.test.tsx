@@ -265,6 +265,39 @@ test("a guest only leads a custom deposit selection after editing it", () => {
   }
 });
 
+test("clearing a shared custom amount retires the old choice without broadcasting unfinished input", () => {
+  render(<PersonalDemoSession active><DemoFundingForm requestKey="shared_clear_amount_001" /></PersonalDemoSession>);
+  const field = screen.getByLabelText("Add specific amount (USD)");
+  const marker = () => document.getElementById("funding-amount")?.dataset.demoChosenDetail;
+  const follow = (detail: string) => fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail }));
+  const share = vi.fn();
+  window.addEventListener("zl-demo-page-detail-edited", share);
+  try {
+    follow("funding:1700");
+    field.focus();
+    fireEvent.change(field, { target: { value: "invalid" } });
+    field.blur();
+    expect(share).not.toHaveBeenCalled();
+    expect(marker()).toBe("funding:1700");
+
+    field.focus();
+    fireEvent.change(field, { target: { value: "" } });
+    expect(share).not.toHaveBeenCalled();
+    field.blur();
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(marker()).toBe("funding:cleared");
+    follow("funding:2300");
+    expect(field).toHaveProperty("value", "$23");
+    follow("funding:cleared");
+    expect(field).toHaveProperty("value", "");
+    expect(screen.getByRole("button", { name: "Add funds" })).toHaveProperty("disabled", true);
+    expect(marker()).toBe("funding:cleared");
+    expect(share).toHaveBeenCalledTimes(1);
+  } finally {
+    window.removeEventListener("zl-demo-page-detail-edited", share);
+  }
+});
+
 test.each(["same wallet", "removed card", "different wallet"])("Forward restores the visitor's private deposit review after a companion edits the amount (%s)", async scenario => {
   history.replaceState({}, "", "/account/wallet#add-funds");
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };

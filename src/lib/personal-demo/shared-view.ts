@@ -413,6 +413,7 @@ export function readNotificationGroupsView(detail: string) {
   return ids.every(validGroupNotice) ? { ids, pages: pages === undefined ? null : Number(pages) } : null;
 }
 export function readFundingSelection(detail: string) {
+  if (detail === "funding:cleared") return "";
   if (!/^funding:[1-9]\d*00$/.test(detail)) return null;
   const cents = Number(detail.slice(8));
   return isFundingAmount(cents) ? cents : null;
