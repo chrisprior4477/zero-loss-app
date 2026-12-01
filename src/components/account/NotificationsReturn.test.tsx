@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { AccountNotification } from "@/lib/account/notifications";
 import { notificationReturnKey, readNotificationReturn, type NotificationReturn } from "@/lib/account/notification-return";
 import { NotificationsCenter } from "./NotificationsCenter";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 
 const actions = vi.hoisted(() => ({ push: vi.fn(), mark: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: actions.push, refresh: vi.fn() }) }));
@@ -51,6 +52,44 @@ function depart() {
   fireEvent.click(link);
   return { page, saved: window.history.state, link };
 }
+
+test.each(["mount", "pageshow", "account link return"])("an observing demo device restores the filter in its address on %s", arrival => {
+  const guestURL = href + "?filter=crew#notification-tickets-filters";
+  const gift: AccountNotification = { ...entry, category: "crew", id: "shared-gift", title: "A friend shared a gift card", action: "View shared item", href: "/account/favorites?tab=shared" };
+  const show = () => render(<PersonalDemoSession active><NotificationsCenter userId="observing-guest" notifications={[gift]}
+    initialReadIds={[gift.id]} initialFilter="action" activityAvailable walletAvailable crewAvailable readAvailable /></PersonalDemoSession>);
+  if (arrival === "pageshow") {
+    window.history.replaceState({}, "", href + "?filter=action");
+    show();
+  }
+  const bookmark = arrival === "account link return" ? { zeroLossAccountHistoryReturn: { source: new URL(guestURL, window.location.href).href } } : {};
+  window.history.replaceState(bookmark, "", guestURL);
+  if (arrival === "pageshow") act(() => window.dispatchEvent(new Event("pageshow")));
+  else show();
+  flush();
+  expect(screen.getByRole("button", { name: /Your Crew1/ }).getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByRole("link", { name: "View shared item" })).toBeTruthy();
+});
+
+test.each([["orders", "orders"], ["retired", null]])("a cached page cleans only an obsolete filter in the current address (%s)", (incoming, expected) => {
+  window.history.replaceState({}, "", href + "?filter=" + incoming + "&notice=order-0");
+  render(<PersonalDemoSession active><NotificationsCenter userId="observing-guest" notifications={orders}
+    initialReadIds={[]} obsoleteFilter activityAvailable walletAvailable crewAvailable readAvailable /></PersonalDemoSession>);
+  flush();
+  const query = new URL(window.location.href).searchParams;
+  expect(query.get("filter")).toBe(expected);
+  expect(query.get("notice")).toBe("order-0");
+});
+
+test("a shared filter change reaches the client router before the demo refreshes", () => {
+  window.history.replaceState({ __NA: true }, "", href);
+  const push = vi.spyOn(window.history, "pushState");
+  render(<PersonalDemoSession active><Page userId="new-guest" /></PersonalDemoSession>);
+  fireEvent.click(screen.getByRole("button", { name: /Orders30/ }));
+  expect(push).toHaveBeenCalledOnce();
+  expect(push.mock.calls[0][0]?.__NA).toBeUndefined();
+  expect(new URL(window.location.href).searchParams.get("filter")).toBe("orders");
+});
 
 test("an explicit return reveals an alert beyond the first batch, even after it was read", () => {
   window.history.replaceState({}, "", "/account/notifications?filter=action&notice=order-17#notification-tickets-filters");

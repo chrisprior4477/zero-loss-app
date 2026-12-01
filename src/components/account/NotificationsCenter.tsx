@@ -24,6 +24,7 @@ import { NotificationStack } from "./NotificationStack";
 import { groupNotifications, type NotificationGroup } from "@/lib/account/notification-groups";
 import { readNotificationGroupsView, validGroupNotice } from "@/lib/personal-demo/shared-view";
 import { notificationDestination, notificationFilter, notificationHref, notificationReturnKey, readNotificationReturn, validNotice, type NotificationReturn } from "@/lib/account/notification-return";
+import { matchingQueryValue } from "@/lib/navigation/query-value";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/account/notification-events";
 import stripStyles from "./account-status-strip.module.css";
 import { notificationIsEnabled, type AccountNotification, type NotificationCategory, type NotificationPreferenceKey, type NotificationPreferences } from "@/lib/account/notifications";
@@ -76,6 +77,8 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
   useEffect(() => {
     if (!obsoleteFilter) return;
     const url = new URL(window.location.href);
+    const requested = matchingQueryValue(url.searchParams.getAll("filter"));
+    if (url.pathname !== "/account/notifications" || !url.searchParams.has("filter") || requested === notificationFilter(requested)) return;
     url.searchParams.delete("filter");
     window.history.replaceState(window.history.state, "", url);
   }, [obsoleteFilter]);
@@ -234,18 +237,29 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
     }
     function interrupt() { interrupted = true; cancelScroll(); }
     function restoreView(event?: Event) {
-      if (hasAccountHistoryReturn() || window.location.hash === "#alert-settings") return;
+      const url = new URL(window.location.href);
+      if (url.pathname !== "/account/notifications") return;
+      const separateLanding = hasAccountHistoryReturn() || url.hash === "#alert-settings";
+      if (separateLanding && !personalDemo) return;
+      const filterFromURL = notificationFilter(matchingQueryValue(url.searchParams.getAll("filter")));
+      const notice = matchingQueryValue(url.searchParams.getAll("notice"));
+      // A following device can return to a cached page without ever having clicked the original notification.
+      if (personalDemo || event?.type === "popstate") {
+        setFilter(filterFromURL);
+        setFocusedNotice(validNotice(notice) ? notice : undefined);
+      }
+      if (separateLanding) return;
       const viewKey = JSON.stringify([userId, window.location.href]);
       if (!event && restoredView.current === viewKey) return;
       restoredView.current = viewKey;
-      const returningToFilter = !new URLSearchParams(window.location.search).has("notice")
+      const returningToFilter = !url.searchParams.has("notice")
         && window.location.hash === "#notification-tickets-filters";
       let saved = readNotificationReturn(window.history.state, userId!, window.location.href);
       if (!saved) try {
-        const key = `zero-loss-notification-view:${userId}:${new URL(window.location.href).searchParams.get("filter") ?? "all"}`;
+        const key = `zero-loss-notification-view:${userId}:${filterFromURL}`;
         saved = readNotificationReturn(JSON.parse(sessionStorage.getItem(key) ?? "null"), userId!, window.location.href);
       } catch { /* The default feed remains available. */ }
-      if (!saved) {
+      if (!saved || (personalDemo && saved.filter !== filterFromURL)) {
         if (returningToFilter && event?.type === "popstate") {
           cancelAnimationFrame(filterFocusFrame);
           filterFocusFrame = requestAnimationFrame(() => {
@@ -254,13 +268,7 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
             }
           });
         }
-        if (event?.type === "popstate") {
-          const query = new URLSearchParams(window.location.search);
-          setFilter(notificationFilter(query.get("filter")));
-          const notice = query.get("notice");
-          setFocusedNotice(validNotice(notice) ? notice : undefined);
-          restoreRange(0, groupsPerPage);
-        }
+        if (event?.type === "popstate") restoreRange(0, groupsPerPage);
         return;
       }
       setFilter(saved.filter);
@@ -320,7 +328,7 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
       window.removeEventListener("wheel", interrupt);
       window.removeEventListener("keydown", interrupt);
     };
-  }, [userId, restoreRange, listRef]);
+  }, [userId, personalDemo, restoreRange, listRef]);
 
   useEffect(() => () => {
     if (scrollFrame.current !== null) window.cancelAnimationFrame(scrollFrame.current);
@@ -399,8 +407,9 @@ export function NotificationsCenter({ userId, initialFilter = "all", obsoleteFil
     else url.searchParams.set("filter", nextFilter);
     url.searchParams.delete("notice");
     url.hash = "notification-tickets-filters";
-    const state = { ...window.history.state };
-    const saved = userId ? readNotificationReturn(state, userId, window.location.href) : null;
+    // Let the router record the new demo address so a wallet refresh keeps this filter.
+    const state = personalDemo ? {} : { ...window.history.state };
+    const saved = userId ? readNotificationReturn(window.history.state, userId, window.location.href) : null;
     if (saved) state[notificationReturnKey] = { ...saved, href: url.href, filter: nextFilter, start: 0, size: groupsPerPage, listScrollTop: 0, linkId: "", linkTop: 0 };
     if (url.href !== window.location.href) window.history.pushState(state, "", url);
     setFilter(nextFilter);
