@@ -81,8 +81,6 @@ function surfaceDetail(panel: Surface) {
       const next = visible("[data-demo-entry-next]")?.dataset.demoEntryNext;
       if (rail || quantity || next) return [rail?.dataset.demoTicketList ?? "tickets:0", quantity, next && "next:" + next].filter(Boolean).join("~");
     }
-    const marketplace = visible("[data-demo-marketplace]")?.dataset.demoMarketplace;
-    if (location.pathname === "/" && marketplace) return "marketplace:" + marketplace;
     const detail = visible("[data-demo-page-detail]")?.dataset.demoPageDetail;
     const photo = visible("[data-demo-gallery-index]")?.dataset.demoGalleryIndex;
     return photo !== undefined ? [detail, "photo:" + photo].filter(Boolean).join("~") : detail;
@@ -1020,7 +1018,6 @@ export function SharedDemoView({
       }
       if (target.surface === "page" && target.detail && !purchaseSnapshot && detail !== target.detail && panel === "page") {
         if (!/^(?:social|crew|funding):/.test(target.detail)) clearPageChoice();
-        if (target.detail.startsWith("bundle:")) visible("[data-demo-marketplace]")?.removeAttribute("data-demo-marketplace");
         const parts = target.url.startsWith("/items/") || target.url.startsWith("/account/entries/") ? target.detail.split("~") : [target.detail];
         for (const part of parts) {
           const event = readEntrySelectionMark(part) ? FOLLOW_ENTRY_SELECTION : "zl-demo-follow-page-detail";

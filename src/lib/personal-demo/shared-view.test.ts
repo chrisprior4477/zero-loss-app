@@ -60,6 +60,17 @@ describe("shopping views shared between demo devices", () => {
     expect(sharedDestination("/?reward-brand=not-in-directory#popular-rewards")).toBe("/#popular-rewards");
     expect(sharedDestination("/?reward-brand=nintendo#ending-soon")).toBe("/#ending-soon");
   });
+  it("keeps the chosen homepage product when a return repeats the same scrolling destination", () => {
+    for (const [query, fragment] of [
+      ["marketplace-prize=ps5", "#marketplace-mosaic-title"],
+      ["reward-brand=nintendo", "#popular-rewards"], ["ending-prize=ps5", "#ending-soon"],
+      ["choice-prize=ps5", "#dollar-choice-title"], ["upgrade-prize=ps5", "#dollar-choice-light-title"],
+    ]) {
+      const original = "/?" + query + fragment;
+      expect(sharedDestination(original + fragment)).toBe(original);
+    }
+    expect(sharedDestination("/?reward-brand=nintendo#popular-rewards#ending-soon")).toBe("/");
+  });
   it("keeps the exact public homepage selection and omits a visitor's Crew search", () => {
     for (const from of ["/?activity-prize=ps5#marketplace-activity", "/?social-post=social-instagram-1#social-activity-title",
         "/?crew-person=Maya&crew-prize=ps5&crew-panel=discovery#find-your-crew-heading"]) {

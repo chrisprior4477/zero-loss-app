@@ -1,5 +1,4 @@
 "use client";
-import { clearPageChoice } from "@/lib/personal-demo/page-choice";
 
 import { useHorizontalScrollEdges } from "@/components/layout/useHorizontalCategoryScroll";
 
@@ -7,7 +6,7 @@ import Image from "next/image";
 import { productHrefWithBrowseReturn } from "@/lib/catalog/product-return";
 import { useRailReturn } from "./useRailReturn";
 import Link from "next/link";
-import { type PointerEvent as ReactPointerEvent, useEffect, useRef } from "react";
+import { type PointerEvent as ReactPointerEvent, useRef } from "react";
 import type { ProductCardMarkers } from "@/components/catalog/BrowseProductCard";
 import { DemoOutcomeLetter } from "@/components/catalog/DemoOutcomeLetter";
 import { FavoriteButton } from "@/components/ui/FavoriteButton";
@@ -121,55 +120,6 @@ export function MarketplaceMosaicRail() {
   const trackRef = useRef<HTMLDivElement>(null);
   useRailReturn(trackRef, "marketplace");
   const edges = useHorizontalScrollEdges(trackRef);
-  const movingLocally = useRef(false);
-  useEffect(() => {
-    const track = trackRef.current;
-    if (!track) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const columns = () => Array.from(track.children) as HTMLElement[];
-    const product = (column: HTMLElement) => column.querySelector<HTMLAnchorElement>('a[href^="/items/"]')?.pathname.slice(7);
-    function scrolled() {
-      if (!track || !movingLocally.current) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (!movingLocally.current) return;
-        movingLocally.current = false;
-        const left = track.getBoundingClientRect().left + parseFloat(getComputedStyle(track).paddingLeft);
-        const first = columns().find(column => column.getBoundingClientRect().right > left + 1);
-        const slug = first && product(first);
-        if (slug) {
-          clearPageChoice();
-          track.dataset.demoMarketplace = slug;
-          window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
-        }
-      }, 150);
-    }
-    function follow(event: Event) {
-      const detail = (event as CustomEvent<string>).detail;
-      if (!track || !detail?.startsWith("marketplace:")) return;
-      const slug = detail.slice("marketplace:".length);
-      const column = columns().find(column => product(column) === slug || Array.from(column.querySelectorAll<HTMLAnchorElement>('a[href^="/items/"]')).some(link => link.pathname === "/items/" + slug));
-      if (!column) return;
-      movingLocally.current = false;
-      clearTimeout(timer);
-      track.dataset.demoMarketplace = slug;
-      track.scrollLeft += column.getBoundingClientRect().left - track.getBoundingClientRect().left - parseFloat(getComputedStyle(track).paddingLeft);
-      column.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-    }
-    const intent = (event: Event) => {
-      movingLocally.current = event.target instanceof Node && Boolean(track.closest("section")?.contains(event.target));
-      if (!movingLocally.current) delete track.dataset.demoMarketplace;
-    };
-    for (const name of ["pointerdown", "wheel", "keydown"]) document.addEventListener(name, intent, { passive: true, capture: true });
-    track.addEventListener("scroll", scrolled, { passive: true });
-    window.addEventListener("zl-demo-follow-page-detail", follow);
-    return () => {
-      clearTimeout(timer);
-      for (const name of ["pointerdown", "wheel", "keydown"]) document.removeEventListener(name, intent, true);
-      track.removeEventListener("scroll", scrolled);
-      window.removeEventListener("zl-demo-follow-page-detail", follow);
-    };
-  }, []);
   const dragRef = useRef({ active: false, moved: false, startX: 0, scrollLeft: 0 });
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {

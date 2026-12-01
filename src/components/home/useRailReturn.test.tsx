@@ -15,9 +15,11 @@ function Rail({ id = "marketplace", width = 300, stacked = false }: { id?: strin
   }}>{Array.from({ length: 8 }, (_, index) => {
     const link = <a key={index} href={id === "popular-rewards" ? `/rewards/brand-${index}` : `/items/product-${index}`} onClick={event => event.preventDefault()}>Product {index}</a>;
     const lower = "lower-" + index;
-    return id === "popular-rewards" ? link : <article key={index}>{link}{stacked &&
+    if (id === "popular-rewards") return link;
+    if (!stacked) return <article key={index}>{link}</article>;
+    return <div key={index}><article>{link}</article><article>
       <a href={`/items/${lower}?from=${encodeURIComponent("/?marketplace-prize=" + lower + "#marketplace-mosaic-title")}`} onClick={event => event.preventDefault()}>Lower prize {index}</a>
-    }</article>;
+    </article></div>;
   })}</div>;
 }
 
@@ -154,6 +156,35 @@ test("the marketplace return link and browser Back both restore the chosen prize
   home.unmount();
   render(<Rail stacked />);
   expect(document.activeElement).toBe(screen.getByRole("link", { name: "Lower prize 3" }));
+});
+
+test("a repeated marketplace fragment on arrival still lands on the correct lower prize", () => {
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([new DOMRect(0, 0, 100, 50)] as unknown as DOMRectList);
+  const path = "/?marketplace-prize=lower-3";
+  window.history.replaceState({ __NA: true }, "", path + "#marketplace-mosaic-title#marketplace-mosaic-title");
+  render(<Rail stacked />);
+  expect(window.location.search + window.location.hash).toBe(path.slice(1) + "#marketplace-mosaic-title");
+  expect(window.history.state.__NA).toBe(true);
+  expect(document.activeElement).toBe(screen.getByRole("link", { name: "Lower prize 3" }));
+});
+
+test("a presenter can point to the lower marketplace prize without changing columns", () => {
+  render(<Rail stacked />);
+  const row = screen.getByTestId("marketplace");
+  fireEvent.keyDown(document.body, { key: "Tab" });
+  const lower = screen.getByRole("link", { name: "Lower prize 0" });
+  act(() => lower.focus());
+  fireEvent.keyUp(lower, { key: "Tab" });
+  expect(row.dataset.demoChosenDetail).toBe("marketplace:lower-0");
+  expect(row.scrollLeft).toBe(0);
+});
+
+test("a follower on the upper marketplace prize can continue from the selected lower prize", () => {
+  render(<Rail stacked />);
+  act(() => screen.getByRole("link", { name: "Product 0" }).focus());
+  fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail: "marketplace:lower-0" }));
+  expect(document.activeElement).toBe(screen.getByRole("link", { name: "Lower prize 0" }));
+  expect(screen.getByTestId("marketplace").dataset.demoChosenDetail).toBe("marketplace:lower-0");
 });
 
 test("touch scrolling saves each row independently and stops correcting after the next gesture", () => {

@@ -3,14 +3,11 @@
 import { useLayoutEffect, type RefObject } from "react";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { clearPageChoice } from "@/lib/personal-demo/page-choice";
+import { homeRailReturns, homeShoppingReturnHash } from "@/lib/home/shopping-rail-return";
 
 const stateKey = "zeroLossShoppingRows";
 type Position = { left: number; anchor: string | null; inset: number; focusHref?: string };
 type Bookmark = { path: string; rows: Record<string, Position> };
-const choiceReturns: Record<string, { hash: string; param: string }> = {
-  "dollar-choice": { hash: "#dollar-choice-title", param: "choice-prize" },
-  "everyday-upgrade": { hash: "#dollar-choice-light-title", param: "upgrade-prize" },
-};
 
 function bookmark(): Bookmark | null {
   const value = window.history.state?.[stateKey];
@@ -26,19 +23,20 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
     let saving: ReturnType<typeof setTimeout> | undefined;
     let frame = 0;
     let restoring = false;
-    // Marketplace has its own multi-card column handling. The other shopping
-    // rows each show one category, product or reward brand per card.
-    const sharesCards = ["categories", "ending-soon", "popular-rewards", "dollar-choice", "everyday-upgrade", "grocery-easy", "grocery-occasion"].includes(id);
+    const marketplace = id === "marketplace";
+    const rowReturn = homeRailReturns[id];
+    const detailPrefix = marketplace ? "marketplace:" : "rail:" + id + ":";
+    const sharesCards = marketplace || ["categories", "ending-soon", "popular-rewards", "dollar-choice", "everyday-upgrade", "grocery-easy", "grocery-occasion"].includes(id);
     let choosingCard = false;
     let tabbing = false;
     let focusHref: string | undefined;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const children = () => Array.from(track.children).filter((child): child is HTMLElement => child instanceof HTMLElement);
     const links = (child: HTMLElement) => child.matches("a[href]") ? [child] : Array.from(child.querySelectorAll("a[href]"));
-    const cardKey = (child: HTMLElement) => {
-      if (child.dataset.groceryIdea) return child.dataset.groceryIdea;
-      const link = links(child)[0] as HTMLAnchorElement | undefined;
-      if (!link) return null;
+    const choices = (card: HTMLElement) => card.dataset.groceryIdea ? [card] : links(card);
+    const cardKey = (link: Element) => {
+      if (link instanceof HTMLElement && link.dataset.groceryIdea) return link.dataset.groceryIdea;
+      if (!(link instanceof HTMLAnchorElement)) return null;
       if (id === "categories" && link.pathname === "/browse") {
         const params = new URLSearchParams(link.search);
         return params.get("category") ?? params.get("sort") ?? "all";
@@ -51,25 +49,26 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
       const visible = Math.min(rect.right, bounds.right) - Math.max(rect.left, bounds.left);
       return visible > 0 && visible >= Math.min(rect.width, bounds.width) / 2;
     }
-    function presentCard(card?: HTMLElement) {
-      const key = card && cardKey(card);
+    function presentCard(choice?: Element) {
+      const key = choice && cardKey(choice);
       if (!track || !key) return;
       clearPageChoice();
-      track.dataset.demoChosenDetail = "rail:" + id + ":" + key;
+      track.dataset.demoChosenDetail = detailPrefix + key;
       window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
     }
     function onFocus(event: FocusEvent) {
       if (!tabbing || !(event.target instanceof HTMLElement)) return;
       const target = event.target;
-      const card = children().find(child => child.contains(target));
-      if (card && (card === target || links(card).includes(target))) presentCard(card);
+      presentCard(target);
     }
     function endTab() { tabbing = false; }
     function followCard(event: Event) {
       const detail = (event as CustomEvent<string>).detail;
-      if (!track || !detail?.startsWith("rail:" + id + ":")) return;
-      const key = detail.split(":")[2];
-      const card = children().find(child => cardKey(child) === key);
+      if (!track || !detail?.startsWith(detailPrefix)) return;
+      const key = detail.slice(detailPrefix.length);
+      const target = children().flatMap(choices).find(choice => cardKey(choice) === key);
+      if (!(target instanceof HTMLElement)) return;
+      const card = children().find(child => child.contains(target));
       if (!card) return;
       stopRestoring();
       choosingCard = false;
@@ -77,11 +76,12 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
       clearPageChoice();
       track.dataset.demoChosenDetail = detail;
       track.scrollLeft += card.getBoundingClientRect().left - track.getBoundingClientRect().left - insetLeft();
-      if (track.contains(document.activeElement) && !card.contains(document.activeElement)) {
-        const target = card.matches("a[href],button") ? card : links(card)[0];
-        if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+      const selectedItem = marketplace ? target.closest("article") ?? target : card;
+      if (track.contains(document.activeElement) && !selectedItem.contains(document.activeElement)) {
+        target.focus({ preventScroll: true });
       }
-      revealBelowHeader(card);
+      if (marketplace) target.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: "instant" });
+      else revealBelowHeader(card);
     }
     function save() {
       clearTimeout(saving);
@@ -89,7 +89,8 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
       const bounds = track.getBoundingClientRect();
       if (choosingCard) {
         choosingCard = false;
-        presentCard(children().find(child => mostlyVisible(child, bounds)));
+        const card = children().find(child => mostlyVisible(child, bounds));
+        if (card) presentCard(choices(card)[0]);
       }
       const first = children().find(child => child.getBoundingClientRect().right > bounds.left);
       const position: Position = { left: track.scrollLeft, anchor: first ? links(first)[0]?.getAttribute("href") ?? null : null, inset: first ? first.getBoundingClientRect().left - bounds.left : 0, focusHref };
@@ -105,12 +106,24 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
     function gesture(event: Event) {
       stopRestoring();
       tabbing = sharesCards && event instanceof KeyboardEvent && event.key === "Tab";
-      choosingCard = sharesCards && !tabbing && event.target instanceof Node && Boolean(track?.parentElement?.contains(event.target));
+      const inRow = event.target instanceof Node && Boolean(track?.parentElement?.contains(event.target));
+      choosingCard = sharesCards && !tabbing && inRow;
+      if (marketplace && !inRow && track?.dataset.demoChosenDetail?.startsWith(detailPrefix)) delete track.dataset.demoChosenDetail;
     }
     function restore() {
       stopRestoring();
-      const brand = id === "popular-rewards" && window.location.hash === "#popular-rewards"
-        ? new URLSearchParams(window.location.search).get("reward-brand") : null;
+      const hash = homeShoppingReturnHash(window.location.hash);
+      const returningHere = window.location.pathname === "/" && rowReturn?.hash === hash;
+      if (returningHere) {
+        path = window.location.pathname + window.location.search;
+        if (hash !== window.location.hash) {
+          window.history.replaceState(window.history.state, "", hash);
+          const section = document.getElementById(hash.slice(1));
+          if (section) revealBelowHeader(section);
+        }
+      }
+      const selection = returningHere ? new URLSearchParams(window.location.search).get(rowReturn.param) : null;
+      const brand = id === "popular-rewards" ? selection : null;
       const retailer = brand && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(brand) ? `/rewards/${brand}` : null;
       if (brand !== null && track?.clientWidth && !children().some(child => links(child).some(link => link.getAttribute("href") === retailer))) {
         const url = new URL(window.location.href);
@@ -124,16 +137,13 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
         }
         return;
       }
-      const prize = id === "ending-soon" && window.location.hash === "#ending-soon"
-        ? new URLSearchParams(window.location.search).get("ending-prize") : null;
+      const prize = id === "ending-soon" ? selection : null;
       const prizeAnchor = prize && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(prize)
         ? `/items/${prize}?from=${encodeURIComponent(`/?ending-prize=${prize}#ending-soon`)}` : null;
-      const marketplacePrize = id === "marketplace" && window.location.hash === "#marketplace-mosaic-title"
-        ? new URLSearchParams(window.location.search).get("marketplace-prize") : null;
+      const marketplacePrize = marketplace ? selection : null;
       const marketplaceAnchor = marketplacePrize && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(marketplacePrize)
         ? `/items/${marketplacePrize}?from=${encodeURIComponent(`/?marketplace-prize=${marketplacePrize}#marketplace-mosaic-title`)}` : null;
-      const choice = choiceReturns[id];
-      const chosen = choice && window.location.hash === choice.hash ? new URLSearchParams(window.location.search).get(choice.param) : null;
+      const chosen = id === "dollar-choice" || id === "everyday-upgrade" ? selection : null;
       const item = chosen && /^[a-z0-9-]+$/.test(chosen) ? `/items/${chosen}` : null;
       const anchorHref = retailer ?? prizeAnchor ?? marketplaceAnchor ?? item;
       const saved = bookmark()?.rows[id] ?? (anchorHref ? { left: 0, anchor: anchorHref, inset: 4 } : null);
@@ -178,6 +188,9 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
       clearTimeout(saving);
       saving = setTimeout(save, 150);
     }
+    function onHashChange() {
+      if (rowReturn?.hash === homeShoppingReturnHash(window.location.hash)) restore();
+    }
     function onClick(event: MouseEvent) {
       choosingCard = false;
       if ((id === "ending-soon" || id === "marketplace") && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
@@ -192,6 +205,7 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
     track.addEventListener("scroll", onScroll, { passive: true });
     track.addEventListener("click", onClick, true);
     window.addEventListener("popstate", restore);
+    if (rowReturn) window.addEventListener("hashchange", onHashChange);
     window.addEventListener("pageshow", restore);
     window.addEventListener("pagehide", save);
     if (sharesCards) {
@@ -206,6 +220,7 @@ export function useRailReturn(ref: RefObject<HTMLDivElement | null>, id: string)
       track.removeEventListener("scroll", onScroll);
       track.removeEventListener("click", onClick, true);
       window.removeEventListener("popstate", restore);
+      if (rowReturn) window.removeEventListener("hashchange", onHashChange);
       window.removeEventListener("pageshow", restore);
       window.removeEventListener("pagehide", save);
       if (sharesCards) {
