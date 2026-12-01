@@ -22,6 +22,15 @@ import { SHARED_PURCHASE_RESULT } from "@/lib/personal-demo/shared-view";
 const options: ActivityItem[] = Array.from({ length: 3 }, (_, i) => ({ entryId: `entry-${i}`, completionOptionId: `option-${i}`, slug: "nintendo-switch", title: "Nintendo Switch", retailer: "Best Buy", image: "/catalog/nintendo-switch-oled.jpg", status: "completion", rewardKind: "digital", priceCents: 40000, paidCents: 100, remainingCents: 39900, availability: "Available", completionExpiresAt: new Date(Date.now() + 30 * 86400000).toISOString() }));
 function setup(balance = 13900, blocked = false) { return render(<PurchaseCheckout ownerId="account-a" options={options} initialBalance={balance} cards={[{ token: "demo_card_5556", lastFour: "5556", isDefault: true }]} fundingAvailable fundingBlocked={blocked} />); }
 function fundPopup() { fireEvent.click(screen.getByRole("button", { name: "Add funds: $260 to continue" })); return within(screen.getByRole("dialog")); }
+test("the exact transaction return is available to companions before checkout becomes interactive", () => {
+  const transaction = "11111111-1111-4111-8111-111111111111";
+  const href = "/account/wallet?view=history&transaction=" + transaction + "&walletView=1#transaction-" + transaction;
+  render(<PurchaseCheckout ownerId="account-a" options={options} initialBalance={13900} cards={[]} fundingAvailable returnTransactionHref={href} />);
+  const link = screen.getByRole("link", { name: /Back to this transaction/ });
+  expect(link.hasAttribute("data-demo-journey-link")).toBe(true);
+  expect(link.getAttribute("href")).toBe(href);
+});
+
 test.each(["same", "different account", "changed price", "unseen choice"])("another demo device returns from Wallet with the reviewed offers (%s)", async scenario => {
   vi.stubGlobal("crypto", webcrypto);
   const offers = options.map((option, i) => ({ ...option, entryId: "ent_" + String(i + 1).repeat(32),

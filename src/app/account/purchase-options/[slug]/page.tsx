@@ -76,7 +76,7 @@ export default async function PurchaseOptionsPage({ params, searchParams }: { pa
   const walletHref = transactionOriginHref(query);
   const originLinks = <>
     {notificationReturn ? <Link href={notificationReturn} className={styles.return}>Back to this notification</Link> : null}
-    {walletHref ? <Link href={walletHref} className={styles.return}>Back to this transaction</Link> : null}
+    {walletHref ? <Link href={walletHref} data-demo-journey-link className={styles.return}>Back to this transaction</Link> : null}
   </>;
   function unavailableOffer(hasOptions: boolean) {
     return <section className={styles.page} aria-labelledby="selected-offer-missing">
@@ -133,7 +133,7 @@ export default async function PurchaseOptionsPage({ params, searchParams }: { pa
         <a href={returnPath} className={styles.shopping}>Check again</a>
         {result.status === "not_found" ? <ReviewCurrentPurchaseOffers href={offerHref} className={styles.return} ownerId={account.userId} slug={slug} receipt={receipt} /> : null}
         {notificationReturn ? <Link href={notificationReturn} className={styles.return}>Back to this notification</Link> : null}
-        {walletHref ? <Link href={walletHref} className={styles.return}>Back to this transaction</Link> : null}
+        {walletHref ? <Link href={walletHref} data-demo-journey-link className={styles.return}>Back to this transaction</Link> : null}
         <Link href="/account/entries?filter=completed" className={styles.return}>Completed purchases</Link>
       </div>
     </section></div>;
@@ -230,7 +230,7 @@ export default async function PurchaseOptionsPage({ params, searchParams }: { pa
       </div>
 
       {notificationReturn && <Link href={notificationReturn} className={styles.return}>Back to this notification</Link>}
-      {walletHref && <Link href={walletHref} className={styles.return}>Back to this transaction</Link>}
+      {walletHref && <Link href={walletHref} data-demo-journey-link className={styles.return}>Back to this transaction</Link>}
       <PurchaseOptionRail key={`${selectedEntryId ?? "first"}:${decline ?? "view"}`} title={item.title} options={options} initiallySelectedEntryId={selectedEntryId} initiallyConfirmDecline={canBulkDecline && decline === "confirm"} returnActivityHref={activityReturn} canBulkDecline={canBulkDecline} showSummary />
 
       <section className={styles.explanation} aria-labelledby="option-explanation-heading">
