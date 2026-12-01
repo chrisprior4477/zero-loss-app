@@ -204,6 +204,23 @@ type SoloPage = {
   submitted?: { from: string | null; url: string };
 };
 
+type NavigationHandoff = { url: string | null; previous: string | null; view?: Pick<DemoView, "seq" | "source"> };
+
+function takeNavigationHandoff(key: string): NavigationHandoff | null {
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    sessionStorage.removeItem(key);
+    if (!stored || !Number.isFinite(stored.at) || Date.now() - stored.at >= 30000) return null;
+    // A tab still running the previous release calls this productView.
+    const view = stored.view ?? stored.productView;
+    return {
+      url: typeof stored.url === "string" ? stored.url : null,
+      previous: typeof stored.previous === "string" ? stored.previous : null,
+      view: view && Number.isSafeInteger(view.seq) && typeof view.source === "string" ? view : undefined,
+    };
+  } catch { return null; }
+}
+
 function readSoloReload(key: string): SoloPage | null {
   try {
     const raw = sessionStorage.getItem(key);
@@ -341,6 +358,7 @@ export function SharedDemoView({
     let explicitOrigin: string | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const handoffKey = "zl-shared-navigation-" + code;
+    let handoff: NavigationHandoff | null = null;
     let confirmPublishedView: ((view: DemoView) => void) | null = null;
 
     async function flush() {
@@ -621,13 +639,14 @@ export function SharedDemoView({
     function pagehide() {
       const currentUrl = here();
       const room = latest.current.view;
-      const productView = currentUrl?.startsWith("/items/") && room?.url === currentUrl && room.surface === "page" &&
+      const shoppingPage = location.pathname === "/browse" || location.pathname.startsWith("/items/");
+      const view = shoppingPage && room && room.url === currentUrl && room.surface === "page" &&
         latest.current.following && !latest.current.paused && !localReview() ? { seq: room.seq, source: room.source } : undefined;
       try {
         sessionStorage.setItem(handoffKey, JSON.stringify({
           url: leavingFor !== currentUrl ? leavingFor : null,
           previous: latest.current.following && !latest.current.paused ? currentUrl : null,
-          productView,
+          view,
           at: Date.now(),
         }));
       } catch {}
@@ -661,6 +680,7 @@ export function SharedDemoView({
         return;
       }
       const remote = conflict && conflict.seq > (state.view?.seq ?? 0) ? conflict : state.view;
+      if (!initialized) handoff = takeNavigationHandoff(handoffKey);
       if (closedPrivateReview && !editedTicketQuantity && !leavingFor) {
         localIntent = false;
         pendingTap = lastPulse = null;
@@ -677,8 +697,11 @@ export function SharedDemoView({
         if (navigation?.type === "reload") {
           const opened = new URL(navigation.name);
           const walletReceipt = opened.pathname === "/account/wallet" && (opened.searchParams.has("rewardId") || opened.searchParams.has("deposit"));
-          if (remote.url === url && panel === "updates" && opened.pathname === location.pathname) {
-            // The first room snapshot can predate the alert opened during reload.
+          const shoppingPanel = opened.pathname.startsWith("/items/") && panel === "info" ||
+            opened.pathname === "/browse" && (panel === "filters" || panel === "categories" || panel === "retailers");
+          const sameView = !handoff?.view || (handoff.previous === url && handoff.view.seq === remote.seq && handoff.view.source === remote.source);
+          if (remote.url === url && opened.pathname === location.pathname && (panel === "updates" || shoppingPanel && sameView)) {
+            // These read-only panels can open before the first room snapshot arrives.
             seen = remote.seq;
             lastSurface = "page";
             localIntent = true;
@@ -717,27 +740,23 @@ export function SharedDemoView({
         let arrived = false;
         let resumed = false;
         const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-        try {
-          const handoff = JSON.parse(sessionStorage.getItem(handoffKey) ?? "null");
-          sessionStorage.removeItem(handoffKey);
-          if (handoff && Date.now() - handoff.at < 30000) {
-            arrived = handoff.url === url;
-            resumed = handoff.previous === url;
-            // Before hydration, Back to results is a native link. Accept its
-            // landing only for the same product, same room version and actual referrer.
-            if (handoff.productView && navigation?.type === "navigate" && document.referrer && handoff.previous?.startsWith("/items/")) {
-              const referring = new URL(document.referrer);
-              // Browsers omit the fragment from the referrer. The departing
-              // tab recorded it before unloading the product.
-              referring.hash = new URL(handoff.previous, location.origin).hash;
-              if (returnedFromDetail(referring, url, handoff.previous)) {
-                resumed = true;
-                arrived = !!remote && handoff.previous === remote.url && handoff.productView.seq === remote.seq &&
-                  handoff.productView.source === remote.source && state.following && !state.paused && !localReview() && panel === "page";
-              }
+        if (handoff) {
+          arrived = handoff.url === url;
+          resumed = handoff.previous === url;
+          // Before hydration, Back to results is a native link. Accept its
+          // landing only for the same product, same room version and actual referrer.
+          if (handoff.view && navigation?.type === "navigate" && document.referrer && handoff.previous?.startsWith("/items/")) {
+            const referring = new URL(document.referrer);
+            // Browsers omit the fragment from the referrer. The departing
+            // tab recorded it before unloading the product.
+            referring.hash = new URL(handoff.previous, location.origin).hash;
+            if (returnedFromDetail(referring, url, handoff.previous)) {
+              resumed = true;
+              arrived = !!remote && handoff.previous === remote.url && handoff.view.seq === remote.seq &&
+                handoff.view.source === remote.source && state.following && !state.paused && !localReview() && panel === "page";
             }
           }
-        } catch {}
+        }
         // A guest joining or a newly paired device can start from the presenter’s current page.
         if ((arrived || (!state.followExistingView && !resumed && navigation?.type !== "reload")) && navigation &&
             new URL(navigation.name).pathname === location.pathname && remote) {

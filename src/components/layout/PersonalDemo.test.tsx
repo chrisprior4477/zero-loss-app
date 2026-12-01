@@ -409,6 +409,48 @@ test.each([false, true])("opening an alert during refresh survives the first roo
 });
 
 test.each([
+  ["info", "entry-details", false], ["info", "fulfillment", false], ["info", "fulfillment", true],
+  ["filters", "25:all:1:price-low::", false], ["categories", undefined, false],
+  ["retailers", "retailers:all", false], ["filters", "25:all:1:price-low::", true],
+] as const)("opening %s during reload preserves the chosen panel %s unless the room advances (%s)", async (panel, detail, advanced) => {
+  const url = panel === "info" ? "/items/sony-headphones" : "/browse?q=Sony";
+  history.replaceState({}, "", url);
+  const key = "zl-shared-navigation-4827";
+  sessionStorage.setItem(key, JSON.stringify({ previous: url, view: { seq: 8, source: "friend" }, at: Date.now() }));
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+  const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: location.href, type: "reload" }] as PerformanceNavigationTiming[]);
+  const visible = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+  const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 10 }));
+  const close = vi.fn();
+  const view: DemoView = { seq: advanced ? 9 : 8, source: "friend", surface: "page", url, mark: "", x: 500, y: 500 };
+  const tree = (room: DemoView | null) => <>
+    {panel === "info" ? <button data-demo-product-info={detail} aria-expanded="true">Info</button>
+      : panel === "filters" ? <button data-browse-filter aria-expanded="true">Filter</button>
+      : <button data-browse-categories aria-expanded="true">Categories</button>}
+    <dialog open>
+      {panel === "info" ? <button data-demo-close-info={detail} onClick={close}>Close info</button>
+        : <button aria-label="Close browse options" onClick={close}>Close</button>}
+      {panel === "filters" && <form data-demo-filter-draft={detail} />}
+      {panel === "retailers" && <><button data-demo-picker-mode="retailers" aria-pressed="true">Retailers</button><div data-demo-retailer-results={detail} /></>}
+    </dialog>
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={room} />
+  </>;
+  try {
+    const page = render(tree(null));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    page.rerender(tree(view));
+    await act(() => vi.advanceTimersByTimeAsync(350));
+    if (advanced) {
+      expect(send).not.toHaveBeenCalled();
+      expect(close).toHaveBeenCalled();
+    } else {
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ baseSeq: 8, url, surface: panel, detail }));
+      expect(close).not.toHaveBeenCalled();
+    }
+  } finally { sessionStorage.removeItem(key); visible.mockRestore(); navigation.mockRestore(); vi.useRealTimers(); }
+});
+
+test.each([
   ["reward", false, false], ["reward", false, true], ["reward", true, true],
   ["deposit", false, false], ["deposit", false, true], ["deposit", true, true],
 ] as const)("returning to a transaction during %s reload (friend moved %s, landing after first poll %s)", async (kind, moved, lateLanding) => {
