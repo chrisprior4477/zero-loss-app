@@ -8,5 +8,5 @@ const subscribe = () => () => {};
 export function ContinueShoppingLink({ slug, className, label = "Continue shopping", shoppingOrigin }: { slug: string; className?: string; label?: string; shoppingOrigin?: string }) {
   const remembered = useSyncExternalStore(subscribe, () => resultShoppingHref(slug), () => "/");
   const href = shoppingOrigin ?? remembered;
-  return <Link href={href} className={className}>{label}</Link>;
+  return <Link href={href} data-demo-shopping-return={shoppingOrigin ? true : undefined} className={className}>{label}</Link>;
 }

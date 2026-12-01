@@ -1824,6 +1824,40 @@ test.each([
   } finally { sessionStorage.removeItem(key); timing.mockRestore(); vi.useRealTimers(); }
 });
 
+const cameraShelf = "/browse?category=electronics#prize-instax-mini-12-camera";
+const bundleShelf = "/?ending-prize=babys-essentials-bundle#ending-soon";
+const shoppingEntry = "/account/entries/ent_" + "1".repeat(32);
+const shoppingOffer = "/account/purchase-options/babys-essentials-bundle?option=" + issuedCardId;
+const fundingFromShelf = sharedDestination("/account/wallet?view=history&from=instax-mini-12-camera&browse=" + encodeURIComponent(cameraShelf) + "#add-funds")!;
+const offerFromShelf = sharedDestination(shoppingOffer + "&browse=" + encodeURIComponent(bundleShelf))!;
+const entryFromShelf = sharedDestination(shoppingEntry + "?browse=" + encodeURIComponent(cameraShelf))!;
+
+test.each([
+  [cameraShelf, fundingFromShelf, cameraShelf, false, true],
+  [bundleShelf, offerFromShelf, bundleShelf, false, true],
+  [cameraShelf, entryFromShelf, cameraShelf, false, true],
+  [cameraShelf, fundingFromShelf, null, false, false],
+  [cameraShelf, fundingFromShelf, bundleShelf, false, false],
+  [cameraShelf, offerFromShelf, cameraShelf, false, false],
+  [bundleShelf, offerFromShelf, bundleShelf, true, false],
+  [cameraShelf, fundingFromShelf, "https://example.org" + cameraShelf, false, false],
+] as const)("native Back from shopping to its verified demo page (%s to %s, link %s, newer room %s)", async (source, destination, link, moved, follows) => {
+  const key = "zl-shared-navigation-4827";
+  history.replaceState({}, "", destination);
+  sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), previous: source, displayedLinks: [], view: { seq: 12, source: "friend" } }));
+  vi.useFakeTimers();
+  const timing = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "back_forward", name: location.href }] as PerformanceNavigationTiming[]);
+  const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 14 }));
+  try {
+    render(<>{link && <a data-demo-shopping-return href={link}>Continue shopping</a>}
+      <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}}
+        view={{ source: "friend", seq: moved ? 13 : 12, url: source, surface: "page", mark: "", x: 500, y: 500 }} send={send} /></>);
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    if (follows) expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: destination, baseSeq: 12 }));
+    else expect(send).not.toHaveBeenCalled();
+  } finally { sessionStorage.removeItem(key); timing.mockRestore(); vi.useRealTimers(); }
+});
+
 const debitProduct = sharedDestination(`/items/card-one?transaction=${postedDebitId}&walletView=1`)!;
 
 test.each([

@@ -804,7 +804,7 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
     </div>}
     <div className={mobile && !recoveryOnly ? styles.mobileFundingActions : undefined}>
       {!recoveryOnly && mobile && <button id="funding-manage-cards" type="button" className={paymentStyles.secondary} aria-expanded={manageCards} aria-controls="add-card" onClick={event => manageCards ? closeSavedCards() : openSavedCards(event.currentTarget)}>Manage saved cards</button>}
-      <div className={`${paymentStyles.actions} ${paymentStyles.pairedActions}`}><Link id="funding-back-to-wallet" href={walletBalanceHref} onNavigate={() => rememberFundingReturn("funding-back-to-wallet")} scroll={false} className={paymentStyles.secondary}>Back to wallet</Link><Link data-demo-journey-link id="funding-continue-shopping" href={continueTo?.shoppingHref ?? "/"} onNavigate={() => rememberFundingReturn("funding-continue-shopping")} className={paymentStyles.confirm}>Continue Shopping</Link></div>
+      <div className={`${paymentStyles.actions} ${paymentStyles.pairedActions}`}><Link id="funding-back-to-wallet" href={walletBalanceHref} onNavigate={() => rememberFundingReturn("funding-back-to-wallet")} scroll={false} className={paymentStyles.secondary}>Back to wallet</Link><Link data-demo-journey-link data-demo-shopping-return={continueTo?.shoppingHref ? true : undefined} id="funding-continue-shopping" href={continueTo?.shoppingHref ?? "/"} onNavigate={() => rememberFundingReturn("funding-continue-shopping")} className={paymentStyles.confirm}>Continue Shopping</Link></div>
     </div>
   </form>;
 }

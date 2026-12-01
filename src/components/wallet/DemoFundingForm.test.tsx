@@ -168,6 +168,7 @@ test("leaving the funding screen without depositing returns to the original priz
   const exit = screen.getByRole("link", { name: "Continue Shopping" });
   expect(exit.getAttribute("href")).toBe(shoppingHref);
   expect(exit.hasAttribute("data-demo-journey-link")).toBe(true);
+  expect(exit.hasAttribute("data-demo-shopping-return")).toBe(true);
   unmount();
 });
 

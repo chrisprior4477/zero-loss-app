@@ -45,6 +45,7 @@ test("the saved ticket and ticket rail return both shoppers to the category that
   const links = screen.getAllByRole("link", { name: "Continue shopping" });
   expect(links).toHaveLength(2);
   for (const link of links) expect(link.getAttribute("href")).toBe(browse);
+  expect(links[0].hasAttribute("data-demo-shopping-return")).toBe(true);
   expect(mocks.actions).toHaveBeenCalledWith(expect.objectContaining({ entryContext: { browse } }));
 });
 

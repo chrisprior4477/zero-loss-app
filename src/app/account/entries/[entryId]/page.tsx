@@ -143,7 +143,7 @@ export default async function EntryPage({ params, searchParams }: { params: Prom
       <div className={styles.topline} id="entry-details-intro">
         <div className={styles.toplineHeading}><p className={styles.eyebrow}>MY ACTIVITY</p><h1 id="entry-details-heading" tabIndex={-1}>Your Entry Details</h1><p className={styles.pageSubtitle}>{entryCount === 1 ? "Your saved entry" : `Your ${entryCount} saved entries`} for the prize below.</p></div>
         <div className={styles.toplineActions}>
-          <Link data-demo-journey-link href={shoppingHref} className={styles.topShoppingButton}>Continue shopping</Link>
+          <Link data-demo-journey-link data-demo-shopping-return={entryContext.browse ? true : undefined} href={shoppingHref} className={styles.topShoppingButton}>Continue shopping</Link>
           <EntryActivityReturnLink href={walletHref ?? alertsHref ?? returnHref} className={styles.topReturnButton}>{walletHref ? "Back to this transaction" : alertsHref ? "Back to this notification" : "Go to My Activity"}</EntryActivityReturnLink>
           <EntryActivityReturnLink href={walletHref ?? alertsHref ?? returnHref} className={styles.closePage} aria-label={walletHref ? "Close entry details and return to this transaction" : alertsHref ? "Close entry details and return to this update" : "Close entry details and return to My Activity"}><span aria-hidden="true">×</span></EntryActivityReturnLink>
         </div>

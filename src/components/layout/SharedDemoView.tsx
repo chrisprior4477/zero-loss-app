@@ -19,6 +19,7 @@ import {
   SHARED_SHOPPING_DESTINATION,
   readEntrySelectionMark,
   readFundingSelection,
+  receiptShoppingOrigin,
   retryExplicitView,
   SHARED_ENTRY_SELECTION,
   FOLLOW_ENTRY_SELECTION,
@@ -215,6 +216,14 @@ function traversedShoppingLink(previous: string, current: string, links?: string
   const from = new URL(previous, location.origin);
   if (returnedFromDetail(from, current, previous)) return true;
   const to = new URL(current, location.origin);
+  // When history restores a funding form, ticket or offer, the catalog we
+  // just left cannot link to that personal record. Verify its return link
+  // on the restored page against the shopping origin carried by the record.
+  if (receiptShoppingOrigin(to.searchParams.get("browse")) === previous) {
+    const returns = document.querySelectorAll<HTMLAnchorElement>("a[data-demo-shopping-return][href]");
+    if (Array.from(returns).some(link =>
+      link.origin === location.origin && sharedDestination(link.pathname + link.search + link.hash) === previous)) return true;
+  }
   if (from.pathname !== "/account/wallet" || to.pathname !== from.pathname) return false;
   const section = from.searchParams.get("panel") === "methods" && from.hash === "#payment-methods" ||
     from.searchParams.get("panel") === "transactions" && from.hash === "#transactions";
@@ -266,7 +275,7 @@ function displayedHandoffLinks() {
     }
   }
   const headerShopping = 'header[data-menu-layout]:not([data-menu-preview]) :is(a[href="/"], a[href="/browse"], a[href^="/browse?"])';
-  for (const link of document.querySelectorAll<HTMLAnchorElement>(headerShopping + ", #footer a[href], a[data-demo-journey-link][href]")) {
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(headerShopping + ", #footer a[href], a[data-demo-journey-link][href], a[data-demo-shopping-return][href]")) {
     const url = new URL(link.href);
     if (url.origin !== location.origin || link.closest("[data-menu-preview]")) continue;
     if (link.closest("#footer") && !link.hasAttribute("data-demo-journey-link") && !["/faq", "/about", "/browse"].includes(url.pathname)) continue;
