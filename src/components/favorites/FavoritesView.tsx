@@ -577,7 +577,7 @@ export function FavoritesView({ accountId, availability, hiddenSlugs, notificati
           {missingFavorite ? <div role="status" className={styles.empty}>
             <h2 ref={unavailableFavoriteHeading} tabIndex={-1}>This prize is unavailable in your Favorites</h2>
             <button type="button" className={styles.back} onClick={() => back()}>Back to Favorites</button>
-            {missingFavorite.product && !hidden.has(missingFavorite.product.slug) && (missingFavorite.status?.remaining ?? 0) > 0 ? <Link href={productHrefWithBrowseReturn(missingFavorite.product.slug, favoritesHref(favoriteFilter, missingFavorite.product.slug))}>View prize →</Link> : null}
+            {missingFavorite.product && !hidden.has(missingFavorite.product.slug) && (missingFavorite.status?.remaining ?? 0) > 0 ? <Link data-demo-journey-link={personalDemo || undefined} href={productHrefWithBrowseReturn(missingFavorite.product.slug, favoritesHref(favoriteFilter, missingFavorite.product.slug))}>View prize →</Link> : null}
           </div> : null}
           {personalDemo ? <p className={styles.notice}>Email alerts require an account.</p> : null}
           {!personalDemo && emailEnabled === false ? <p className={styles.notice}>Favorite emails are paused in <Link href="/account/notifications#favorite-alert-preference">Notifications</Link>.</p> : null}
@@ -592,7 +592,7 @@ export function FavoritesView({ accountId, availability, hiddenSlugs, notificati
               : `${slugs.length} ${slugs.length === 1 ? "favorite" : "favorites"}`}</p>
           </> : null}
           {!available ? <p role="alert" className={styles.empty}>Favorites couldn’t be loaded. <a href={favoritesHref(favoriteFilter, selection?.slug ?? initialItem)}>Try again.</a></p>
-            : !slugs.length ? <div className={styles.empty}><h2>No favorites yet</h2><p>Tap a product’s heart to keep it here.</p><Link href="/browse">Browse products →</Link></div>
+            : !slugs.length ? <div className={styles.empty}><h2>No favorites yet</h2><p>Tap a product’s heart to keep it here.</p><Link href="/browse" data-demo-favorites-origin={personalDemo ? favoritesHref(favoriteFilter, missingFavoriteSlug) : undefined}>Browse products →</Link></div>
             : watching && initialAlerts === null ? null : !visibleFavorites.length ? <div className={styles.empty}><h2>No watched favorites</h2><p>Select All to find a favorite and turn on its 90% email alert.</p></div>
               : <div id="favorite-products" aria-label="Favorite products" className={styles.grid}>{visibleFavorites.map(slug => {
                 const { product, status } = productState(slug);

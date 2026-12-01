@@ -255,6 +255,11 @@ function traversedShoppingLink(handoff: NavigationHandoff, previous: string, cur
   const from = new URL(previous, location.origin);
   if (returnedFromDetail(from, current, previous)) return true;
   const to = new URL(current, location.origin);
+  if (previous === "/browse" && to.pathname === "/account/favorites") {
+    // An empty collection can open Browse even after another shopper removes its last item.
+    const browse = document.querySelector<HTMLAnchorElement>('a[data-demo-favorites-origin][href="/browse"]');
+    return browse?.origin === location.origin && browse.dataset.demoFavoritesOrigin === current;
+  }
   // When history restores a funding form, ticket or offer, the catalog we
   // just left cannot link to that personal record. Verify its return link
   // on the restored page against the shopping origin carried by the record.

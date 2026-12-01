@@ -185,6 +185,20 @@ test("after a pool closes a saved detail, its entry button and its list count di
   expect(mocks.toggle).not.toHaveBeenCalled();
 });
 
+test.each([true, false])("a removed favorite keeps its available prize reachable after a reload (demo=%s)", demo => {
+  const slug = "nike-court-shot-shoes";
+  const availability = { [slug]: { slug, capacity: 10, sold: 5, remaining: 5, entryPriceCents: 100, repeatableScenario: false } };
+  mocks.slugs = [];
+  window.history.replaceState({}, "", "/account/favorites?item=" + slug);
+  render(<PersonalDemoSession active={demo}><FavoritesView initialItem={slug} availability={availability}
+    initialAlerts={{}} emailEnabled initialShares={[]} /></PersonalDemoSession>);
+  const browse = screen.getByRole("link", { name: "Browse products →" });
+  expect(browse.getAttribute("data-demo-favorites-origin")).toBe(demo ? "/account/favorites?item=" + slug : null);
+  const link = screen.getByRole("link", { name: "View prize →" });
+  expect(link.hasAttribute("data-demo-journey-link")).toBe(demo);
+  expect(link.getAttribute("href")).toBe("/items/nike-court-shot-shoes?from=%2Faccount%2Ffavorites%3Fitem%3Dnike-court-shot-shoes");
+});
+
 test("when a displayed favorite is removed, both the list and address recover", () => {
   window.history.replaceState({}, "", "/account/favorites?item=nike-court-shot-shoes");
   const view = show({ initialItem: "nike-court-shot-shoes" });

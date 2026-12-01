@@ -1830,6 +1830,29 @@ test.each([
   } finally { sessionStorage.removeItem(key); timing.mockRestore(); vi.useRealTimers(); }
 });
 
+test.each([
+  ["/account/favorites", "/account/favorites", "/browse", false, true],
+  ["/account/favorites?item=tool-box", "/account/favorites?item=tool-box", "/browse", false, true],
+  ["/account/favorites?item=tool-box", "/account/favorites", "/browse", false, false],
+  ["/account/favorites", "/account/favorites", "/browse?q=Sony", false, false],
+  ["/account/favorites", "/account/favorites", "/browse", true, false],
+] as const)("Back from browsing honors the restored empty favorites list (%s, %s, %s, moved %s)", async (destination, rendered, previous, moved, follows) => {
+  const key = "zl-shared-navigation-4827";
+  history.replaceState({}, "", destination);
+  sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), previous, displayedLinks: [], view: { seq: 12, source: "friend" } }));
+  vi.useFakeTimers();
+  const timing = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "back_forward", name: location.href }] as PerformanceNavigationTiming[]);
+  const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 14 }));
+  try {
+    render(<><a data-demo-favorites-origin={rendered} href="/browse">Browse products</a>
+      <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}}
+        view={{ source: "friend", seq: moved ? 13 : 12, url: previous, surface: "page", mark: "", x: 500, y: 500 }} send={send} /></>);
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    if (follows) expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: destination, baseSeq: 12 }));
+    else expect(send).not.toHaveBeenCalled();
+  } finally { sessionStorage.removeItem(key); timing.mockRestore(); vi.useRealTimers(); }
+});
+
 const cameraShelf = "/browse?category=electronics#prize-instax-mini-12-camera";
 const bundleShelf = "/?ending-prize=babys-essentials-bundle#ending-soon";
 const shoppingEntry = "/account/entries/ent_" + "1".repeat(32);
