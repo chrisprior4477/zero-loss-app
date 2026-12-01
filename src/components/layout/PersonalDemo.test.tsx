@@ -90,6 +90,23 @@ test.each([false, true])("an acknowledged removal closes the old notice even whe
   expect(screen.getByRole("heading", { name: "Demo tools" })).toBeTruthy();
 });
 
+test("first-visit demo controls become interactive after the wallet shell can keep them open", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ code: "4827", guest: false, guests: 0, balance: 0 })));
+  let finish!: () => void;
+  router.refresh.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+  const first = render(<PersonalDemo hasDemoAccount={false} />);
+  await waitFor(() => expect(finish).toBeTypeOf("function"));
+  expect(document.querySelector("[data-demo-wallet-starting]")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Try together" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Demo · 4827/ })).toBeNull();
+  first.unmount();
+  await act(async () => finish());
+  render(<PersonalDemo hasDemoAccount />);
+  fireEvent.click(await screen.findByRole("button", { name: /Demo · 4827/ }));
+  expect(screen.getByRole("heading", { name: "Demo tools" })).toBeTruthy();
+});
+
 test("a first visitor choosing their own demo carries that choice into the wallet page", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const wallet = { code: "1111", guest: false, guests: 0, balance: 0 };
@@ -1581,6 +1598,29 @@ const receivedProduct = sharedDestination("/items/card-one?from=" + encodeURICom
 const declinedProduct = sharedDestination("/items/card-one?from=" + encodeURIComponent(declinedPrize))!;
 const postedDebitId = "514c44d5-6b74-45b6-b79b-7b539a9bf28f";
 const postedDebit = sharedDestination(`/account/wallet?view=history&transaction=${postedDebitId}&walletView=1#transaction-${postedDebitId}`)!;
+test.each([
+  ["back", true, false, true], ["forward", true, false, true],
+  ["back", false, false, false], ["back", true, true, false], ["forward", true, true, false],
+] as const)("a whole-document wallet %s keeps the friend on the same verified record or section (verified %s, newer view %s)", async (direction, verified, moved, follows) => {
+  const section = sharedDestination("/account/wallet?view=history&panel=transactions#transactions")!;
+  const [source, destination] = direction === "back" ? [section, postedDebit] : [postedDebit, section];
+  const key = "zl-shared-navigation-4827";
+  history.replaceState({}, "", destination);
+  sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), previous: source, displayedLinks: direction === "forward" ? [section] : [],
+    view: { seq: 12, source: "friend" } }));
+  vi.useFakeTimers();
+  const timing = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "back_forward", name: location.href }] as PerformanceNavigationTiming[]);
+  const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 14 }));
+  try {
+    render(<><article data-demo-wallet-record={verified ? postedDebitId : undefined}><a data-demo-journey-link href={section}>View transactions</a></article>
+      <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}}
+        view={{ source: "friend", seq: moved ? 13 : 12, url: source, surface: "page", mark: "", x: 500, y: 500 }} send={send} /></>);
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    if (follows) expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: destination, baseSeq: 12 }));
+    else expect(send).not.toHaveBeenCalled();
+  } finally { sessionStorage.removeItem(key); timing.mockRestore(); vi.useRealTimers(); }
+});
+
 const debitProduct = sharedDestination(`/items/card-one?transaction=${postedDebitId}&walletView=1`)!;
 
 test.each([

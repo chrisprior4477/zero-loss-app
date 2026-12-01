@@ -106,7 +106,7 @@ export function WalletOverview({ personalDemo = false, wallet, ledgerEntries, de
       {recoveryKey && <PurchaseDepositRecovery notificationReturnHref={notificationReturnHref} ordersFilter={ordersFilter} depositWeek={depositWeek} key={recoveryKey} requestKey={recoveryKey} requests={requests} wallet={wallet} continueTo={returnToProduct} fundingEnabled={canFund} timeZone={timeZone} fromDeposits={fromDeposits} restoreLedgerView={restoreLedgerView} />}
 
       <section className={styles.summaryGrid} aria-label="Wallet summary">
-        <article id="balance" tabIndex={-1} className={`${styles.ticketPanel} ${styles.balanceCard}`} aria-label="Current balance" aria-describedby={unavailablePanel ? "unavailable-wallet-panel" : undefined}>
+        <article id="balance" data-demo-wallet-record={!returnToProduct && (selected?.id || (postedReceipt && recoveryKey)) || undefined} tabIndex={-1} className={`${styles.ticketPanel} ${styles.balanceCard}`} aria-label="Current balance" aria-describedby={unavailablePanel ? "unavailable-wallet-panel" : undefined}>
           <div className={styles.balanceArt}><Image src="/account/drawer/wallet-transactions-324x180.png" alt="Zero Loss leather wallet" width={324} height={180} priority sizes="324px" /></div>
           <div className={styles.balanceCopy}>
             <h2>Current balance</h2>

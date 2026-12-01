@@ -502,7 +502,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         }
         const token = incomingToken.current;
         restoreIncomingAddress(token);
-        if (first && !hasDemoAccount && !token) router.refresh();
+        if (first && !hasDemoAccount && !token) startRoomSwitch(() => router.refresh());
         if (token && invite.current === token) {
           setPanel(old => old === "opening" || !old ? invitationPanel.current : old);
           if (invitationPanel.current === "invite-ended") setError("");
@@ -611,7 +611,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       window.removeEventListener("popstate", onHashChange);
       window.removeEventListener("hashchange", onHashChange);
     };
-  }, [registered, authPage, hasDemoAccount, inviteOnly, router, update, attempt, showFunds]);
+  }, [registered, authPage, hasDemoAccount, inviteOnly, router, update, attempt, showFunds, startRoomSwitch]);
   useEffect(() => {
     if (authPage || collapsed || !hasDemoAccount || !demo || panel || tipSeen.current || seenTip() || demo.guest) return;
     let seconds = 0;
@@ -822,6 +822,11 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   }, []);
   if (authPage || registered && panel !== "registered-invite" ||
       (!demo && !error && panel !== "opening" && panel !== "invite-ended" && panel !== "registered-invite")) return null;
+  // The first wallet replaces the public account shell. Only offer the controls
+  // once a tap or partially entered device code can survive that handoff.
+  if (demo && !registered && !hasDemoAccount && switchingRoom && (!panel || panel === "menu")) {
+    return <div data-demo-wallet-starting />;
+  }
   const openMenu = () => {
     if (panel) dismissPanel();
     else if (!demo && error) setPanel("menu");
