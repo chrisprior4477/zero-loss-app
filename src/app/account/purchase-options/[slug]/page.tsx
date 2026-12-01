@@ -1,3 +1,4 @@
+import { purchaseChoicePattern } from "@/lib/wallet/purchase-selection-handoff";
 import { ContinueShoppingLink } from "@/components/product/ContinueShoppingLink";
 import { AccountSessionRetry } from "@/components/account/AccountSessionRetry";
 import type { Metadata } from "next";
@@ -39,7 +40,7 @@ export default async function PurchaseOptionsPage({ params, searchParams }: { pa
   const choice = matchingQueryValue(raw.choice);
   const activityEntry = typeof raw.activityEntry === "string" && /^ent_[a-f0-9]{32}$/.test(raw.activityEntry) ? raw.activityEntry : undefined;
   const activityFilter = activityEntry && raw.activityFilter === "completion" ? "completion" : undefined;
-  const validChoice = choice && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(choice) ? choice : undefined;
+  const validChoice = choice && purchaseChoicePattern.test(choice) ? choice : undefined;
   const query = {
     ...raw,
     activityEntry,

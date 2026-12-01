@@ -3,6 +3,24 @@ import { entryFundingAmounts, entryReviewFundingHref, entryReviewHref, fundingHr
 import { productEntryHref, fundedProductEntryHref } from "@/lib/entries/return-intent";
 import { productBrowseReturnHref } from "@/lib/catalog/product-return";
 import { authNavigationHref, entryReturnPath, signInReturnPath } from "@/lib/auth/entry-return";
+import { accountReturnPath } from "@/lib/auth/account-return";
+import { sharedDestination } from "@/lib/personal-demo/shared-view";
+
+test("both browsers carry the same reviewed choice through the wallet, sign-in and the offer", () => {
+  const entry = "ent_11111111111111111111111111111111";
+  const choice = "11111111-1111-4111-8111-111111111111." + "f".repeat(32);
+  const wallet = fundingHref("dunkin", entry, undefined, undefined, choice);
+  const checkout = "/account/purchase-options/dunkin?option=" + entry + "&resume=wallet&choice=" + choice;
+  expect(fundingReturnPath(wallet)).toBe(wallet);
+  expect(purchaseOptionReturnPath(checkout)).toBe(checkout);
+  for (const path of [wallet, checkout]) {
+    expect(accountReturnPath(path)).toContain("choice=" + choice);
+    expect(sharedDestination(path)).toContain("choice=" + choice);
+    expect(accountReturnPath(path.replace(choice, choice + "."))).toBeNull();
+  }
+  expect(fundingReturnPath(wallet.replace(choice, choice.slice(0, -1)))).toBeNull();
+  expect(purchaseOptionReturnPath(checkout + ".other")).toBeNull();
+});
 
 test("an option alert returns through funding with its exact ticket and category", () => {
   const entry = "ent_11111111111111111111111111111111";

@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import type { ActivityItem } from "@/lib/account/activity";
-import { FOLLOW_PURCHASE_CHOICE, matchingPurchaseChoice, purchaseDetail, PURCHASE_CHOICE_EDITED, READ_PURCHASE_CHOICE } from "@/lib/personal-demo/purchase-view";
+import { FOLLOW_PURCHASE_CHOICE, matchingPurchaseChoice, purchaseDetail, purchaseReviewDetail, PURCHASE_CHOICE_EDITED, READ_PURCHASE_CHOICE } from "@/lib/personal-demo/purchase-view";
 import { purchaseSelectionKey } from "@/lib/wallet/wallet-funding-context";
-import { purchaseChoicePattern, readPurchaseHandoff, savePurchaseHandoff } from "@/lib/wallet/purchase-selection-handoff";
+import { demoPurchaseChoiceId, purchaseChoicePattern, readPurchaseHandoff, savePurchaseHandoff } from "@/lib/wallet/purchase-selection-handoff";
 
 type Choice = { selected: string[]; decline: boolean; needsReview: boolean };
-type Draft = Choice & { available: string[]; slug: string; ownerId: string };
+type Draft = Choice & { available: string[]; slug: string; ownerId: string; publicChoice?: string };
+type Offer = Pick<ActivityItem, "completionOptionId" | "remainingCents">;
 
 function sameTabWalletDraft(handoffId: string, ownerId: string, slug: string) {
   if (!purchaseChoicePattern.test(handoffId)) return null;
@@ -25,7 +27,7 @@ function readTabDraft(key: string) {
   catch { return null; }
 }
 
-function restore(raw: string | null, ownerId: string, slug: string, available: string[]): Choice | null {
+function restore(raw: string | null, ownerId: string, slug: string, available: string[], offers: Offer[]): Choice | null {
   if (!raw) return null;
   let draft: Partial<Draft> | null;
   try { draft = JSON.parse(raw); } catch { return null; }
@@ -40,7 +42,8 @@ function restore(raw: string | null, ownerId: string, slug: string, available: s
   const sameOffers = Array.isArray(draft.available)
     ? new Set(draft.available).size === current.size && draft.available.every(id => current.has(id))
     : !draft.decline || selected.length === current.size;
-  const changed = !sameOffers || selected.length !== draft.selected.length;
+  const changed = !sameOffers || selected.length !== draft.selected.length ||
+    (draft.publicChoice !== undefined && purchaseDetail(offers, selected, draft.decline, false) !== draft.publicChoice);
   return {
     selected,
     decline: changed ? false : draft.decline,
@@ -58,53 +61,74 @@ function subscribeToCheckoutHistory(update: () => void) {
 }
 
 export function useCheckoutSelection(ownerId: string, options: ActivityItem[], entryId?: string) {
+  const demo = usePersonalDemoSession();
   const slug = options[0].slug;
-  const roster = JSON.stringify(options.map(option => option.completionOptionId));
-  const available = useMemo(() => JSON.parse(roster) as string[], [roster]);
+  const roster = JSON.stringify(options.map(({ completionOptionId, remainingCents }) => ({ completionOptionId, remainingCents })));
+  const offers = useMemo(() => JSON.parse(roster) as Offer[], [roster]);
+  const available = useMemo(() => offers.map(offer => offer.completionOptionId!), [offers]);
   const firstId = options.find(option => option.entryId === entryId)?.completionOptionId ?? available[0];
   const key = `zero-loss-checkout-choice:${ownerId}:${slug}:${entryId ?? "all"}`;
   const [choice, setChoice] = useState<Choice>({ selected: [firstId], decline: true, needsReview: false });
   const [handoffId, setHandoffId] = useState<string>();
+  const [sharedHandoff, setSharedHandoff] = useState<{ ownerId: string; slug: string; detail: string; id: string }>();
   const inMemory = useRef<{ key: string; location: string; raw: string; handoffId: string; editable?: false } | null>(null);
   const locationSearch = useSyncExternalStore(subscribeToCheckoutHistory, () => window.location.search, () => "");
+  const makeDraft = useCallback((selection: Choice): Draft => ({
+    ...selection, available, slug, ownerId,
+    publicChoice: demo && !selection.needsReview ? purchaseDetail(offers, selection.selected, selection.decline, false) : undefined,
+  }), [available, slug, ownerId, demo, offers]);
 
   useLayoutEffect(() => {
     const location = window.location.search;
     const current = inMemory.current?.key === key && inMemory.current.location === location ? inMemory.current : null;
-    let saved = current ? restore(current.raw, ownerId, slug, available) : null;
+    const readChoice = (raw: string | null) => restore(raw, ownerId, slug, available, offers);
+    let saved = current ? readChoice(current.raw) : null;
     const query = new URLSearchParams(location);
     if (!saved) {
       const handoffId = query.get("choice")?.toLowerCase() ?? null;
       if (handoffId !== null) {
         const currentDraft = readTabDraft(`${key}:arrival`)?.toLowerCase() === handoffId
-          ? restore(readTabDraft(key), ownerId, slug, available) : null;
+          ? readChoice(readTabDraft(key)) : null;
         const handoff = readPurchaseHandoff(handoffId) ?? sameTabWalletDraft(handoffId, ownerId, slug);
-        saved = currentDraft ?? restore(handoff, ownerId, slug, available)
+        saved = currentDraft ?? readChoice(handoff)
           ?? { selected: [], decline: false, needsReview: true };
         try { sessionStorage.setItem(`${key}:arrival`, handoffId); } catch { /* The shared draft remains readable. */ }
       } else if (query.get("resume") === "wallet") {
         const handoff = readTabDraft(purchaseSelectionKey);
         try { sessionStorage.removeItem(purchaseSelectionKey); } catch { /* The read is still usable. */ }
-        saved = restore(handoff, ownerId, slug, available);
+        saved = readChoice(handoff);
       }
-      saved ??= restore(readTabDraft(key), ownerId, slug, available);
+      saved ??= readChoice(readTabDraft(key));
     }
     const returning = query.has("choice") || query.get("resume") === "wallet";
     const initial = saved ?? { selected: returning ? [] : [firstId], decline: !returning, needsReview: returning };
     // Restore the selection together before the customer can review it.
     setChoice(initial);
-    const draft = { ...initial, available, slug, ownerId };
+    const draft = makeDraft(initial);
     const editableId = savePurchaseHandoff(draft, current?.editable === false ? undefined : current?.handoffId);
     setHandoffId(editableId);
     inMemory.current = { key, location, raw: JSON.stringify(draft), handoffId: editableId };
     try { sessionStorage.setItem(key, inMemory.current.raw); }
     catch { /* The cross-tab snapshot remains independent of tab storage. */ }
-  }, [available, firstId, key, ownerId, slug, locationSearch]);
+  }, [available, offers, firstId, key, ownerId, slug, locationSearch, makeDraft]);
+
+  const sharedDraft = useMemo(() => makeDraft(choice), [makeDraft, choice]);
+  const publicChoice = sharedDraft.publicChoice;
+  useEffect(() => {
+    if (!publicChoice || publicChoice === purchaseReviewDetail) return;
+    let current = true;
+    void demoPurchaseChoiceId(ownerId, slug, publicChoice).then(id => {
+      if (!current) return;
+      savePurchaseHandoff(sharedDraft, id);
+      setSharedHandoff({ ownerId, slug, detail: publicChoice, id });
+    }).catch(() => { /* The existing browser-local handoff still works. */ });
+    return () => { current = false; };
+  }, [ownerId, slug, publicChoice, sharedDraft]);
 
   function updateChoice(change: Partial<Choice>, local = true) {
     const next = { ...choice, ...change };
     setChoice(next);
-    const draft = { ...next, available, slug, ownerId };
+    const draft = makeDraft(next);
     const editableId = savePurchaseHandoff(draft, inMemory.current?.editable === false ? undefined : inMemory.current?.handoffId);
     setHandoffId(editableId);
     inMemory.current = { key, location: window.location.search, raw: JSON.stringify(draft), handoffId: editableId };
@@ -150,5 +174,6 @@ export function useCheckoutSelection(ownerId: string, options: ActivityItem[], e
       sessionStorage.removeItem(`${key}:arrival`);
     } catch { /* Purchase is already recorded. */ }
   }
-  return { ...choice, handoffId, available, updateChoice, freezeHandoff, clearChoice };
+  const sharedId = sharedHandoff?.ownerId === ownerId && sharedHandoff.slug === slug && sharedHandoff.detail === publicChoice ? sharedHandoff.id : undefined;
+  return { ...choice, handoffId: sharedId && handoffId ? handoffId + "." + sharedId : handoffId, available, updateChoice, freezeHandoff, clearChoice };
 }

@@ -10,6 +10,8 @@ vi.mock("@/lib/payments/actions", () => ({ checkDemoDeposit: mocks.checkDeposit 
 vi.mock("@/lib/account/purchase-funding-actions", () => ({ fundPurchaseWallet: mocks.fund }));
 vi.mock("@/lib/account/bulk-decline-actions", () => ({ declineAllDemoPurchaseOptions: mocks.decline, undoBulkDemoPurchaseOptions: mocks.undo }));
 import { PurchaseCheckout } from "./PurchaseCheckout";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
+import { webcrypto } from "node:crypto";
 import { PurchaseOptionSummary } from "./PurchaseOptionSummary";
 import { TimeZoneProvider } from "./TimeZoneProvider";
 import * as requireContext from "@/lib/wallet/wallet-funding-context";
@@ -20,6 +22,41 @@ import { SHARED_PURCHASE_RESULT } from "@/lib/personal-demo/shared-view";
 const options: ActivityItem[] = Array.from({ length: 3 }, (_, i) => ({ entryId: `entry-${i}`, completionOptionId: `option-${i}`, slug: "nintendo-switch", title: "Nintendo Switch", retailer: "Best Buy", image: "/catalog/nintendo-switch-oled.jpg", status: "completion", rewardKind: "digital", priceCents: 40000, paidCents: 100, remainingCents: 39900, availability: "Available", completionExpiresAt: new Date(Date.now() + 30 * 86400000).toISOString() }));
 function setup(balance = 13900, blocked = false) { return render(<PurchaseCheckout ownerId="account-a" options={options} initialBalance={balance} cards={[{ token: "demo_card_5556", lastFour: "5556", isDefault: true }]} fundingAvailable fundingBlocked={blocked} />); }
 function fundPopup() { fireEvent.click(screen.getByRole("button", { name: "Add funds: $260 to continue" })); return within(screen.getByRole("dialog")); }
+test.each(["same", "different account", "changed price", "unseen choice"])("another demo device returns from Wallet with the reviewed offers (%s)", async scenario => {
+  vi.stubGlobal("crypto", webcrypto);
+  const offers = options.map((option, i) => ({ ...option, entryId: "ent_" + String(i + 1).repeat(32),
+    completionOptionId: "11111111-1111-4111-8111-" + String(i).padStart(12, "0") }));
+  const path = "/account/purchase-options/nintendo-switch";
+  const select = () => act(() => { window.dispatchEvent(new CustomEvent(FOLLOW_PURCHASE_CHOICE, {
+    detail: purchaseDetail(offers, [offers[1].completionOptionId, offers[2].completionOptionId], false, false), cancelable: true,
+  })); });
+  const visit = (account = "room-a", current = offers) => render(<PersonalDemoSession active><PurchaseCheckout ownerId={account} options={current}
+    initialBalance={200000} cards={[]} fundingAvailable /></PersonalDemoSession>);
+  const choice = () => new URL(requireContext.getWalletFundingContext()?.href ?? "/", location.origin).searchParams.get("choice");
+  try {
+    history.replaceState(null, "", path);
+    visit(); select();
+    await waitFor(() => expect(choice()).toMatch(/\.[a-f0-9]{32}$/));
+    const hostChoice = choice()!;
+    cleanup(); localStorage.clear(); sessionStorage.clear();
+    visit();
+    if (scenario !== "unseen choice") {
+      select();
+      await waitFor(() => expect(choice()?.split(".")[1]).toBe(hostChoice.split(".")[1]));
+      expect(choice()).not.toBe(hostChoice);
+    }
+    cleanup();
+    history.replaceState(null, "", path + "?option=" + offers[1].entryId + "&resume=wallet&choice=" + hostChoice);
+    visit(scenario === "different account" ? "room-b" : "room-a", scenario === "changed price" ? offers.map(o => ({...o, remainingCents: o.remainingCents + 1})) : offers);
+    if (scenario === "same") {
+      expect(screen.getByRole("button", { name: "Make purchase: $798" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: /Keep for later/ }).getAttribute("aria-pressed")).toBe("true");
+    } else expect(screen.getByRole("button", { name: "Review updated options" })).toBeTruthy();
+    expect(mocks.purchase).not.toHaveBeenCalled();
+    expect(mocks.fund).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
+
 test("a friend's revised selection invalidates an open purchase confirmation", () => {
   const offers = options.map((option, index) => ({
     ...option, completionOptionId: "11111111-1111-4111-8111-" + String(index).padStart(12, "0"),

@@ -36,7 +36,8 @@ export function purchaseOptionReturnPath(value: unknown): string | null {
   if (url.searchParams.has("activityFilter") && (url.searchParams.getAll("activityFilter").length !== 1 || !context.activityEntry || context.activityFilter !== "completion")) return null;
   url.searchParams.delete("activityEntry");
   url.searchParams.delete("activityFilter");
-  return !url.hash && /^\/account\/purchase-options\/[a-z0-9]+(?:-[a-z0-9]+)*\?option=ent_[a-f0-9]{32}(?:&resume=wallet)?(?:&choice=[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})?$/.test(url.pathname + url.search) ? value : null;
+  if (url.searchParams.has("choice") && !purchaseChoicePattern.test(context.choice)) return null;
+  return !url.hash && /^\/account\/purchase-options\/[a-z0-9]+(?:-[a-z0-9]+)*\?option=ent_[a-f0-9]{32}(?:&resume=wallet)?(?:&choice=[0-9a-f.-]+)?$/.test(url.pathname + url.search) ? value : null;
 }
 
 export function purchaseOptionHref(slug: string, entryId: string, choice?: unknown): string | null {
@@ -128,7 +129,7 @@ export function fundingReturnPath(value: unknown): string | null {
     if (params.has("notice") && (!validNotice(params.get("notice")) || params.get("alerts") !== notificationFilter(params.get("alerts")))) return null;
     return parseEntryQuantity(params.get("quantity")) !== null ? value : null;
   }
-  if (!/^\/account\/wallet\?view=history(?:&panel=funding|&from=[a-z0-9]+(?:-[a-z0-9]+)*(?:&entry=ent_[a-f0-9]{32}|&quantity=[1-9]\d*)?(?:&browse=[^&#]+)?(?:&share=[^&#]+)?(?:&choice=[0-9a-f-]{36})?(?:&entryTransaction=[^&#]+(?:&entryWalletView=1)?(?:&entryFromOrders=1&entryOrderFilter=(?:all|processing|fulfilled|exceptions|payment))?)?(?:&alerts=[^&#]+&notice=[^&#]+)?(?:&updateCategory=(?:entries|wins|options))?)?#add-funds$/.test(value)) return null;
+  if (!/^\/account\/wallet\?view=history(?:&panel=funding|&from=[a-z0-9]+(?:-[a-z0-9]+)*(?:&entry=ent_[a-f0-9]{32}|&quantity=[1-9]\d*)?(?:&browse=[^&#]+)?(?:&share=[^&#]+)?(?:&choice=[0-9a-f.-]+)?(?:&entryTransaction=[^&#]+(?:&entryWalletView=1)?(?:&entryFromOrders=1&entryOrderFilter=(?:all|processing|fulfilled|exceptions|payment))?)?(?:&alerts=[^&#]+&notice=[^&#]+)?(?:&updateCategory=(?:entries|wins|options))?)?#add-funds$/.test(value)) return null;
   const params = new URL(value, "https://navigation.invalid").searchParams;
   if (params.has("entryTransaction") && !transactionPattern.test(params.get("entryTransaction")!)) return null;
   if (params.has("notice") && (!validNotice(params.get("notice")) || params.get("alerts") !== notificationFilter(params.get("alerts")))) return null;
