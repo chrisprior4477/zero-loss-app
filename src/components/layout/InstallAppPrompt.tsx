@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import { usePersonalDemoGuest } from "./PersonalDemoSession";
 import popupStyles from "./responsive-popup.module.css";
 
 const DISMISS_KEY = "zeroloss-install-prompt-dismissed-at";
@@ -44,6 +45,8 @@ function manualInstallPlatform(): ManualInstall {
 
 export function InstallAppPrompt() {
   const pathname = usePathname();
+  const { guest } = usePersonalDemoGuest();
+  const sharingGuest = useEffectEvent(() => guest === true);
   const deferredPrompt = useRef<BeforeInstallPromptEvent | null>(null);
   const dismissedThisVisit = useRef(false);
   const [canPrompt, setCanPrompt] = useState(false);
@@ -94,7 +97,15 @@ export function InstallAppPrompt() {
       setAlreadyInstalled(installedThisVisit.current || isStandalone());
     }, 0);
 
-    const noteInteraction = () => setInteracted(true);
+    const noteInteraction = (event: Event) => {
+      if (sharingGuest() || (event.target instanceof Element && event.target.closest("[data-personal-demo-tools]"))) return;
+      setInteracted(true);
+      stopWatchingInteraction();
+    };
+    const stopWatchingInteraction = () => {
+      window.removeEventListener("click", noteInteraction);
+      window.removeEventListener("keydown", noteInteraction);
+    };
     const capturePrompt = (event: Event) => {
       event.preventDefault();
       deferredPrompt.current = event as BeforeInstallPromptEvent;
@@ -125,16 +136,15 @@ export function InstallAppPrompt() {
       void offerInstall();
     };
 
-    window.addEventListener("click", noteInteraction, { once: true });
-    window.addEventListener("keydown", noteInteraction, { once: true });
+    window.addEventListener("click", noteInteraction);
+    window.addEventListener("keydown", noteInteraction);
     window.addEventListener("beforeinstallprompt", capturePrompt);
     window.addEventListener("appinstalled", noteInstalled);
     window.addEventListener(INSTALL_APP_REQUEST_EVENT, requestInstall);
 
     return () => {
       window.clearTimeout(initialize);
-      window.removeEventListener("click", noteInteraction);
-      window.removeEventListener("keydown", noteInteraction);
+      stopWatchingInteraction();
       window.removeEventListener("beforeinstallprompt", capturePrompt);
       window.removeEventListener("appinstalled", noteInstalled);
       window.removeEventListener(INSTALL_APP_REQUEST_EVENT, requestInstall);
@@ -150,7 +160,7 @@ export function InstallAppPrompt() {
   };
 
   const onAccountForm = pathname === "/login" || pathname === "/signup" || pathname === "/forgot-password" || pathname === "/reset-password" || pathname === "/auth/recovery";
-  const visible = explicitRequest || (!onAccountForm && interacted && !dismissed && !alreadyInstalled && (canPrompt || manualPlatform !== null));
+  const visible = explicitRequest || (guest !== true && !onAccountForm && interacted && !dismissed && !alreadyInstalled && (canPrompt || manualPlatform !== null));
   useEffect(() => {
     if (!explicitRequest || !showInstructions) return;
     const previous = document.activeElement;

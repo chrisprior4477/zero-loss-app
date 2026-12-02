@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { INSTALL_APP_REQUEST_EVENT, InstallAppPrompt } from "./InstallAppPrompt";
+import { PersonalDemoSession, usePersonalDemoGuest } from "./PersonalDemoSession";
 
 beforeEach(() => {
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
@@ -64,6 +65,34 @@ test("an explicit request explains when the browser has no offered install metho
   fireEvent(window, new Event(INSTALL_APP_REQUEST_EVENT));
   expect(await screen.findByLabelText("Install Zero Loss")).toBeTruthy();
   expect(screen.getByText(/Installation is unavailable in this browser right now/)).toBeTruthy();
+});
+
+test("opening demo tools does not raise an install prompt and normal browsing still can", async () => {
+  vi.useFakeTimers();
+  render(<><div data-personal-demo-tools><button>Try together</button></div><button>Browse prizes</button><InstallAppPrompt /></>);
+  act(() => { vi.runOnlyPendingTimers(); });
+  fireEvent(window, new Event("beforeinstallprompt", { cancelable: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Try together" }));
+  fireEvent.keyDown(screen.getByRole("button", { name: "Try together" }), { key: "Enter" });
+  expect(screen.queryByLabelText("Install Zero Loss")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Browse prizes" }));
+  expect(screen.getByLabelText("Install Zero Loss")).toBeTruthy();
+});
+
+test("a shared guest can request installation without receiving an automatic interruption", () => {
+  vi.useFakeTimers();
+  function Join() {
+    const { setGuest } = usePersonalDemoGuest();
+    return <div data-personal-demo-tools><button onClick={() => setGuest(true)}>Join demo</button></div>;
+  }
+  render(<PersonalDemoSession active><Join /><button>Browse prizes</button><InstallAppPrompt /></PersonalDemoSession>);
+  act(() => { vi.runOnlyPendingTimers(); });
+  fireEvent(window, new Event("beforeinstallprompt", { cancelable: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Join demo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Browse prizes" }));
+  expect(screen.queryByLabelText("Install Zero Loss")).toBeNull();
+  fireEvent(window, new Event(INSTALL_APP_REQUEST_EVENT));
+  expect(screen.getByLabelText("Install Zero Loss")).toBeTruthy();
 });
 
 test("manual install instructions move focus and Escape returns it to the opener", () => {
