@@ -3,6 +3,7 @@ import Link from "next/link";
 import { afterEach, expect, test, vi } from "vitest";
 import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
 import { FreeEntryLink } from "@/components/product/ProductEntrySelection";
+import { popularRewardsReturnHref } from "@/lib/catalog/popular-rewards";
 import { footerLinkGroups } from "@/lib/navigation";
 import { FooterHelpLink } from "./FooterHelpLink";
 import { PersonalDemoSession } from "./PersonalDemoSession";
@@ -14,7 +15,7 @@ test("offline information links keep the shared demo open until connectivity ret
   const reachedLink = vi.fn();
   const labels = ["About Us", "Support", "Contact Us", "FAQ", "Legal Center", "Terms of Service", "Privacy Policy", "Responsible Play"];
   const links = footerLinkGroups.flatMap(group => group.links).filter(link => labels.includes(link.label));
-  const routes = [...labels, "Help Center", "free-entry page", "Prefer to enter without a purchase?"];
+  const routes = [...labels, "Help Center", "free-entry page", "Prefer to enter without a purchase?", "Suggest a product"];
   try {
     render(<PersonalDemoSession active>
       <div data-shared-demo onClick={event => { reachedLink(); event.preventDefault(); }}>
@@ -22,6 +23,7 @@ test("offline information links keep the shared demo open until connectivity ret
         {links.map(link => <Link key={link.label} href={link.href}>{link.label}</Link>)}
         <Link href="/free-entry">free-entry page</Link>
         <FreeEntryLink slug="coffee-maker" className="">Prefer to enter without a purchase?</FreeEntryLink>
+        <Link href="/contact/product-request?origin=faq#requested-item">Suggest a product</Link>
       </div>
     </PersonalDemoSession>);
 
@@ -94,12 +96,15 @@ test("offline navigation keeps the shared demo open and preserves local controls
 test("offline shopping and account links keep a standalone demo open without affecting regular visitors", () => {
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   const reachedLink = vi.fn();
-  const routes = ["Sign in", "Sign up", "Ending Soon", "Wallet"];
+  const routes = ["Sign in", "Sign up", "Ending Soon", "Wallet", "Request a product", "Amazon", "Back to Popular Rewards"];
   const page = (active: boolean) => <PersonalDemoSession active={active}>
     <div onClick={event => { reachedLink(); event.preventDefault(); }}>
       <DemoAccountLinks onNavigate={() => {}} />
       <Link href="/browse?sort=ending-soon">Ending Soon</Link>
       <Link href="/account/wallet">Wallet</Link>
+      <Link href="/contact/product-request?product=Sony#product-request">Request a product</Link>
+      <Link href="/rewards/amazon">Amazon</Link>
+      <Link href={popularRewardsReturnHref("amazon")}>Back to Popular Rewards</Link>
     </div>
   </PersonalDemoSession>;
   const clickLinks = () => routes.forEach(name => fireEvent.click(screen.getByRole("link", { name })));

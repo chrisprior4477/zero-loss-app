@@ -12,7 +12,7 @@ export const OPEN_PRIVATE_DEMO = "zl-open-private-demo";
 export const OPEN_TRY_TOGETHER = "zl-open-try-together";
 
 const informationPaths = new Set([
-  "/about", "/support", "/contact", "/faq", "/legal", "/terms", "/privacy", "/responsible-participation", "/free-entry",
+  "/about", "/support", "/contact", "/contact/product-request", "/faq", "/legal", "/terms", "/privacy", "/responsible-participation", "/free-entry",
 ]);
 
 export function PersonalDemoSession({ active, children }: { active: boolean; children: ReactNode }) {
@@ -28,7 +28,8 @@ export function PersonalDemoSession({ active, children }: { active: boolean; chi
 
       const path = link.pathname;
       const home = path === "/" && !link.search && !link.hash;
-      const storefront = home || path === "/browse" || path.startsWith("/items/");
+      const popularRewards = path.startsWith("/rewards/") || (path === "/" && link.hash === "#popular-rewards");
+      const storefront = home || popularRewards || path === "/browse" || path.startsWith("/items/");
       const auth = path === "/login" || path === "/signup";
       const account = path === "/account" || path.startsWith("/account/");
       if (storefront || auth || account || informationPaths.has(path)) {
