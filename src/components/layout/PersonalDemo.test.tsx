@@ -659,6 +659,30 @@ test.each([false, true])("a confirmed pairing request survives a lost reply and 
   else expect(screen.getByRole("alert").textContent).toContain("request is no longer active");
 });
 
+test("a late Cancel keeps the newer desktop pairing request visible and cancellable", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const first = "01010101-1111-4111-8111-111111111111", second = "02020202-2222-4222-8222-222222222222";
+  let waitingId: string | null = first;
+  const cancellations: string[] = [];
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const { action, value } = JSON.parse(String(init.body));
+    if (action === "cancel") {
+      cancellations.push(value);
+      waitingId = value === second ? null : second;
+    }
+    return Response.json({ code: "1111", guest: false, guests: 0, balance: 0, waiting: Boolean(waitingId), waitingId });
+  });
+  render(<PersonalDemo hasDemoAccount />);
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await screen.findByRole("heading", { name: "Enter your other device’s code" });
+  expect(cancellations).toEqual([first, second]);
+  const closed = nextHistoryReturn();
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+  await act(() => closed);
+});
+
 test.each(["declined", "expired", "connected"] as const)("an open friend's invitation survives a %s desktop request", async outcome => {
   const token = "b".repeat(64) + "." + "e".repeat(64);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));

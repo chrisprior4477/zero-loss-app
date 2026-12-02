@@ -44,6 +44,13 @@ begin
  update demo_private.personal_demo_devices set notice=second_notice-'id' where device_hash=friend_device;
  assert public.personal_demo_device(friend_device,'ack',(second_notice-'id')::text)->'notice'='null'::jsonb;
  assert public.personal_demo_device(desktop_device,'ack')->'notice'='null'::jsonb;
+ -- Model a cancellation still in transit from a previous, completed request.
+ pending:=gen_random_uuid()::text;
+ c:=public.personal_demo_device(friend_device,'request',a->>'code');
+ assert c->>'waitingId'<>pending;
+ assert public.personal_demo_device(friend_device,'cancel',pending)->>'waitingId'=c->>'waitingId';
+ assert public.personal_demo_device(owner_device,'state')->>'pending'=c->>'waitingId';
+ assert public.personal_demo_device(friend_device,'cancel',c->>'waitingId')->>'waiting'='false';
  begin
    perform public.personal_demo_device(friend_device,'join',link);
    raise exception 'Old link still works' using errcode='XX000';

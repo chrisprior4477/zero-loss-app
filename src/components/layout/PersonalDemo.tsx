@@ -859,8 +859,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     setMessage("");
     setCopied(null);
     try {
-      if (action === "cancel") cancelAttempt.current = current.current?.waitingId;
-      const data = await command(action, action === "ack" ? noticeReceipt(current.current?.notice) : value, deadline);
+      if (action === "cancel") {
+        cancelAttempt.current = demo?.waitingId;
+        value = demo?.waitingId ?? "expired";
+      }
+      if (action === "ack") value = noticeReceipt(current.current?.notice);
+      const data = await command(action, value, deadline);
       if (data.registered) return showRegisteredAccount();
       if (!data.code) throw Error("Reopen your demo and try again.");
       const latestInvite = linkInAddress() || incomingToken.current;
@@ -887,7 +891,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         finishLink();
         invite.current = "";
       }
-      if (action !== "deny" || next !== undefined) setPanel(next ?? "menu");
+      if (action === "cancel" && data.waiting) setPanel("wait");
+      else if (action !== "deny" || next !== undefined) setPanel(next ?? "menu");
       update(data, action, panel === "join" && (action === "leave" || action === "home"));
       if (action === "revoke") setMessage("Guest sharing ended.");
       if (action === "leave")
