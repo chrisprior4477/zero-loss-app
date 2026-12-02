@@ -121,6 +121,22 @@ function takeSavedEntrySectionChoice(roomDetail: string | null | undefined) {
     parts.find(part => readEntrySelectionMark(part)), next ?? parts.find(part => part.startsWith("next:"))].filter(Boolean).join("~");
 }
 
+const savedTicketPath = /^\/account\/entries\/(ent_[a-f0-9]{32})$/;
+
+function ticketOnSameRail(from: string, destination: URL) {
+  const ticket = savedTicketPath.exec(destination.pathname)?.[1];
+  if (!ticket) return;
+  const origin = new URL(from, location.origin);
+  if (!savedTicketPath.test(origin.pathname)) return;
+  // The rail keeps the current return path and only changes the selected ticket.
+  origin.pathname = destination.pathname;
+  if (origin.searchParams.get("entries") === "first") {
+    origin.searchParams.set("entries", "open");
+    origin.searchParams.sort();
+  }
+  if (origin.href === destination.href) return ticket;
+}
+
 function followPageSelection(url: string, detail: string) {
   const parts = url.startsWith("/items/") || url.startsWith("/account/entries/") ? detail.split("~") : [detail];
   for (const part of parts) {
@@ -1024,23 +1040,32 @@ export function SharedDemoView({
       const galleryDetail = pickedGallery?.dataset.demoPickedGallery;
       if (pickedGallery) delete pickedGallery.dataset.demoPickedGallery;
       const entrySectionDetail = takeSavedEntrySectionChoice(remote?.detail);
+      const pickedRail = visible("[data-demo-ticket-list][data-demo-picked-entry-ticket]");
+      const pickedTicket = pickedRail?.dataset.demoPickedEntryTicket;
+      if (pickedRail) delete pickedRail.dataset.demoPickedEntryTicket;
       const navigation = !initialized ? performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined : undefined;
       if (!initialized) {
         handoff = takeNavigationHandoff(handoffKey);
         const confirmed = takeNavigationHandoff(confirmedPageKey);
         const ledgerDetail = remote?.detail?.startsWith("ledger:") ? pickedLedger?.dataset.demoPageDetail : undefined;
         const pickedDetail = entrySectionDetail ?? galleryDetail ?? (ledgerDetail?.startsWith("ledger:") ? ledgerDetail : undefined);
-        if (pickedDetail && navigation?.type === "reload" && state.following && !state.paused && !localReview() &&
-            panel === "page" && remote?.url === url && remote.surface === "page") {
+        if ((pickedDetail || pickedTicket) && navigation?.type === "reload" && state.following && !state.paused && !localReview() &&
+            panel === "page" && remote?.surface === "page") {
           const reopened = new URL(navigation.name);
+          const reopenedUrl = sharedDestination(reopened.pathname + reopened.search + reopened.hash);
           const snapshot = handoff?.view ? handoff : confirmed;
           // A deliberate choice can take the next turn if the room still shows the exact pre-refresh view.
-          if (sharedDestination(reopened.pathname + reopened.search + reopened.hash) === url &&
-              snapshot?.previous === url && snapshot.view?.seq === remote.seq && snapshot.view.source === remote.source &&
-              pickedDetail !== remote.detail && (entrySectionDetail !== undefined || surfaceDetail(panel) === pickedDetail)) {
-            initialized = true;
-            if (entrySectionDetail !== undefined) followPageSelection(url, entrySectionDetail);
-            announceShoppingDestination(url, false, null, pickedDetail);
+          if (reopenedUrl === remote.url && snapshot?.previous === reopenedUrl &&
+              snapshot.view?.seq === remote.seq && snapshot.view.source === remote.source) {
+            const changedTicket = Boolean(pickedTicket && reopenedUrl !== url && pickedTicket === ticketOnSameRail(reopenedUrl, new URL(url, location.origin)));
+            const changedDetail = url === reopenedUrl && pickedDetail && pickedDetail !== remote.detail &&
+              (entrySectionDetail !== undefined || surfaceDetail(panel) === pickedDetail);
+            if (changedTicket || changedDetail) {
+              initialized = true;
+              const detail = changedTicket ? entrySectionDetail ?? remote.detail ?? undefined : pickedDetail;
+              if (detail && (changedTicket || entrySectionDetail !== undefined)) followPageSelection(url, detail);
+              announceShoppingDestination(url, false, null, detail);
+            }
           }
         }
         // WebKit can leave a freshly restored document before its pagehide
@@ -1365,16 +1390,8 @@ export function SharedDemoView({
           }
           if (panel !== "page") releaseDialogStepsForNavigation();
           closeFollowedSurface(panel);
-          if (panel === "page" && /^\/account\/entries\/ent_[a-f0-9]{32}$/.test(location.pathname) &&
-              /^\/account\/entries\/ent_[a-f0-9]{32}$/.test(destination.pathname)) {
-            const switched = new URL(url, location.origin);
-            switched.pathname = destination.pathname;
-            if (switched.searchParams.get("entries") === "first") switched.searchParams.set("entries", "open");
-            if (switched.pathname + switched.search + switched.hash === target.url &&
-                !window.dispatchEvent(new CustomEvent("zl-demo-follow-entry-ticket", {
-                  detail: destination.pathname.split("/").pop(), cancelable: true,
-                }))) return;
-          }
+          const ticket = panel === "page" ? ticketOnSameRail(url, destination) : undefined;
+          if (ticket && !window.dispatchEvent(new CustomEvent("zl-demo-follow-entry-ticket", { detail: ticket, cancelable: true }))) return;
           if (location.pathname === "/account/favorites" && destination.pathname === location.pathname) {
             const handled = !window.dispatchEvent(new CustomEvent("zl-demo-follow-favorite", { detail: target.url, cancelable: true }));
             if (!handled) router.push(target.url);

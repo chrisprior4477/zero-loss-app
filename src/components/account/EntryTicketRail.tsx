@@ -148,15 +148,21 @@ export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, retu
     return () => cancelAnimationFrame(frame);
   }, [count]);
 
+  function selectTicket(entryId: string, present: boolean) {
+    setSelected(entryId);
+    remember(entryId);
+    if (!present) return;
+    if (personalDemo && railRef.current) railRef.current.dataset.demoPickedEntryTicket = entryId;
+    window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
+  }
+
   function choose(nextIndex: number, present = true) {
     if (new URLSearchParams(location.search).get("review") === "entry") return;
     const next = Math.max(0, Math.min(count - 1, nextIndex));
     scrollingWheel.current = false;
     lastWheelIndex.current = null;
     if (wheelRef.current) wheelRef.current.scrollTop = next * 44;
-    setSelected(tickets[next].entryId);
-    remember(tickets[next].entryId);
-    if (present && next !== index) window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
+    selectTicket(tickets[next].entryId, present && next !== index);
   }
 
   const followTicket = useEffectEvent((event: Event) => {
@@ -227,9 +233,7 @@ export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, retu
             const next = Math.max(0, Math.min(count - 1, Math.round(event.currentTarget.scrollTop / 44)));
             lastWheelIndex.current = next;
             if (next !== index) {
-              setSelected(tickets[next].entryId);
-              remember(tickets[next].entryId);
-              if (scrollingWheel.current) window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
+              selectTicket(tickets[next].entryId, scrollingWheel.current);
             }
           }}
           onKeyDown={event => {

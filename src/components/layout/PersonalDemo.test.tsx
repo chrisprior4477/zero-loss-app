@@ -2195,6 +2195,57 @@ test.each(["next", "all tickets", "both", "latest ticket choice", "latest destin
   }
 );
 
+test.each(["selected", "selected and expanded", "passive restore", "newer on origin", "newer destination", "changed return path", "private quote"])(
+  "a numbered ticket selected before the first room read respects the confirmed view (%s)", async scenario => {
+    const origin = "/account/entries/ent_" + "1".repeat(32) + "?entries=first&filter=active#entry-details-intro";
+    const pickedTicket = "ent_" + "2".repeat(32);
+    const target = `/account/entries/${pickedTicket}?entries=open&filter=active#entry-details-intro`;
+    const current = scenario === "changed return path" ? target.replace("filter=active", "filter=all") : target;
+    const source = { seq: 12, source: "friend" };
+    const amount = entrySelectionMark(3, 300)!;
+    const detail = `tickets:0~${amount}~next:1`;
+    const newer = scenario.startsWith("newer");
+    const expanded = scenario === "selected and expanded";
+    const room: DemoView = { ...source, seq: newer ? 13 : 12, surface: "page", detail,
+      url: scenario === "newer destination" ? "/browse?q=Sony" : origin, mark: "", x: 500, y: 500 };
+    const key = "zl-shared-navigation-4827-confirmed-page";
+    const send = vi.fn().mockResolvedValue(null);
+    const followed = vi.fn();
+    history.replaceState({}, "", current);
+    vi.useFakeTimers();
+    const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([
+      { type: "reload", name: new URL(origin, location.origin).href } as PerformanceNavigationTiming,
+    ]);
+    const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    sessionStorage.setItem(key, JSON.stringify({ previous: origin, view: source, at: Date.now() }));
+    window.addEventListener(FOLLOW_ENTRY_SELECTION, followed);
+    try {
+      render(<>
+        <section data-demo-ticket-list={expanded ? "tickets:1" : "tickets:0"} data-demo-picked-entry-section={expanded ? "tickets:1" : undefined}
+          data-demo-picked-entry-ticket={scenario === "passive restore" ? undefined : pickedTicket} />
+        <section data-demo-additional-quantity={entrySelectionMark(1, 100)} />
+        {scenario === "private quote" && <div data-demo-review data-demo-private-entry-quote />}
+        <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={room} />
+      </>);
+      await act(() => vi.advanceTimersByTimeAsync(400));
+      if (scenario === "selected" || expanded) {
+        expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: target, detail: expanded ? `tickets:1~${amount}~next:1` : detail, baseSeq: 12 }));
+        expect(followed).toHaveBeenCalledWith(expect.objectContaining({ detail: amount }));
+        expect(router.push).not.toHaveBeenCalled();
+      } else {
+        expect(send).not.toHaveBeenCalled();
+        if (newer) expect(router.push).toHaveBeenCalledWith(room.url);
+      }
+    } finally {
+      window.removeEventListener(FOLLOW_ENTRY_SELECTION, followed);
+      sessionStorage.removeItem(key);
+      rects.mockRestore();
+      navigation.mockRestore();
+      vi.useRealTimers();
+    }
+  }
+);
+
 test.each(["tap", "Escape", "Enter"])("closing the wallet search with %s follows the companion’s latest page", async gesture => {
   const wallet = "/account/wallet?view=history#transactions";
   const first: DemoView = { seq: 8, source: "friend", surface: "page", url: wallet, mark: "", x: 500, y: 500 };

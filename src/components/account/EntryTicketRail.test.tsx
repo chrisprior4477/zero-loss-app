@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { EntryTicketRail, type SavedTicket } from "./EntryTicketRail";
 import { entryTicketReturnKey } from "@/lib/account/entry-ticket-return";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 
 const tickets: SavedTicket[] = Array.from({ length: 6 }, (_, index) => ({
   entryId: `ent_${index + 1}`, number: index + 1, title: "Gift card", image: "/card.png",
@@ -67,6 +68,18 @@ test("a visitor can present a new ticket using the wheel or keyboard and follow 
     window.removeEventListener("zl-demo-page-detail-edited", edits);
     scroll.mockRestore();
   }
+});
+
+test("only a local demo selection marks a numbered ticket for the room handoff", () => {
+  const saved = tickets.map((ticket, i) => ({ ...ticket, entryId: "ent_" + String(i + 1).repeat(32) }));
+  history.replaceState({}, "", `/account/entries/${saved[0].entryId}?entries=first`);
+  render(<PersonalDemoSession active><EntryTicketRail {...props} selectedEntryId={saved[0].entryId} tickets={saved} /></PersonalDemoSession>);
+  const rail = screen.getByRole("region", { name: "Your separate entries for Gift card" });
+  act(() => { window.dispatchEvent(new CustomEvent("zl-demo-follow-entry-ticket", { detail: saved[1].entryId, cancelable: true })); });
+  expect(rail.dataset.demoPickedEntryTicket).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: "Next entry" }));
+  expect(rail.dataset.demoPickedEntryTicket).toBe(saved[2].entryId);
+  expect(location.pathname + location.search).toBe(`/account/entries/${saved[2].entryId}?entries=open`);
 });
 
 test("Back restores the outgoing selection without replacing the destination's ticket", () => {
