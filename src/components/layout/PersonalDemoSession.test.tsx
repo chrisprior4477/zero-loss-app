@@ -2,31 +2,35 @@ import { cleanup, createEvent, fireEvent, render, screen } from "@testing-librar
 import Link from "next/link";
 import { afterEach, expect, test, vi } from "vitest";
 import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
+import { FreeEntryLink } from "@/components/product/ProductEntrySelection";
 import { footerLinkGroups } from "@/lib/navigation";
 import { FooterHelpLink } from "./FooterHelpLink";
 import { PersonalDemoSession } from "./PersonalDemoSession";
 
 afterEach(cleanup);
 
-test("offline footer links keep the shared demo open until connectivity returns", () => {
+test("offline information links keep the shared demo open until connectivity returns", () => {
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   const reachedLink = vi.fn();
   const labels = ["About Us", "Support", "Contact Us", "FAQ", "Legal Center", "Terms of Service", "Privacy Policy", "Responsible Play"];
   const links = footerLinkGroups.flatMap(group => group.links).filter(link => labels.includes(link.label));
+  const routes = [...labels, "Help Center", "free-entry page", "Prefer to enter without a purchase?"];
   try {
     render(<PersonalDemoSession active>
       <div data-shared-demo onClick={event => { reachedLink(); event.preventDefault(); }}>
         <FooterHelpLink className="" />
         {links.map(link => <Link key={link.label} href={link.href}>{link.label}</Link>)}
+        <Link href="/free-entry">free-entry page</Link>
+        <FreeEntryLink slug="coffee-maker" className="">Prefer to enter without a purchase?</FreeEntryLink>
       </div>
     </PersonalDemoSession>);
 
-    for (const label of [...labels, "Help Center"]) fireEvent.click(screen.getByRole("link", { name: label }));
+    for (const label of routes) fireEvent.click(screen.getByRole("link", { name: label }));
     expect(reachedLink).not.toHaveBeenCalled();
 
     online.mockReturnValue(true);
-    for (const label of [...labels, "Help Center"]) fireEvent.click(screen.getByRole("link", { name: label }));
-    expect(reachedLink).toHaveBeenCalledTimes(labels.length + 1);
+    for (const label of routes) fireEvent.click(screen.getByRole("link", { name: label }));
+    expect(reachedLink).toHaveBeenCalledTimes(routes.length);
   } finally {
     online.mockRestore();
   }

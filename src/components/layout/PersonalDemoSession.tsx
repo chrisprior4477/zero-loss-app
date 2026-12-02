@@ -12,7 +12,7 @@ export const OPEN_PRIVATE_DEMO = "zl-open-private-demo";
 export const OPEN_TRY_TOGETHER = "zl-open-try-together";
 
 const informationPaths = new Set([
-  "/about", "/support", "/contact", "/faq", "/legal", "/terms", "/privacy", "/responsible-participation",
+  "/about", "/support", "/contact", "/faq", "/legal", "/terms", "/privacy", "/responsible-participation", "/free-entry",
 ]);
 
 export function PersonalDemoSession({ active, children }: { active: boolean; children: ReactNode }) {
