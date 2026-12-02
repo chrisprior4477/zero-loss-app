@@ -190,7 +190,8 @@ export function FavoritesProvider({ children, initialSlugs, isSignedIn, availabl
           const destination = new URL(login, location.origin).searchParams.get("next") ?? undefined;
           rememberFavorite({ slug, save: shouldSave, owner: accountId ?? undefined, destination });
           router.push(login);
-        } else throw new Error(result.message ?? "Favorites could not be updated.");
+        } else if (result.status === "unconfirmed") return checkFavorite({ slug, shouldSave });
+        else setMessage(result.message ?? "Favorites could not be updated. Please try again.");
       }).catch(() => checkFavorite({ slug, shouldSave })).finally(() => finishChange(slug));
     });
   };

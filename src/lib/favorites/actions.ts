@@ -5,20 +5,20 @@ import { getDemoProduct } from "@/lib/catalog/demo-products";
 import { isPreviewDataEnvironment } from "@/lib/preview/environment";
 import { getFavoriteSnapshot } from "./reader";
 import { ensurePreviewCustomer } from "@/lib/preview/provisioning";
-import { createClient } from "@/lib/personal-demo/shopper";
+import { accountSession } from "@/lib/account/session";
 
 /** Recheck a conflicting refresh against the current authenticated account. */
 export async function getCurrentFavorites() {
   try {
-    const db = await createClient();
-    const { data: { user }, error } = await db.auth.getUser();
-    if (error || !user) return { slugs: [], available: false, accountId: null };
+    const session = await accountSession();
+    if (session.status !== "signed_in") return { slugs: [], available: false, accountId: null };
+    const { user } = session;
     return { ...await getFavoriteSnapshot(user.id), accountId: user.id };
   } catch {
     return { slugs: [], available: false, accountId: null };
   }
 }
-export type FavoriteResult = { status: "saved" | "removed" | "error" | "sign-in"; message?: string };
+export type FavoriteResult = { status: "saved" | "removed" | "error" | "unconfirmed" | "sign-in"; message?: string };
 const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export async function setFavorite(productSlug: string, shouldSave: boolean): Promise<FavoriteResult> {
@@ -29,25 +29,27 @@ export async function setFavorite(productSlug: string, shouldSave: boolean): Pro
     return { status: "error", message: "That product is no longer in the catalog." };
   }
 
+  let writeStarted = false;
   try {
-    const db = await createClient();
-    const { data: { user }, error: authError } = await db.auth.getUser();
-    if (authError || !user) return { status: "sign-in", message: "Sign in to save favorites." };
+    const session = await accountSession();
+    if (session.status === "unavailable") return { status: "error", message: "Favorites could not be updated. Please try again." };
+    if (session.status !== "signed_in") return { status: "sign-in", message: "Sign in to save favorites." };
+    const { db, user } = session;
     if (isPreviewDataEnvironment()) await ensurePreviewCustomer(db, user);
     if (shouldSave) {
       const catalog = await getShoppingCatalog();
       if (catalog.unavailable || catalog.unverifiedSlugs?.has(productSlug)) return { status: "error", message: "Prize availability couldn’t be verified. Please try again." };
       if (catalog.hidden.has(productSlug)) return { status: "error", message: "This prize has closed and can’t be saved." };
-      if (catalog.unavailable) return { status: "error", message: "Prize availability could not be checked. Try again shortly." };
-      const { error } = await db.from("customer_favorites").insert({ customer_id: user.id, product_slug: productSlug });
-      if (error && error.code !== "23505") throw error;
-      return { status: "saved" };
     }
-    const { error } = await db.from("customer_favorites").delete()
-      .eq("customer_id", user.id).eq("product_slug", productSlug);
-    if (error) throw error;
-    return { status: "removed" };
+    writeStarted = true;
+    const favorites = db.from("customer_favorites");
+    const { error } = shouldSave
+      ? await favorites.insert({ customer_id: user.id, product_slug: productSlug })
+      : await favorites.delete().eq("customer_id", user.id).eq("product_slug", productSlug);
+    if (error?.code === "42501") return { status: "error", message: "Favorites could not be updated. Please try again." };
+    if (error && !(shouldSave && error.code === "23505")) throw error;
+    return { status: shouldSave ? "saved" : "removed" };
   } catch {
-    return { status: "error", message: "Favorites could not be updated. Please try again." };
+    return { status: writeStarted ? "unconfirmed" : "error", message: "Favorites could not be updated. Please try again." };
   }
 }

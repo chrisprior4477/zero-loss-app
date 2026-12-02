@@ -42,12 +42,16 @@ test("one save or removal updates every heart for that product", async () => {
   expect(mocks.setFavorite).toHaveBeenLastCalledWith("dyson-v8-cordless-vacuum", false);
 });
 
-test("failed save leaves the heart unchanged and reports the problem", async () => {
-  mocks.setFavorite.mockResolvedValue({ status: "error", message: "Favorites could not be updated." });
+test("a save rejected before writing keeps the heart and shows the reason", async () => {
+  mocks.setFavorite.mockResolvedValueOnce({ status: "error", message: "Prize availability couldn’t be verified. Please try again." })
+    .mockResolvedValueOnce({ status: "saved" });
   renderButtons();
   fireEvent.click(screen.getAllByRole("button", { name: `Add ${productName} to favorites` })[0]);
-  await waitFor(() => expect(screen.getByRole("status").textContent).toContain("We couldn’t confirm the change to Favorites."));
+  await screen.findByText("Prize availability couldn’t be verified. Please try again.");
   expect(screen.getAllByRole("button", { name: `Add ${productName} to favorites` })).toHaveLength(2);
+  expect(mocks.getCurrentFavorites).not.toHaveBeenCalled();
+  fireEvent.click(screen.getAllByRole("button", { name: `Add ${productName} to favorites` })[0]);
+  await screen.findByText("Saved to Favorites.");
 });
 
 test("another tab restoring the original favorites updates the count and hearts on a fresh read", async () => {
@@ -90,7 +94,7 @@ test("guest favorite tap requests sign-in without pretending to save", () => {
   expect(JSON.parse(sessionStorage.getItem("zero-loss-pending-favorite-v1") ?? "{}").slug).toBe("dyson-v8-cordless-vacuum");
 });
 
-type Reply = { status: 'saved' | 'removed' | 'error'; message?: string };
+type Reply = { status: 'saved' | 'removed' | 'error' | 'unconfirmed'; message?: string };
 function delayedReply() {
   let resolve!: (value: Reply) => void;
   const promise = new Promise<Reply>(finish => { resolve = finish; });
@@ -130,7 +134,7 @@ test('a favorite with an unverified result can be checked and retried without ca
   twoProducts();
   fireEvent.click(screen.getAllByRole('button', { name: `Add ${productName} to favorites` })[0]);
   fireEvent.click(screen.getByRole('button', { name: `Add ${secondName} to favorites` }));
-  await act(async () => { first.resolve({ status: 'error', message: 'Please try again.' }); second.resolve({ status: 'saved' }); });
+  await act(async () => { first.resolve({ status: 'unconfirmed' }); second.resolve({ status: 'saved' }); });
   expect(screen.getByRole('button', { name: `Remove ${secondName} from favorites` })).toHaveProperty("ariaBusy", "false");
   expect(screen.getAllByRole('button', { name: `Add ${productName} to favorites` })).toHaveLength(2);
   mocks.getCurrentFavorites.mockResolvedValueOnce({ available: true, slugs: [secondSlug], accountId: "customer" });
@@ -198,7 +202,7 @@ test("duplicate manual checks cannot overwrite the next successful favorite save
   const retry = delayedSnapshot();
   mocks.getCurrentFavorites.mockResolvedValueOnce({ available: false, slugs: [], accountId: "customer" })
     .mockReturnValueOnce(retry.promise);
-  mocks.setFavorite.mockResolvedValueOnce({ status: "error" }).mockResolvedValueOnce({ status: "saved" });
+  mocks.setFavorite.mockResolvedValueOnce({ status: "unconfirmed" }).mockResolvedValueOnce({ status: "saved" });
   renderButtons();
   const addHeart = () => screen.getAllByRole("button", { name: `Add ${productName} to favorites` })[0];
   fireEvent.click(addHeart());

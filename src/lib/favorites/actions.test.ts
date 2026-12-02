@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ getUser: vi.fn(), snapshot: vi.fn(), from: vi.fn(), insert: vi.fn(), delete: vi.fn(), customerEq: vi.fn(), slugEq: vi.fn() }));
-vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getUser: mocks.getUser }, from: mocks.from }) }));
+const mocks = vi.hoisted(() => ({ session: vi.fn(), snapshot: vi.fn(), from: vi.fn(), insert: vi.fn(), delete: vi.fn(), customerEq: vi.fn(), slugEq: vi.fn() }));
+vi.mock("@/lib/account/session", () => ({ accountSession: mocks.session }));
 vi.mock("@/lib/preview/environment", () => ({ isPreviewDataEnvironment: () => false }));
 vi.mock("@/lib/preview/provisioning", () => ({ ensurePreviewCustomer: vi.fn() }));
 
@@ -11,7 +11,7 @@ import { getCurrentFavorites, setFavorite } from "./actions";
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.getUser.mockResolvedValue({ data: { user: { id: "signed-in-customer" } }, error: null });
+  mocks.session.mockResolvedValue({ status: "signed_in", user: { id: "signed-in-customer" }, db: { from: mocks.from } });
   mocks.insert.mockResolvedValue({ error: null });
   mocks.slugEq.mockResolvedValue({ error: null });
   mocks.customerEq.mockReturnValue({ eq: mocks.slugEq });
@@ -34,7 +34,7 @@ test("removes only the authenticated customer's matching favorite", async () => 
 test("requires a current account and rejects unknown products before writing", async () => {
   expect((await setFavorite("not-in-the-catalog", true)).status).toBe("error");
   expect(mocks.from).not.toHaveBeenCalled();
-  mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
+  mocks.session.mockResolvedValue({ status: "signed_out" });
   expect((await setFavorite("dyson-v8-cordless-vacuum", true)).status).toBe("sign-in");
   expect(mocks.from).not.toHaveBeenCalled();
 });
@@ -45,13 +45,25 @@ test("duplicate saves are safe but other database errors are reported", async ()
   expect((await setFavorite("dyson-v8-cordless-vacuum", true)).status).toBe("error");
 });
 
+test("temporary account unavailability does not ask the shopper to sign in", async () => {
+  mocks.session.mockResolvedValue({ status: "unavailable" });
+  const result = await setFavorite("dyson-v8-cordless-vacuum", true);
+  expect(result).toEqual({ status: "error", message: "Favorites could not be updated. Please try again." });
+  expect(mocks.from).not.toHaveBeenCalled();
+});
+
+test("a lost response after the save was sent leaves the result unconfirmed", async () => {
+  mocks.insert.mockRejectedValueOnce(new TypeError("fetch failed"));
+  expect((await setFavorite("dyson-v8-cordless-vacuum", true)).status).toBe("unconfirmed");
+});
+
 test("a favorites recheck only reads the verified account and reports failed reads", async () => {
   mocks.snapshot.mockResolvedValue({ slugs: ["dyson-v8-cordless-vacuum"], available: true });
   expect(await getCurrentFavorites()).toEqual({ slugs: ["dyson-v8-cordless-vacuum"], available: true, accountId: "signed-in-customer" });
   expect(mocks.snapshot).toHaveBeenCalledExactlyOnceWith("signed-in-customer");
   mocks.snapshot.mockRejectedValueOnce(new Error("offline"));
   expect((await getCurrentFavorites()).available).toBe(false);
-  mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
+  mocks.session.mockResolvedValue({ status: "signed_out" });
   expect(await getCurrentFavorites()).toEqual({ slugs: [], available: false, accountId: null });
   expect(mocks.snapshot).toHaveBeenCalledTimes(2);
 });
