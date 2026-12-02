@@ -558,7 +558,7 @@ export function SharedDemoView({
     let ledgerReturnDestination: string | null = null;
     let leavingFor: string | null = null;
     let accountReturn: { from: string; to: string; fromWalletLink?: boolean } | null = null;
-    let recoveringTicket: { url: string; rail: HTMLElement; afterSeq: number } | null = null;
+    let recoveringTicket: { url: string; rail: HTMLElement; afterSeq: number; retryUntil?: number } | null = null;
     let explicitDestination: { message: ViewMessage; origin: string | null; retryFrom?: string } | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const handoffKey = "zl-shared-navigation-" + code;
@@ -1084,16 +1084,22 @@ export function SharedDemoView({
       }
       recordConfirmedPage(remote, url, panel);
       if (recoveringTicket) {
-        if (url !== recoveringTicket.url || !state.following || state.paused || localIntent || localReview()) recoveringTicket = null;
+        const pickedAgain = !navigation && (pickedTicket || entrySectionDetail);
+        if (url !== recoveringTicket.url || !state.following || state.paused || localIntent || editedTicketQuantity ||
+            pickedAgain || editingField || localReview()) recoveringTicket = null;
         else if (remote && remote.seq > recoveringTicket.afterSeq) {
           if (remote.source !== source || remote.url !== url || remote.surface !== "page") recoveringTicket = null;
           else {
             const rail = visible("[data-demo-ticket-list]");
             if (rail && rail !== recoveringTicket.rail) {
-              // The first account refresh can remount the entry at its new address.
-              // Restore the accepted room view without publishing the defaults again.
-              recoveringTicket = null;
-              if (remote.detail) followPageSelection(url, remote.detail);
+              // The refreshed rail can appear before its controls are listening.
+              // Wait for the read-only preview to reflect the accepted room state.
+              recoveringTicket.retryUntil ??= Date.now() + 5000;
+              if (!remote.detail || surfaceDetail("page") === remote.detail || Date.now() >= recoveringTicket.retryUntil) {
+                recoveringTicket = null;
+              } else {
+                followPageSelection(url, remote.detail);
+              }
             }
           }
         }

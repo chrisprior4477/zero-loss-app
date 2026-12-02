@@ -2242,8 +2242,18 @@ test.each(["selected", "selected and expanded", "selected and remounted", "passi
           expect(accepted).not.toBeNull();
           followed.mockClear();
           mounted.rerender(page(accepted, true));
+          // The replacement markup is already visible, but the first selection
+          // event arrives before its controls have subscribed on WebKit.
+          await act(() => vi.advanceTimersByTimeAsync(300));
+          expect(followed.mock.calls.length).toBeGreaterThanOrEqual(2);
+          expect(followed).toHaveBeenCalledWith(expect.objectContaining({ detail: amount }));
+          mounted.container.querySelector<HTMLElement>("[data-demo-additional-quantity]")!.dataset.demoAdditionalQuantity = amount;
+          const instructions = document.createElement("section");
+          instructions.dataset.demoEntryNext = "1";
+          mounted.container.append(instructions);
+          followed.mockClear();
           await act(() => vi.advanceTimersByTimeAsync(500));
-          expect(followed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detail: amount }));
+          expect(followed).not.toHaveBeenCalled();
           expect(send).toHaveBeenCalledTimes(1);
         }
       } else {
