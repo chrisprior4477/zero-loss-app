@@ -22,7 +22,10 @@ export function PersonalDemoSession({ active, children }: { active: boolean; chi
       if (!link || link.origin !== location.origin || (link.target && link.target.toLowerCase() !== "_self") ||
           link.hasAttribute("download") || (link.pathname === location.pathname && link.search === location.search)) return;
 
-      if (link.pathname === "/browse" || link.pathname.startsWith("/items/")) {
+      const path = link.pathname;
+      const storefront = path === "/browse" || path.startsWith("/items/");
+      const account = path === "/login" || path === "/signup" || path === "/account" || path.startsWith("/account/");
+      if (storefront || account) {
         // Keep the room open and avoid broadcasting a link that never opens.
         event.preventDefault();
         event.stopPropagation();

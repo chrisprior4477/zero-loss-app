@@ -1,31 +1,37 @@
 import { cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import Link from "next/link";
 import { afterEach, expect, test, vi } from "vitest";
+import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
 import { PersonalDemoSession } from "./PersonalDemoSession";
 
 afterEach(cleanup);
 
-test("offline storefront clicks keep an active room open and work again online", () => {
+test("offline navigation keeps the shared demo open and preserves local controls", () => {
   const original = location.href;
   const originalState = history.state;
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   const observed = vi.fn();
   try {
     history.replaceState(null, "", "/browse?q=Coffee");
-    render(<PersonalDemoSession active>
-      <div data-shared-demo onClick={event => {
+    const page = (sharing: boolean) => <PersonalDemoSession active>
+      <div data-shared-demo={sharing || undefined} onClick={event => {
         observed(event.defaultPrevented);
         event.preventDefault();
       }}>
         <Link href="/items/coffee-maker"><span>Open prize</span></Link>
         <Link href="/browse?sort=ending-soon#search-results">Ending Soon</Link>
+        <Link href="/account/wallet?view=history#balance">Wallet</Link>
+        <Link href="/account/entries">My Activity</Link>
+        <DemoAccountLinks onNavigate={() => {}} />
         <Link href="/browse?q=Coffee#search-results">On this page</Link>
+        <Link href="/account/wallet?view=history#transactions">View transactions</Link>
         <Link href="/items/coffee-maker" target="_blank">New tab</Link>
         <Link href="/items/coffee-maker" download>Download</Link>
         <a href="https://example.com/browse">External</a>
         <Link href="/how-it-works">How It Works</Link>
       </div>
-    </PersonalDemoSession>);
+    </PersonalDemoSession>;
+    const mounted = render(page(true));
 
     const click = (name: string, options?: MouseEventInit) => {
       const target = screen.getByText(name);
@@ -33,13 +39,19 @@ test("offline storefront clicks keep an active room open and work again online",
       fireEvent(target, event);
       return event;
     };
-    for (const label of ["Open prize", "Ending Soon"]) expect(click(label).defaultPrevented).toBe(true);
+    const routes = ["Open prize", "Ending Soon", "Wallet", "My Activity", "Sign in", "Sign up"];
+    for (const label of routes) expect(click(label).defaultPrevented).toBe(true);
     expect(observed).not.toHaveBeenCalled();
     for (const label of ["On this page", "New tab", "Download", "External", "How It Works"]) click(label);
     click("Open prize", { ctrlKey: true });
+    history.replaceState(null, "", "/account/wallet?view=history#balance");
+    click("View transactions");
     online.mockReturnValue(true);
-    click("Open prize");
-    expect(observed).toHaveBeenCalledTimes(7);
+    for (const label of routes) click(label);
+    online.mockReturnValue(false);
+    mounted.rerender(page(false));
+    click("Sign in");
+    expect(observed).toHaveBeenCalledTimes(14);
     expect(observed.mock.calls.every(([prevented]) => !prevented)).toBe(true);
   } finally {
     online.mockRestore();
