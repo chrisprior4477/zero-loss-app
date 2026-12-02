@@ -42,7 +42,7 @@ import { WalletCardEditor, walletBalanceHref, revealWalletSection, fundingCardEd
 import paymentStyles from "./wallet-payments.module.css";
 import { formatOfferDeadline } from "@/lib/account/timezone";
 import { fundedProductEntryHref } from "@/lib/entries/return-intent";
-import { depositRecoveryHref, withDepositWeek, type FundingContinuation } from "@/lib/wallet/funding-navigation";
+import { depositRecoveryHref, withDepositContext, type FundingContinuation } from "@/lib/wallet/funding-navigation";
 import { DepositCreditedToast } from "./DepositCreditedToast";
 
 type ContinueDestination = FundingContinuation;
@@ -1121,13 +1121,13 @@ export function DemoFundingRequests({ walletId, requests, shoppingHref = "/", sh
           }
         }}>
           <summary><DepositReceiptDate request={request} timeZone={timeZone} /><span className="sr-only"> · Request number</span></summary>
-          <p>Request {request.id}</p><div className="flex flex-wrap items-center gap-x-3 gap-y-1 [&_a]:inline-flex [&_a]:min-h-6 [&_a]:items-center"><DepositCreditLink request={request} week={week ? sharedWeek : undefined} fromDeposits timeZone={timeZone} />
-          {request.reconciliation === "reconciled" && <p><Link href={withDepositWeek(depositRecoveryHref(request.idempotencyKey, true), week ? sharedWeek : undefined)} data-deposit-receipt data-history-return onNavigate={() => {
+          <p>Request {request.id}</p><div className="flex flex-wrap items-center gap-x-3 gap-y-1 [&_a]:inline-flex [&_a]:min-h-6 [&_a]:items-center"><DepositCreditLink request={request} shoppingHref={shoppingHref} week={week ? sharedWeek : undefined} fromDeposits timeZone={timeZone} />
+          {request.reconciliation === "reconciled" && <p><Link href={withDepositContext(depositRecoveryHref(request.idempotencyKey, true), week ? sharedWeek : undefined, shoppingHref)} data-deposit-receipt data-history-return onNavigate={() => {
             remember(batches.start, batches.size, allDeposits, request.id, end);
           }} aria-label={"View deposit receipt for " + depositReceiptLabel(request, timeZone, locale)} className="font-bold underline">View deposit receipt</Link></p>}</div>
         </details>
         <p className={`${styles.depositAmounts} flex flex-wrap justify-between gap-2 text-sm font-bold text-white`}><span>{formatUsdFromCents(request.amount)} USD</span><span data-reconciliation={request.reconciliation}>{({ reconciled: "Payment & credit matched", credit_pending: "Payment received · credit pending", not_processed: "Request saved · not processed", discrepancy: "Needs review" })[request.reconciliation]}</span></p>
-        {request.reconciliation === "discrepancy" ? <p role="alert" className="mt-2 text-xs text-amber-100">This payment needs operator review. Do not make another payment to correct it. <Link href={depositSupportHref(request.idempotencyKey, undefined, true)} className="font-bold text-[#075b8c] underline">Contact Support</Link></p> : request.reconciliation !== "reconciled" ? <Link href={depositRecoveryHref(request.idempotencyKey, true)} className={paymentStyles.secondary}>Check this deposit</Link> : null}
+        {request.reconciliation === "discrepancy" ? <p role="alert" className="mt-2 text-xs text-amber-100">This payment needs operator review. Do not make another payment to correct it. <Link href={depositSupportHref(request.idempotencyKey, undefined, true)} className="font-bold text-[#075b8c] underline">Contact Support</Link></p> : request.reconciliation !== "reconciled" ? <Link href={withDepositContext(depositRecoveryHref(request.idempotencyKey, true), week ? sharedWeek : undefined, shoppingHref)} className={paymentStyles.secondary}>Check this deposit</Link> : null}
       </li>;
   }
   return <section id="payment-deposits" className={styles.fundingRequests} aria-labelledby="payment-deposits-heading">

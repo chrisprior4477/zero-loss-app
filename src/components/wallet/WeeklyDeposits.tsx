@@ -12,7 +12,7 @@ import { demoCardFixture } from "@/lib/payments/demo-card";
 import type { DemoFundingRequest } from "@/lib/payments/demo-provider";
 import { getDepositWeeks, formatDepositTotal } from "@/lib/payments/deposit-weeks";
 import { formatUsdFromCents } from "@/lib/wallet/money";
-import { withDepositWeek } from "@/lib/wallet/funding-navigation";
+import { withDepositContext } from "@/lib/wallet/funding-navigation";
 import { walletSupportReturnHref, withDepositLedgerOrigin } from "@/lib/wallet/ledger-return";
 import type { FulfillmentFilter } from "@/lib/account/fulfillment";
 import styles from "./wallet-overview.module.css";
@@ -28,23 +28,23 @@ export function depositReceiptLabel(request: DemoFundingRequest, timeZone?: stri
   return formatUsdFromCents(request.amount) + ", " + formatOfferDeadline(request.postedAt ?? request.created_at, timeZone, locale) + ", deposit request reference ending " + request.id.slice(-8).toUpperCase();
 }
 
-export function DepositCreditLink({ request, restoreLedgerView = false, fromDeposits = false, fromWeek = false, timeZone, week, notificationReturnHref, ordersFilter }: { week?: string; request: DemoFundingRequest; timeZone?: string; restoreLedgerView?: boolean; fromDeposits?: boolean | "receipt"; fromWeek?: boolean; notificationReturnHref?: string; ordersFilter?: FulfillmentFilter }) {
+export function DepositCreditLink({ request, restoreLedgerView = false, fromDeposits = false, fromWeek = false, timeZone, week, shoppingHref, notificationReturnHref, ordersFilter }: { shoppingHref?: string; week?: string; request: DemoFundingRequest; timeZone?: string; restoreLedgerView?: boolean; fromDeposits?: boolean | "receipt"; fromWeek?: boolean; notificationReturnHref?: string; ordersFilter?: FulfillmentFilter }) {
   const locale = useAccountLocale();
   const id = request.ledgerId;
   if (request.reconciliation !== "reconciled" || !id || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) return null;
   const transaction = withDepositLedgerOrigin(walletSupportReturnHref(id, restoreLedgerView, fromDeposits, ordersFilter), id, notificationReturnHref);
   const href = fromWeek ? transaction.replace("#", `&weeklyDeposit=${encodeURIComponent(request.idempotencyKey)}#`) : transaction;
-  return <Link href={withDepositWeek(href, week)} data-deposit-credit={Boolean(fromDeposits || fromWeek) || undefined} onNavigate={fromWeek ? () => {
+  return <Link href={withDepositContext(href, week, shoppingHref)} data-deposit-credit={Boolean(fromDeposits || fromWeek) || undefined} onNavigate={fromWeek ? () => {
     window.history.replaceState({ ...window.history.state, weeklyDepositReceipt: request.idempotencyKey }, "");
   } : undefined} aria-label={"View wallet credit for " + formatUsdFromCents(request.amount) + ", " + formatOfferDeadline(request.postedAt ?? request.created_at, timeZone, locale) + ", wallet transaction reference ending " + id.slice(-8).toUpperCase()} className="font-bold underline">View wallet credit →</Link>;
 }
 
-function ReceiptDetails({ request, timeZone, open, onClose, week }: { week?: string; request: DemoFundingRequest; timeZone?: string; open?: boolean; onClose?: () => void }) {
-  return <details data-demo-weekly-receipt={request.idempotencyKey} open={open} className={styles.weekReceipt} onToggle={event => { if (!event.currentTarget.open) onClose?.(); }}><summary><DepositReceiptDate request={request} timeZone={timeZone} /> · <strong>{formatUsdFromCents(request.amount)}</strong></summary>
-    <p>Payment &amp; credit matched</p><p>Request {request.id}</p><DepositCreditLink request={request} fromWeek week={week} timeZone={timeZone} /></details>;
+function ReceiptDetails({ request, timeZone, open, onClose, week, shoppingHref }: { shoppingHref?: string; week?: string; request: DemoFundingRequest; timeZone?: string; open?: boolean; onClose?: () => void }) {
+  return <details data-demo-weekly-receipt={request.idempotencyKey} data-demo-deposit-week={week} open={open} className={styles.weekReceipt} onToggle={event => { if (!event.currentTarget.open) onClose?.(); }}><summary><DepositReceiptDate request={request} timeZone={timeZone} /> · <strong>{formatUsdFromCents(request.amount)}</strong></summary>
+    <p>Payment &amp; credit matched</p><p>Request {request.id}</p><DepositCreditLink request={request} fromWeek shoppingHref={shoppingHref} week={week} timeZone={timeZone} /></details>;
 }
 
-type ChartProps = { sharedWeek?: string; personalDemo?: boolean; requests: DemoFundingRequest[] | null; hiddenIds?: string[]; hideArchived?: boolean; asOf: string; timeZone?: string; restoreReceipt?: string };
+type ChartProps = { shoppingHref?: string; sharedWeek?: string; personalDemo?: boolean; requests: DemoFundingRequest[] | null; hiddenIds?: string[]; hideArchived?: boolean; asOf: string; timeZone?: string; restoreReceipt?: string };
 
 export function WeeklyDeposits(props: ChartProps) {
   const viewport = useMenuViewport();
@@ -82,7 +82,7 @@ function MobileReceiptReturn({ requestKey, week }: { requestKey?: string; week?:
   return href ? <p id="weekly-deposit-heading"><Link href={href}>Open this receipt in Payment deposits</Link></p> : null;
 }
 
-function DepositChart({ requests, hiddenIds, hideArchived, asOf, timeZone, restoreReceipt, sharedWeek, personalDemo }: ChartProps) {
+function DepositChart({ requests, hiddenIds, hideArchived, asOf, timeZone, restoreReceipt, sharedWeek, shoppingHref, personalDemo }: ChartProps) {
   const router = useRouter();
   const [openReceipt, setOpenReceipt] = useState<string | null>(null);
   const chart = useMemo(() => {
@@ -146,7 +146,7 @@ function DepositChart({ requests, hiddenIds, hideArchived, asOf, timeZone, resto
             onClick={() => selectWeek(week.start)}>
             <span>{week.label}</span><span className={styles.barTrack} aria-hidden="true"><i style={{ width: `${100 * Number(week.cents) / largest}%` }} /></span><b>{formatDepositTotal(week.cents)}</b>
           </button>
-          {openWeek === week.start && <div className={styles.weekDetails}>{week.receipts.map(request => <ReceiptDetails week={personalDemo ? new Date(week.start).toISOString().slice(0, 10) : undefined} key={request.id} request={request} timeZone={timeZone} open={restoredReceipt === request.idempotencyKey ? true : undefined} onClose={restoredReceipt === request.idempotencyKey ? dismissRestoredReceipt : undefined} />)}</div>}
+          {openWeek === week.start && <div className={styles.weekDetails}>{week.receipts.map(request => <ReceiptDetails shoppingHref={shoppingHref} week={personalDemo ? new Date(week.start).toISOString().slice(0, 10) : undefined} key={request.id} request={request} timeZone={timeZone} open={restoredReceipt === request.idempotencyKey ? true : undefined} onClose={restoredReceipt === request.idempotencyKey ? dismissRestoredReceipt : undefined} />)}</div>}
         </div>)}
       </div>
       <p className={styles.weekHint}>{total ? "Select a week to see its deposits." : "No posted deposits in the last four weeks."}</p>
@@ -158,7 +158,7 @@ function DepositChart({ requests, hiddenIds, hideArchived, asOf, timeZone, resto
           if (!open && restoredReceipt === displayedReceipt.idempotencyKey) dismissRestoredReceipt();
         }}>
         <summary><DepositReceiptDate request={displayedReceipt} timeZone={timeZone} /><b>View {formatUsdFromCents(displayedReceipt.amount)} receipt</b></summary>
-        <p>Payment &amp; credit matched</p><p>Request {displayedReceipt.id}</p><DepositCreditLink request={displayedReceipt} fromWeek timeZone={timeZone} />
+        <p>Payment &amp; credit matched</p><p>Request {displayedReceipt.id}</p><DepositCreditLink request={displayedReceipt} fromWeek shoppingHref={shoppingHref} timeZone={timeZone} />
       </details></div>}
     </>}
   </aside>;

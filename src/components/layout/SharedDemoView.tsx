@@ -752,13 +752,22 @@ export function SharedDemoView({
         const section = receipt.dataset.demoDepositRow ? "deposits" : "weekly";
         const key = receipt.dataset.demoDepositRow ?? receipt.dataset.demoWeeklyReceipt;
         const destination = walletDepositSelection(previous.href, section, receipt.open ? undefined : key);
+        const displayedWeek = receipt.dataset.demoDepositWeek;
+        if (displayedWeek) destination.searchParams.set("depositWeek", displayedWeek);
         const url = sharedDestination(destination.pathname + destination.search + destination.hash);
         if (url) {
           localIntent = false;
           target = pendingTap = lastPulse = null;
           navigating = "";
           publish(url, "page", null);
-          if (previous.searchParams.has("transaction") || previous.searchParams.has("deposit")) history.pushState(history.state, "", destination);
+          const fromTransaction = previous.searchParams.has("transaction") || previous.searchParams.has("deposit");
+          if (navigator.onLine && displayedWeek && displayedWeek !== previous.searchParams.get("depositWeek")) {
+            // The chart expands before its navigation commits. Supersede that
+            // navigation so it cannot reopen an older row after this tap.
+            const path = destination.pathname + destination.search + destination.hash;
+            if (fromTransaction) router.push(path, { scroll: false });
+            else router.replace(path, { scroll: false });
+          } else if (fromTransaction) history.pushState(history.state, "", destination);
           else history.replaceState(history.state, "", destination);
           return;
         }

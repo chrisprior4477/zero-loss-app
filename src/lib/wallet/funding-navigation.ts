@@ -110,10 +110,14 @@ export function purchaseDepositRecoveryHref(slug: string, entryId: string | unde
   return href.replace("#add-funds", `&deposit=${requestKey}#purchase-deposit`);
 }
 
-export function withDepositWeek(href: string, week?: string | null): string {
-  if (!week || !/^\d{4}-\d{2}-\d{2}$/.test(week) || new Date(week + "T00:00:00Z").getUTCDay() !== 1) return href;
+/** Preserve the visitor's week and public shopping page independently of any checkout. */
+export function withDepositContext(href: string, week?: string | null, shoppingHref?: string): string {
+  const validWeek = week && /^\d{4}-\d{2}-\d{2}$/.test(week) && new Date(week + "T00:00:00Z").getUTCDay() === 1;
+  const browse = shoppingHref && shoppingHref !== "/" ? receiptShoppingOrigin(shoppingHref) : null;
+  if (!validWeek && !browse) return href;
   const url = new URL(href, "https://navigation.invalid");
-  url.searchParams.set("depositWeek", week);
+  if (validWeek) url.searchParams.set("depositWeek", week);
+  if (browse && browse !== "/") url.searchParams.set("browse", browse);
   return url.pathname + url.search + url.hash;
 }
 

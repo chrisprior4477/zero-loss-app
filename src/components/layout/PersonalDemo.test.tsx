@@ -2035,6 +2035,25 @@ test.each([false, true])("an older presenter's weekly receipt opens on the match
   await waitFor(() => expect(router.push).toHaveBeenCalledWith(sharedDestination("/account/wallet?" + shopping + "&" + receipt)));
 });
 
+test("a rapid receipt selection uses the visible week while its navigation is still pending", () => {
+  const wallet = "/account/wallet?view=history";
+  const key = "purchase_fund_22222222-2222-4222-8222-222222222222";
+  history.replaceState({}, "", wallet);
+  const view: DemoView = { seq: 8, source: "friend", url: wallet, surface: "page", mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockResolvedValue({ ...view, seq: 9 });
+  const capture = vi.spyOn(document, "addEventListener");
+  try {
+    render(<><details data-demo-weekly-receipt={key} data-demo-deposit-week="2026-11-30"><summary>Fourth deposit</summary></details>
+      <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={view} /></>);
+    const click = capture.mock.calls.find(([type, , options]) => type === "click" && options === true)?.[1];
+    if (typeof click !== "function") throw new Error("Missing shared navigation listener");
+    click.call(document, { target: screen.getByText("Fourth deposit"), isTrusted: true, button: 0 } as unknown as MouseEvent);
+    const path = wallet + "&weeklyDeposit=" + key + "&depositWeek=2026-11-30#weekly-deposit-heading";
+    expect(router.replace).toHaveBeenCalledWith(path, { scroll: false });
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ url: sharedDestination(path) }));
+  } finally { capture.mockRestore(); }
+});
+
 test("the owner reopening their own personal link follows the guest's current shopping page", async () => {
   const link = "7".repeat(64) + "." + "8".repeat(64);
   history.replaceState({}, "", "/#demo-invite=" + link);

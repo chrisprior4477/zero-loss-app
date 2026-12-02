@@ -23,11 +23,15 @@ test.each(["phone", "desktop"])("a selected week's credit and receipt keep their
       reconciliation: "reconciled" as const, created_at: day + "T16:00:00Z", postedAt: day + "T16:00:00Z", idempotencyKey: "request-" + i,
       ledgerId: "11111111-1111-4111-8111-11111111111" + i,
     }));
-    const { rerender } = render(<DemoFundingRequests requests={rows} sharedWeek="2026-11-23" focusRequest="request-0" />);
+    const shopping = "/browse?q=Sony#prize-sony-headphones";
+    const { rerender } = render(<DemoFundingRequests shoppingHref={shopping} requests={rows} sharedWeek="2026-11-23" focusRequest="request-0" />);
     expect(screen.getByRole("heading", { name: /Payment deposits ·/ })).toBeTruthy();
     const selected = document.getElementById("deposit-row-receipt-0")!;
     for (const action of ["a[data-deposit-credit]", "a[data-deposit-receipt]"]) {
-      expect(selected.querySelector(action)?.getAttribute("href")).toContain("depositWeek=2026-11-23");
+      const url = new URL(selected.querySelector<HTMLAnchorElement>(action)!.href);
+      expect(url.searchParams.get("depositWeek")).toBe("2026-11-23");
+      expect(url.searchParams.get("browse")).toBe(shopping);
+      expect(url.searchParams.has("entry")).toBe(false);
     }
     rerender(<DemoFundingRequests requests={rows} sharedWeek="2026-11-23" focusRequest="request-1" />);
     expect(screen.getByRole("heading", { name: "Payment deposits" })).toBeTruthy();

@@ -23,7 +23,7 @@ import { ACCOUNT_DETAIL_REVEALED, revealBelowHeader } from "@/lib/account/landin
 import { VoiceSearchControl } from "@/components/home/VoiceSearchButton";
 import { useVoiceSearch } from "@/components/search/useVoiceSearch";
 import { transactionDateRange } from "@/lib/wallet/date-presets";
-import { depositRecoveryHref, withDepositWeek } from "@/lib/wallet/funding-navigation";
+import { depositRecoveryHref, withDepositContext } from "@/lib/wallet/funding-navigation";
 import { readLedgerView } from "@/lib/personal-demo/ledger-view";
 import { sharedDestination } from "@/lib/personal-demo/shared-view";
 import { ledgerGroups } from "@/lib/wallet/ledger-groups";
@@ -71,7 +71,7 @@ function icon(entry: LedgerEntryRow): { name: AccountIconName; tone: string } {
   return { name: "layers", tone: "adjustment" };
 }
 
-export function WalletLedger({ entries, activity = [], selectedId, compact = false, totalCount, hiddenIds = noHiddenIds, canResetDemoHistory = false, hideArchived = false, timeZone = "America/New_York", walletId, depositsByLedgerId, hiddenProducts, depositList, weeklyDeposit, depositWeek, notificationReturnHref, ordersFilter, initialSearch = "" }: { initialSearch?: string; ordersFilter?: import("@/lib/account/fulfillment").FulfillmentFilter; notificationReturnHref?: string; depositList?: boolean | "receipt"; weeklyDeposit?: string; depositWeek?: string; entries: LedgerEntryRow[]; activity?: readonly ActivityItem[]; selectedId?: string; compact?: boolean; totalCount?: number; hiddenIds?: string[]; canResetDemoHistory?: boolean; hideArchived?: boolean; timeZone?: string; walletId?: string; hiddenProducts?: ReadonlySet<string>; depositsByLedgerId?: ReadonlyMap<string, { requestKey: string; amount: number; cardLabel?: string; requestId?: string; receiptDate?: string }> }) {
+export function WalletLedger({ entries, activity = [], selectedId, compact = false, totalCount, hiddenIds = noHiddenIds, canResetDemoHistory = false, hideArchived = false, timeZone = "America/New_York", walletId, depositsByLedgerId, hiddenProducts, depositList, weeklyDeposit, depositWeek, shoppingHref, notificationReturnHref, ordersFilter, initialSearch = "" }: { initialSearch?: string; ordersFilter?: import("@/lib/account/fulfillment").FulfillmentFilter; notificationReturnHref?: string; depositList?: boolean | "receipt"; weeklyDeposit?: string; depositWeek?: string; shoppingHref?: string; entries: LedgerEntryRow[]; activity?: readonly ActivityItem[]; selectedId?: string; compact?: boolean; totalCount?: number; hiddenIds?: string[]; canResetDemoHistory?: boolean; hideArchived?: boolean; timeZone?: string; walletId?: string; hiddenProducts?: ReadonlySet<string>; depositsByLedgerId?: ReadonlyMap<string, { requestKey: string; amount: number; cardLabel?: string; requestId?: string; receiptDate?: string }> }) {
   const locale = useAccountLocale();
   const personalDemo = usePersonalDemoSession();
   const transactionFilters = useRef<HTMLElement>(null);
@@ -573,7 +573,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     const selected = entry.id === selectedId;
     const receiptHref = deposit && deposit.amount === entry.amount
       ? withDepositLedgerOrigin(
-        withDepositWeek(depositRecoveryHref(deposit.requestKey, Boolean(depositList && selected), preserveView && !depositList), selected ? depositWeek : undefined),
+        withDepositContext(depositRecoveryHref(deposit.requestKey, Boolean(depositList && selected), preserveView && !depositList), selected ? depositWeek : undefined, shoppingHref),
         entry.id, selected ? notificationReturnHref : undefined, ordersFilter,
       ) : undefined;
     return <li key={entry.id} id={`transaction-${entry.id}`} data-selected={selected}
@@ -591,11 +591,11 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
       <span className={styles.posted}>Posted</span>
       <div className={styles.transactionActions}>
         {selected && weeklyDeposit && deposit?.requestKey === weeklyDeposit ? <>
-          <Link data-weekly-deposit-back="desktop" href={withDepositWeek(`/account/wallet?view=history&weeklyDeposit=${encodeURIComponent(weeklyDeposit)}#weekly-deposit-heading`, depositWeek)}>← Back to Weekly deposits</Link>
-          <Link data-weekly-deposit-back="mobile" href={withDepositWeek(`/account/wallet?view=history&panel=deposits&depositRow=${encodeURIComponent(weeklyDeposit)}#payment-deposits`, depositWeek)}>← Back to Payment deposits</Link>
+          <Link data-weekly-deposit-back="desktop" href={withDepositContext(`/account/wallet?view=history&weeklyDeposit=${encodeURIComponent(weeklyDeposit)}#weekly-deposit-heading`, depositWeek, shoppingHref)}>← Back to Weekly deposits</Link>
+          <Link data-weekly-deposit-back="mobile" href={withDepositContext(`/account/wallet?view=history&panel=deposits&depositRow=${encodeURIComponent(weeklyDeposit)}#payment-deposits`, depositWeek, shoppingHref)}>← Back to Payment deposits</Link>
         </> : null}
         {selected && notificationReturnHref && <Link href={notificationReturnHref}>← Back to this update</Link>}
-        {selected && depositList && !weeklyDeposit && deposit && deposit.amount === entry.amount && <Link href={withDepositWeek(depositList === "receipt" ? depositRecoveryHref(deposit.requestKey, true) : `/account/wallet?view=history&panel=deposits&depositRow=${encodeURIComponent(deposit.requestKey)}#payment-deposits`, depositWeek)}>← Back to this deposit</Link>}
+        {selected && depositList && !weeklyDeposit && deposit && deposit.amount === entry.amount && <Link href={withDepositContext(depositList === "receipt" ? depositRecoveryHref(deposit.requestKey, true) : `/account/wallet?view=history&panel=deposits&depositRow=${encodeURIComponent(deposit.requestKey)}#payment-deposits`, depositWeek, shoppingHref)}>← Back to this deposit</Link>}
         {links.length === 1 ? <Link data-demo-journey-link href={links[0].href} aria-label={links[0].label === "View entry" ? links[0].label + " for " + (entry.product?.title ?? "this prize") + ", reference ending " + links[0].id.slice(-8).toUpperCase() : undefined}>{links[0].label}<AccountIcon name="arrow" /></Link> : null}
         {links.length > 1 ? <details className={styles.relatedEntries} data-transaction-results={entry.id} onToggle={rememberExpandedRows}>
           <summary onClick={shareLedgerToggle} aria-label={`View ${links.length} entries and results`}><span className={styles.relatedFull}>View {links.length} entries and results</span><span className={styles.relatedShort}>Entries &amp; results ({links.length})</span></summary>
