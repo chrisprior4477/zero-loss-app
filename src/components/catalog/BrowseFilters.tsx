@@ -135,7 +135,12 @@ export function FilterForm({ filters, retailerGroups, selectedRetailerGroup, sel
       const defaultSort = key === "sort" && value === "featured" && (selectedCategory !== "ending-soon" || (!filters.featuredExplicit && filters.sort === "featured"));
       if (value && !(key === "type" && value === "all") && !defaultSort) params.set(key, value);
     }
-    if (isDemoOffline(personalDemo)) return;
+    if (isDemoOffline(personalDemo)) {
+      // The shared room must not close a drawer that still has unapplied filters.
+      if (form.closest("dialog[open]") && document.querySelector("[data-shared-demo]")) form.dataset.demoOfflineFilters = "";
+      return;
+    }
+    delete form.dataset.demoOfflineFilters;
     voice.cancel();
     session?.voice.cancel();
     session?.setDraft(params.get("q") ?? "");

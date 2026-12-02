@@ -86,15 +86,18 @@ test.each(["shared", "standalone"])("applying a filter offline in a %s demo keep
     const dialog = screen.getByRole("dialog", { name: "Filter & sort" });
     const sort = within(dialog).getByRole("radio", { name: "Highest prize value" });
     const apply = within(dialog).getByRole("button", { name: "Apply filters" });
+    const form = apply.closest("form")!;
     fireEvent.click(sort);
     fireEvent.click(apply);
     expect(navigation.replace).not.toHaveBeenCalled();
     expect(dialog).toHaveProperty("open", true);
     expect(sort).toHaveProperty("checked", true);
+    expect(form.hasAttribute("data-demo-offline-filters")).toBe(mode === "shared");
 
     online.mockReturnValue(true);
     fireEvent.click(apply);
     expect(navigation.replace).toHaveBeenCalledExactlyOnceWith("/browse?partnerCategory=gas&sort=value-high#search-results", { scroll: false });
+    expect(form.hasAttribute("data-demo-offline-filters")).toBe(false);
   } finally { online.mockRestore(); }
 });
 

@@ -1450,6 +1450,43 @@ test.each(["close filters", "open another prize", "select a price"] as const)("a
   }
 });
 
+test("an offline filter submission holds the local drawer until it is dismissed", async () => {
+  const url = "/browse?q=Sony";
+  const chosen = "/browse?q=Nintendo#search-results";
+  const first: DemoView = { seq: 5, source: "friend", surface: "filters", url, detail: "all:all:0:featured::", mark: "", x: 500, y: 500 };
+  const moved: DemoView = { ...first, seq: 6, surface: "page", url: chosen, detail: undefined };
+  const send = vi.fn();
+  const close = vi.fn();
+  const tree = (room: DemoView, open: boolean) => <>
+    <button data-browse-filter aria-expanded={open}>Filter</button>
+    {open && <dialog open><button aria-label="Close browse options" onClick={close}>×</button>
+      <form data-demo-offline-filters data-demo-filter-draft="75:all:0:featured::75"><input type="search" defaultValue="Garmin" /></form>
+    </dialog>}
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={room} />
+  </>;
+  history.replaceState({}, "", url);
+  vi.useFakeTimers();
+  const visible = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+  try {
+    const page = render(tree(first, true));
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    page.rerender(tree(moved, true));
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(close).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(screen.getByRole("searchbox")).toHaveProperty("value", "Garmin");
+
+    page.rerender(tree(moved, false));
+    await act(() => vi.advanceTimersByTimeAsync(350));
+    expect(router.push).toHaveBeenCalledWith(chosen);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    visible.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 test.each(["close", "escape", "back", "enter", "closed escape", "closed click"])("dismissing a focused retailer picker with %s follows the friend's chosen results", async action => {
   const url = "/browse?q=Sony", chosen = "/browse?q=Sony&retailer=Publix#search-results";
   history.replaceState({}, "", url);

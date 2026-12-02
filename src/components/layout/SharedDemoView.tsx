@@ -1194,15 +1194,16 @@ export function SharedDemoView({
         (!sameCheckout || holdingInput || Boolean(document.querySelector(privateDialog)));
       const editingPicker = editing && (panel === "filters" || panel === "categories" || panel === "retailers") &&
         editing.closest("dialog[open]:not([data-demo-refine])");
+      const holdingOfflineFilters = panel === "filters" && Boolean(visible("dialog[open] form[data-demo-offline-filters]"));
       // Closing demo tools can consume a history step while the friend's route is
       // still loading, including immediately after a new desktop connects.
       const demoToolsOpen = document.getElementById("personal-demo-panel");
       if (target && (holdingReview || (demoToolsOpen && (state.paused || target.url !== url)) ||
-          (editingPicker && target.url !== url))) reviewPage = url;
+          ((editingPicker || holdingOfflineFilters) && target.url !== url))) reviewPage = url;
       if (
         !target ||
         !state.following ||
-        state.paused || holdingReview || holdingInput ||
+        state.paused || holdingReview || holdingInput || holdingOfflineFilters ||
         (Date.now() < cardReceiptUntil && location.pathname === "/account/wallet") ||
         (isAccountRefreshHeld() && !sameCheckout)
       ) {
