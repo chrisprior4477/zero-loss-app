@@ -68,6 +68,25 @@ test("sign-in preserves a selected wallet transaction", async () => {
   expect(mocks.from).not.toHaveBeenCalled();
 });
 
+test.each([
+  [{ transaction: caseId, from: "wallet", walletView: "1" }, "#report-problem"],
+  [{ deposit: caseId, depositList: "1" }, "#report-problem"],
+  [{ rewardId: caseId }, "#report-problem"],
+  [{ case: caseId, messages: "2" }, "#conversation"],
+] as const)("an unavailable session can retry the exact Support selection (%o)", async (query, hash) => {
+  mocks.account.mockResolvedValue("unavailable");
+  render(await SupportPage({ searchParams: Promise.resolve(query) }));
+  const retry = screen.getByRole("link", { name: "Check account again" }) as HTMLAnchorElement;
+  const address = new URL(retry.href);
+  expect(address.pathname).toBe("/support");
+  expect(Object.fromEntries(address.searchParams)).toEqual(query);
+  expect(address.hash).toBe(hash);
+  expect(retry.closest("[data-account-session-retry]")?.id).toBe(hash.slice(1));
+  expect(screen.queryByRole("link", { name: "Sign in to get help" })).toBeNull();
+  expect(mocks.account).toHaveBeenCalledExactlyOnceWith("report");
+  expect(mocks.from).not.toHaveBeenCalled();
+});
+
 test("a verified session can reach the general form when the linked transaction is unavailable", async () => {
   mocks.from.mockReturnValueOnce(query(null));
   render(await SupportPage({ searchParams: Promise.resolve({ transaction: caseId }) }));

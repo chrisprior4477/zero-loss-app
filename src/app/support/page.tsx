@@ -138,7 +138,7 @@ function SupportReceipt({ title, detail, image, amount, timestamp, timeZone, sta
 export default async function SupportPage({ searchParams }: { searchParams: Promise<{ case?: string | string[]; transaction?: string; rewardId?: string; deposit?: string; view?: string; from?: string; fromOrders?: string; orderFilter?: string; page?: string; messages?: string; messageAnchor?: string; rewardReturn?: string; rewardBrowse?: string; walletView?: string; details?: string; alerts?: string; notice?: string; checkoutReturn?: string; entryReturn?: string; depositList?: string; fromUpdates?: string; updateCategory?: string; topic?: string }> }) {
   const raw = await searchParams;
   const query = { ...raw, case: matchingQueryValue(raw.case) ?? raw.case };
-  const account = await getAccountContext();
+  const account = await getAccountContext("report");
   const validCase = typeof query.case === "string" && uuid.test(query.case) ? query.case : null;
   const validTransaction = typeof query.transaction === "string" && uuid.test(query.transaction) ? query.transaction : null;
   const validReward = typeof query.rewardId === "string" && uuid.test(query.rewardId) ? query.rewardId : null;
@@ -151,6 +151,12 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
   const next = accountPageReturnPath("/support", returnQuery, validCase ? "#conversation" : query.page || query.view === "inbox" ? "#case-list" : validTransaction || validReward || validDeposit || topic ? "#report-problem" : "");
   const heading = <><HelpLandingScroll target={validCase ? "conversation" : query.page || query.view === "inbox" ? "case-list" : validTransaction || validReward || validDeposit ? "report-problem" : "support-intro"} visitKey={JSON.stringify(query)} focusReport focusAnchor={validCase ? "conversation" : "case-list"} focusAnchorPrefix="support-message-" /><header id="support-intro" className={`mb-7 ${styles.anchor}`}><p className="text-xs font-extrabold uppercase tracking-[.18em] text-cyan-300">Here to help</p><h1 className="mt-2 text-3xl font-black sm:text-4xl">Support</h1><p className="mt-3 text-white/70">Tell us what happened. Keep the conversation and its status in one place.</p></header>{obsoleteView ? <p role="status" className={`${note} mb-4`}>That saved Support view is unavailable. The current Support view is shown below.</p> : null}</>;
   if (!account) return <PageContainer>{heading}<div className={styles.navigation}><Link className={button} href="/faq#faq-intro">Search frequently asked questions →</Link><AuthDestinationLink page="/forgot-password" returnTo={next} className={button}>Reset your password →</AuthDestinationLink></div><div id="report-problem" tabIndex={-1} className={`${card} ${styles.anchor}`}><div id="case-list" tabIndex={-1} className={styles.anchor}>{!validCase && <MissingSupportConversation signedOut />}<div id={validCase ? "conversation" : undefined} tabIndex={validCase ? -1 : undefined} className={styles.anchor}><p>{validCase ? "Sign in to view this private support conversation." : "Sign in to report a problem or view your private support cases."}</p><AuthDestinationLink page="/login" returnTo={next} className={`${button} mt-4`}>Sign in to get help</AuthDestinationLink></div></div></div></PageContainer>;
+  if (account === "unavailable") return <PageContainer>{heading}
+    <section id={validCase ? "conversation" : query.page || query.view === "inbox" ? "case-list" : "report-problem"} data-account-session-retry tabIndex={-1} className={`${card} ${styles.anchor}`}>
+      <p role="status">We couldn’t verify your account. Check again to reopen this Support page.</p>
+      <AccountReadRetryLink href={next} className={`${button} mt-4`}>Check account again</AccountReadRetryLink>
+    </section>
+  </PageContainer>;
   if (!isPreviewDataEnvironment()) return <PageContainer>{heading}<p role="status">Support submission is unavailable in this environment.</p></PageContainer>;
   const db = await createClient();
   const staff = !account.personalDemo && (await db.rpc("has_support_access")).data === true;
