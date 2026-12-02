@@ -105,6 +105,7 @@ function surfaceDetail(panel: Surface) {
 }
 const privateDialog = "dialog[open]:is([data-demo-private-share],[data-demo-private-identity],[data-demo-private-review])";
 const walletPicker = '[data-demo-wallet-picker="choices"]';
+const fundingReviewTrigger = "[data-demo-funding-review-trigger]";
 function localReview() {
   return Boolean(document.querySelector(privateDialog + ',dialog[open][aria-labelledby="confirm-funding-title"],[data-demo-review],[data-demo-card-draft="true"],[data-demo-postcard-draft="true"]'));
 }
@@ -609,6 +610,9 @@ export function SharedDemoView({
     function waitingBehindBrowsePicker() {
       return target && location.pathname === "/browse" && reviewPage === here() && target.url !== reviewPage;
     }
+    function waitingForPageOutsideWallet() {
+      return target && location.pathname === "/account/wallet" && target.url.split(/[?#]/, 1)[0] !== location.pathname;
+    }
     function click(event: MouseEvent) {
       if (
         !event.isTrusted || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
@@ -619,6 +623,8 @@ export function SharedDemoView({
       const el = event.target.closest<HTMLElement>(targets);
       if (!el) return;
       if (el.matches('button[aria-label="Close browse options"]') && waitingBehindBrowsePicker()) return;
+      // Reviewing a draft should not pull a companion back from their new page.
+      if (el.matches(fundingReviewTrigger) && waitingForPageOutsideWallet()) return;
       // This opens a phone's private price wheel. Done commits the amount.
       if (el.matches('button[data-bound][aria-haspopup="dialog"]') && el.closest("form[data-demo-filter-draft]")) return;
       // The first + opens a private explanation. Only accepting it changes the count.
@@ -703,7 +709,7 @@ export function SharedDemoView({
     }
     function fundingReview(event: Event) {
       const amount = (event as CustomEvent<number>).detail;
-      if (!Number.isSafeInteger(amount) || amount < 100 || location.pathname !== "/account/wallet") return;
+      if (!Number.isSafeInteger(amount) || amount < 100 || location.pathname !== "/account/wallet" || waitingForPageOutsideWallet()) return;
       pendingTap = { mark: "fund" + amount, x: 500, y: 500 };
       localIntent = true;
     }
@@ -800,6 +806,7 @@ export function SharedDemoView({
       stopWaiting();
     }
     function pageDetailEdited(event: Event) {
+      if (event instanceof CustomEvent && event.detail === "funding-draft" && waitingForPageOutsideWallet()) return;
       if (document.querySelector('[data-demo-review="crew-contact"]') &&
           document.getElementById("find-your-crew-heading")?.dataset.demoChosenDetail === "crew:closed") {
         const remote = latest.current.view;
@@ -826,6 +833,8 @@ export function SharedDemoView({
     }
     function key(event: KeyboardEvent) {
       if (event.target instanceof Element && event.target.closest("[data-personal-demo-tools],[data-demo-wallet-picker]")) return;
+      if (event.key === "Enter" && event.target instanceof Element &&
+          event.target.closest(`${fundingReviewTrigger},#demo-funding-custom-amount`) && waitingForPageOutsideWallet()) return;
       if (event.key === "Escape" && document.getElementById("personal-demo-panel") && !document.querySelector(blockingDemoModal)) return;
       // Closing a native dialog can unmount it during this same key event.
       // The held destination still belongs to the friend after focus returns.

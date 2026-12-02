@@ -349,15 +349,15 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
     } catch { /* The review still works without tab storage. */ }
     clearConfirmation();
     showConfirmation();
-    commitSharedAmount(amount);
+    commitSharedAmount(amount, "funding-draft");
     if (personalDemo) window.dispatchEvent(new CustomEvent("zl-demo-funding-review", { detail: Number(amount) }));
   }
   const beforePaymentError = state.status === "error" && state.beforePayment === true;
   const locked = !ready || pending || (!beforePaymentError && (recovered || state.status !== "idle"));
-  function commitSharedAmount(value: string) {
+  function commitSharedAmount(value: string, edit?: "funding-draft") {
     const detail = value === "" ? "funding:cleared" : "funding:" + value;
     if (personalDemo && !locked && readFundingSelection(detail) !== null)
-      showPageChoice(amountSection, detail, true);
+      showPageChoice(amountSection, detail, true, edit);
   }
   useEffect(() => {
     if (!personalDemo || locked || confirmationOpen || recoveryOnly || manageCards || editingCard || showWholeDollarNotice) return;
@@ -753,7 +753,7 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
       <label className={styles.fundingAmountLabel} htmlFor="demo-funding-custom-amount">Add specific amount (USD)
         <input id="demo-funding-custom-amount" type="text" inputMode="numeric" autoComplete="off" placeholder="Enter a whole-dollar amount" aria-invalid={!amountIsValid} aria-describedby={!amountIsValid ? "funding-amount-error" : undefined} value={customAmount ? `$${customAmount}` : ""} onBlur={() => {
           // Clearing the field is a finished choice. Invalid or partial text stays local.
-          if (customAmountEdited.current && (customAmount === "" || amount !== "")) commitSharedAmount(amount);
+          if (customAmountEdited.current && (customAmount === "" || amount !== "")) commitSharedAmount(amount, "funding-draft");
           customAmountEdited.current = false;
         }} onKeyDown={event => { if (event.key === "Enter" && !recoveryOnly) { event.preventDefault(); openConfirmation(); } }} onChange={event => {
           customAmountEdited.current = true;
@@ -773,7 +773,7 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
     </div>
     {!locked && !amountIsValid ? <p id="funding-amount-error" role="alert" className={styles.fundingAmountError}>{amountOutsideRange ? "This amount is too large to record. Enter a smaller whole-dollar amount." : "Use whole dollars only, such as $50. Enter at least $1; decimal amounts are not accepted."}</p> : null}
     {showWholeDollarNotice ? <WholeDollarToast onClose={() => closeWholeDollarNotice()} onSave={() => closeWholeDollarNotice(true)} /> : null}
-    <button ref={confirmationTrigger} type={recoveryOnly ? "submit" : "button"} onClick={recoveryOnly ? undefined : openConfirmation} disabled={pending || !amountIsValid || (!recoveryOnly && selectedToken === null) || (cardUnavailable && !recovered) || blocked} className={`${styles.fundingSubmit} ${!recovered && state.status === "idle" ? styles.fundingSubmitAdd : ""}`}>{pending ? "Checking payment…" : beforePaymentError ? "Confirm deposit again" : recovered || state.status !== "idle" ? "Retry same request" : personalDemo && amountIsValid ? `Add ${formatUsdFromCents(Number(amount))} in demo funds` : "Add funds"}</button>
+    <button ref={confirmationTrigger} type={recoveryOnly ? "submit" : "button"} data-demo-funding-review-trigger={!recoveryOnly || undefined} onClick={recoveryOnly ? undefined : openConfirmation} disabled={pending || !amountIsValid || (!recoveryOnly && selectedToken === null) || (cardUnavailable && !recovered) || blocked} className={`${styles.fundingSubmit} ${!recovered && state.status === "idle" ? styles.fundingSubmitAdd : ""}`}>{pending ? "Checking payment…" : beforePaymentError ? "Confirm deposit again" : recovered || state.status !== "idle" ? "Retry same request" : personalDemo && amountIsValid ? `Add ${formatUsdFromCents(Number(amount))} in demo funds` : "Add funds"}</button>
     {!recoveryOnly ? <dialog ref={confirmation} aria-labelledby="confirm-funding-title" onClose={() => { if (confirmationOpen) discardReview(); }} onCancel={event => { event.preventDefault(); if (!pending) dismissConfirmation(); }} className={`${styles.confirmationTicket} ${popupStyles.dialog} m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-lg p-4 text-white sm:p-6 shadow-2xl backdrop:bg-[#001027]/80`}>
       <div className={styles.confirmationContent}>
         <p className="text-xs font-black uppercase tracking-widest text-cyan-300">Secure deposit confirmation</p>

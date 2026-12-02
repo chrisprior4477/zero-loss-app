@@ -2020,6 +2020,66 @@ test("a committed funding amount takes over when a companion's older review arri
   ]);
 });
 
+test.each(["tap", "Enter"])("opening a local funding review by %s keeps the companion’s newer page", async gesture => {
+  const wallet = "/account/wallet?view=history#add-funds";
+  const browse = "/browse?q=Sony#search-results";
+  const first: DemoView = { seq: 7, source: "friend", url: wallet, surface: "page", mark: "", x: 500, y: 500 };
+  const moved: DemoView = { ...first, seq: 8, url: browse };
+  const send = vi.fn().mockResolvedValue(null);
+  const tree = (view: DemoView, review = false) => <>
+    <section id="funding-amount"><input id="demo-funding-custom-amount" aria-label="Deposit amount" defaultValue="7" />
+      <button data-demo-funding-review-trigger type="button">Review deposit</button>
+    </section>
+    {review && <dialog open aria-labelledby="confirm-funding-title"><h2 id="confirm-funding-title">Review $7</h2></dialog>}
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={view} />
+  </>;
+  history.replaceState({}, "", wallet);
+  vi.useFakeTimers();
+  const capture = vi.spyOn(document, "addEventListener");
+  const visible = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+  function trusted(type: string, target: Element, values = {}) {
+    const listener = capture.mock.calls.find(([name, , options]) => name === type && options === true)?.[1];
+    if (typeof listener !== "function") throw Error("Expected document listener for " + type);
+    listener.call(document, { type, isTrusted: true, target, ...values } as unknown as Event);
+  }
+  try {
+    const tick = () => act(() => vi.advanceTimersByTimeAsync(350));
+    const page = render(tree(first));
+    await tick();
+    const field = screen.getByRole("textbox", { name: "Deposit amount" });
+    field.focus();
+    trusted("input", field);
+    page.rerender(tree(moved));
+    await tick();
+    expect(router.push).not.toHaveBeenCalled();
+
+    if (gesture === "Enter") trusted("keydown", field, { key: "Enter" });
+    else {
+      field.blur();
+      page.container.querySelector("section")!.dataset.demoChosenDetail = "funding:700";
+      fireEvent(window, new CustomEvent("zl-demo-page-detail-edited", { detail: "funding-draft" }));
+      trusted("click", screen.getByRole("button", { name: "Review deposit" }), { button: 0 });
+    }
+    page.rerender(tree(moved, true));
+    page.container.querySelector("section")!.dataset.demoChosenDetail = "funding:700";
+    fireEvent(window, new CustomEvent("zl-demo-page-detail-edited", { detail: "funding-draft" }));
+    fireEvent(window, new CustomEvent("zl-demo-funding-review", { detail: 700 }));
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+
+    field.blur();
+    page.rerender(tree(moved));
+    await tick();
+    expect(router.push).toHaveBeenCalledWith(browse);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    capture.mockRestore();
+    visible.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 test("an additional-ticket count survives a competing update from the other reader", async () => {
   const url = "/account/entries/ent_" + "1".repeat(32) + "#entry-details-intro";
   history.replaceState({}, "", url);
