@@ -127,13 +127,14 @@ async function command(
   action: string,
   value = "",
   signal?: AbortSignal,
+  joinFrom?: string,
 ): Promise<Demo & { missing?: boolean; registered?: boolean; membershipChanged?: boolean }> {
   const response = await fetch("/api/personal-demo", {
     method: "POST",
     cache: "no-store",
     signal: signal ?? (action === "state" ? AbortSignal.timeout(8000) : undefined),
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, value }),
+    body: JSON.stringify({ action, value, joinFrom }),
   });
   const result = await response.json();
   if (!response.ok && result.inviteEnded) throw new InviteEnded(result.message);
@@ -711,10 +712,14 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
               throw Error("Couldn’t check the demo link. Check your connection and try again.");
             invite.current = token;
             setError("");
-            if (offered.sharedCode === data.code) {
+            // The same browser may have switched rooms in another tab while
+            // this text was opening. Inspect reads both rooms together.
+            const membership = offered.code ? offered : data;
+            if (offered.code && offered.membershipId !== data.membershipId) update(offered);
+            if (offered.sharedCode === membership.code) {
               setJoinError("");
-              if (data.pending) interruptedTools.current = "menu";
-              if (!data.guest && (data.guests > 0 || data.paired)) setResumedRoom(data.code);
+              if (membership.pending) interruptedTools.current = "menu";
+              if (!membership.guest && (membership.guests > 0 || membership.paired)) setResumedRoom(membership.code);
               incomingToken.current = "";
               invite.current = "";
               setOffer("");
@@ -868,7 +873,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       }
       if (action === "ack") value = noticeReceipt(current.current?.notice);
       if (action === "leave" || action === "home") value = demo?.membershipId ?? "expired";
-      const data = await command(action, value, deadline);
+      const data = await command(action, value, deadline, action === "join" ? demo?.membershipId : undefined);
       if (data.registered) return showRegisteredAccount();
       if (!data.code) throw Error("Reopen your demo and try again.");
       const latestInvite = linkInAddress() || incomingToken.current;
@@ -891,6 +896,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         return;
       }
       if (data.membershipChanged) {
+        if (action === "join") {
+          update(data);
+          setPanel("join");
+          setJoinError("This browser switched to demo " + data.code + ". Tap Join again to switch to demo " + data.sharedCode + ".");
+          return;
+        }
         if (!latestInvite) setPanel("menu");
         update(data);
         if (!data.notice) setMessage("This device is now using demo " + data.code + ".");

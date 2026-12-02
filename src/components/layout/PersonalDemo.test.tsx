@@ -1532,6 +1532,37 @@ test.each(["request", "join"])("a submitted %s keeps its review until the device
   expect(screen.queryByRole("button", { name: "Close demo tools" })).toBeNull();
 });
 
+test("invitation lookup and retry use the browser's current room after another tab switches", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const token = "a".repeat(64) + "." + "b".repeat(64);
+  const previous = { code: "1111", membershipId: "1111:0", guest: false, guests: 0, balance: 0 };
+  let wallet = previous;
+  const attempts: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const { action, joinFrom } = JSON.parse(String(init.body));
+    if (action === "inspect") {
+      if (wallet === previous) wallet = { ...previous, code: "2222", membershipId: "2222:1", guest: true };
+      return Response.json({ ...wallet, sharedCode: "1111" });
+    }
+    if (action === "join") {
+      attempts.push(joinFrom);
+      if (attempts.length === 1) {
+        wallet = { ...wallet, code: "3333", membershipId: "3333:2" };
+        return Response.json({ ...wallet, sharedCode: "1111", membershipChanged: true });
+      }
+      wallet = { ...previous, membershipId: "1111:3" };
+    }
+    return Response.json(wallet);
+  }));
+  history.replaceState({}, "", "/#demo-invite=" + token);
+  render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("heading", { name: "Join demo 1111?" });
+  fireEvent.click(screen.getByRole("button", { name: "Join your friend’s demo" }));
+  expect(await screen.findByText(/This browser switched to demo 3333/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Join your friend’s demo" }));
+  await waitFor(() => expect(attempts).toEqual(["2222:1", "3333:2"]));
+});
+
 test("joining one friend's demo preserves a second text opened during the first join", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const first = "a".repeat(64) + "." + "b".repeat(64);

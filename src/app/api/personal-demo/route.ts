@@ -40,9 +40,10 @@ export async function POST(request: NextRequest) {
   )
     return json({}, 403);
   try {
-    const { action, value = "" } = await request.json();
+    const { action, value = "", joinFrom } = await request.json();
     if (
       !actions.has(action) ||
+      (joinFrom !== undefined && (action !== "join" || typeof joinFrom !== "string" || !/^\d{4}:\d{1,19}$/.test(joinFrom))) ||
       typeof value !== "string" ||
       value.length > (action === "present" ? purchaseDetailLimit + 1000 : 160)
     )
@@ -80,7 +81,7 @@ export async function POST(request: NextRequest) {
     if (action === "inspect" || action === "join") {
       const verified = linkGeneration(value);
       if (!verified) return json({ message: "This sharing link is no longer available.", inviteEnded: true }, 409);
-      input = verified;
+      input = joinFrom === undefined ? verified : verified + "|" + joinFrom;
     }
     const ip = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ?? "local";
     const data = await demoCommand(device, action, input, action === "start" ? sign("new-browser", ip) : "");

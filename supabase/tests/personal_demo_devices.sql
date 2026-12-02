@@ -64,6 +64,19 @@ begin
  assert public.personal_demo_device(desktop_device,'home',home_membership)->>'membershipChanged'='true';
  assert public.personal_demo_device(desktop_device,'state')->>'subject'=a->>'subject';
  assert public.personal_demo_device(desktop_device,'home',c->>'membershipId')->>'subject'<>a->>'subject';
+ -- Two texts opened by one browser. Only a fresh choice can replace the newer visit.
+ c:=public.personal_demo_device(desktop_device,'share',encode(sha256(gen_random_uuid()::text::bytea),'hex'));
+ b:=public.personal_demo_device(friend_device,'state');
+ link:=encode(sha256(gen_random_uuid()::text::bytea),'hex');
+ a:=public.personal_demo_device(owner_device,'share',link);
+ first_visit:=b->>'membershipId';
+ b:=public.personal_demo_device(friend_device,'join',(c->>'generation') || '|' || first_visit);
+ assert b->>'code'=c->>'code';
+ b:=public.personal_demo_device(friend_device,'join',link || '|' || first_visit);
+ assert b->>'membershipChanged'='true' and b->>'code'=c->>'code' and b->>'sharedCode'=a->>'code';
+ b:=public.personal_demo_device(friend_device,'join',link || '|' || (b->>'membershipId'));
+ assert b->>'code'=a->>'code' and b->>'guest'='true';
+ perform public.personal_demo_device(owner_device,'revoke',a->>'sharingId');
  begin
    perform public.personal_demo_device(friend_device,'join',link);
    raise exception 'Old link still works' using errcode='XX000';
