@@ -9,20 +9,31 @@ export function hasInvitationInAddress() {
   return validInvite.test(linkInAddress());
 }
 
-export function rememberIncoming(token: string) {
+export function rememberIncoming(token: string, changedMembership?: string | null) {
   try {
     if (validInvite.test(token)) {
-      sessionStorage.setItem(incomingKey, JSON.stringify({ token, path: location.pathname, until: Date.now() + 120000 }));
+      const prior = readIncoming();
+      const changed = changedMembership === undefined && prior?.token === token ? prior.changed : changedMembership;
+      sessionStorage.setItem(incomingKey, JSON.stringify({ token, changed, path: location.pathname, until: Date.now() + 120000 }));
     } else sessionStorage.removeItem(incomingKey);
   } catch { /* The open invitation can still be read from its address. */ }
 }
 
-export function resumeIncoming() {
+function readIncoming(): { token: string; changed?: string } | null {
   try {
     const saved = JSON.parse(sessionStorage.getItem(incomingKey) || "null");
-    if (saved?.path === location.pathname && saved.until > Date.now() && validInvite.test(saved.token)) return String(saved.token);
+    if (saved?.path === location.pathname && saved.until > Date.now() && validInvite.test(saved.token)) return saved;
   } catch { /* Storage is optional. */ }
-  return "";
+  return null;
+}
+
+export function resumeIncoming() {
+  return readIncoming()?.token ?? "";
+}
+
+export function needsFreshJoin(token: string, membership?: string) {
+  const incoming = readIncoming();
+  return Boolean(membership && incoming?.token === token && incoming.changed === membership);
 }
 
 export function restoreIncomingAddress(token: string) {

@@ -76,8 +76,12 @@ export async function POST(request: NextRequest) {
       if (!view) return json({}, 400);
       input = JSON.stringify(storeProductSheetSelection(view));
     }
-    if (action === "forward" && !/^\d{4}$/.test(value)) return json({}, 400);
-    if (action === "share") input = newSecret();
+    const scopedCopy = /^\d{4}:\d{1,19}:\d{1,19}$/.test(value);
+    if (action === "forward" && !scopedCopy && !/^\d{4}$/.test(value)) return json({}, 400);
+    if (action === "share") {
+      if (value && !scopedCopy) return json({}, 400);
+      input = newSecret() + (value ? "|" + value : "");
+    }
     if (action === "inspect" || action === "join") {
       const verified = linkGeneration(value);
       if (!verified) return json({ message: "This sharing link is no longer available.", inviteEnded: true }, 409);
@@ -96,6 +100,7 @@ export async function POST(request: NextRequest) {
       guests: data.guests,
       sharing: data.sharing,
       sharingId: data.sharingId,
+      sharingScope: data.sharingScope,
       paired: data.paired,
       pending: data.pending,
       waiting: data.waiting,

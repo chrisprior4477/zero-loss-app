@@ -1555,9 +1555,12 @@ test("invitation lookup and retry use the browser's current room after another t
     return Response.json(wallet);
   }));
   history.replaceState({}, "", "/#demo-invite=" + token);
-  render(<PersonalDemo hasDemoAccount />);
+  const firstPanel = render(<PersonalDemo hasDemoAccount />);
   await screen.findByRole("heading", { name: "Join demo 1111?" });
   fireEvent.click(screen.getByRole("button", { name: "Join your friend’s demo" }));
+  expect(await screen.findByText(/This browser switched to demo 3333/)).toBeTruthy();
+  firstPanel.unmount();
+  render(<PersonalDemo hasDemoAccount />);
   expect(await screen.findByText(/This browser switched to demo 3333/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Join your friend’s demo" }));
   await waitFor(() => expect(attempts).toEqual(["2222:1", "3333:2"]));

@@ -11,7 +11,7 @@ import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
 import { blockingDemoModal, OPEN_PRIVATE_DEMO, OPEN_TRY_TOGETHER, usePersonalDemoGuest } from "./PersonalDemoSession";
 import { detachedInstructionsPath, detachedProductPath, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
 import { clearShoppingHandoff, isDemoAuthPage, startShoppingHandoff } from "@/lib/personal-demo/shopping-handoff";
-import { hasInvitationInAddress, linkInAddress, rememberIncoming, restoreIncomingAddress, resumeIncoming } from "@/lib/personal-demo/incoming-invite";
+import { hasInvitationInAddress, linkInAddress, needsFreshJoin, rememberIncoming, restoreIncomingAddress, resumeIncoming } from "@/lib/personal-demo/incoming-invite";
 import { clearViewedProduct, rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import styles from "./personal-demo.module.css";
 
@@ -32,6 +32,7 @@ type Demo = {
   paired: boolean;
   sharing: boolean;
   sharingId?: string | null;
+  sharingScope?: string;
   pending: string | null;
   waiting: boolean;
   waitingId?: string;
@@ -117,6 +118,10 @@ function markTipSeen() {
 }
 
 class InviteEnded extends Error {}
+
+function changedJoinMessage(code: string, target: string) {
+  return "This browser switched to demo " + code + ". Tap Join again to switch to demo " + target + ".";
+}
 
 function demoConnectionError(error: unknown, fallback: string) {
   if (!(error instanceof Error) || error instanceof TypeError || error instanceof SyntaxError || error.name === "TimeoutError") return fallback;
@@ -729,6 +734,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             } else {
               invitationPanel.current = "join";
               setOffer(offered.sharedCode);
+              if (needsFreshJoin(token, membership.membershipId))
+                setJoinError(changedJoinMessage(membership.code, offered.sharedCode));
               showInvitation("join", checkingOpenInvite);
             }
           }
@@ -861,7 +868,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     version.current++;
     inspection.current?.abort();
     setOperation("action");
-    if (action === "join") setJoinError("");
+    if (action === "join") {
+      setJoinError("");
+      rememberIncoming(value, null);
+    }
     setError("");
     setPairingError(null);
     setMessage("");
@@ -897,9 +907,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       }
       if (data.membershipChanged) {
         if (action === "join") {
+          rememberIncoming(value, data.membershipId);
           update(data);
           setPanel("join");
-          setJoinError("This browser switched to demo " + data.code + ". Tap Join again to switch to demo " + data.sharedCode + ".");
+          setJoinError(changedJoinMessage(data.code, data.sharedCode ?? offer));
           return;
         }
         if (!latestInvite) setPanel("menu");
@@ -1010,7 +1021,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     setError("");
     const timeout = personal ? setTimeout(() => request.abort(new DOMException("Timed out", "TimeoutError")), 8000) : undefined;
     const payload = personal
-      ? command(demo?.guest ? "forward" : "share", demo?.guest ? demo.code : "", request.signal).then(async (prepared) => {
+      ? command(demo?.guest ? "forward" : "share", demo?.sharingScope ?? (demo?.guest ? demo.code : ""), request.signal).then(async (prepared) => {
           const token = prepared.token;
           // The host can end sharing while the response from this tap is in transit.
           const data = token && stillHere() && !prepared.registered

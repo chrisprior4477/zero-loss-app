@@ -7,7 +7,7 @@ declare
  friend_device text:=encode(sha256(gen_random_uuid()::text::bytea),'hex');
  desktop_device text:=encode(sha256(gen_random_uuid()::text::bytea),'hex');
  link text:=encode(sha256(gen_random_uuid()::text::bytea),'hex');
- a jsonb; b jsonb; c jsonb; pending text; first_notice jsonb; second_notice jsonb; first_visit text; home_membership text;
+ a jsonb; b jsonb; c jsonb; pending text; first_notice jsonb; second_notice jsonb; first_visit text; home_membership text; host_scope text; guest_scope text;
 begin
  assert not has_function_privilege('anon','public.personal_demo_device(text,text,text,text)','EXECUTE');
  assert not has_function_privilege('authenticated','public.personal_demo_device(text,text,text,text)','EXECUTE');
@@ -76,7 +76,25 @@ begin
  assert b->>'membershipChanged'='true' and b->>'code'=c->>'code' and b->>'sharedCode'=a->>'code';
  b:=public.personal_demo_device(friend_device,'join',link || '|' || (b->>'membershipId'));
  assert b->>'code'=a->>'code' and b->>'guest'='true';
+ host_scope:=a->>'sharingScope';
+ guest_scope:=b->>'sharingScope';
+ assert public.personal_demo_device(friend_device,'forward',guest_scope)->>'generation'=link;
+ assert public.personal_demo_device(owner_device,'share',link || '|' || host_scope)->>'generation'=link;
  perform public.personal_demo_device(owner_device,'revoke',a->>'sharingId');
+ begin
+   perform public.personal_demo_device(owner_device,'share',link || '|' || host_scope);
+   raise exception 'Older copy restarted sharing' using errcode='XX000';
+ exception when raise_exception then assert sqlerrm like 'Sharing changed.%'; end;
+ assert public.personal_demo_device(owner_device,'state')->>'sharing'='false';
+ -- A later, intentional copy in this room still works. It starts a fresh link.
+ a:=public.personal_demo_device(owner_device,'state');
+ c:=public.personal_demo_device(owner_device,'share',encode(sha256(gen_random_uuid()::text::bytea),'hex') || '|' || (a->>'sharingScope'));
+ b:=public.personal_demo_device(friend_device,'join',c->>'generation');
+ begin
+   perform public.personal_demo_device(friend_device,'forward',guest_scope);
+   raise exception 'Older guest copy returned the renewed link' using errcode='XX000';
+ exception when raise_exception then assert sqlerrm='This sharing link has ended.'; end;
+ assert public.personal_demo_device(friend_device,'forward',b->>'sharingScope')->>'generation'=c->>'generation';
  begin
    perform public.personal_demo_device(friend_device,'join',link);
    raise exception 'Old link still works' using errcode='XX000';
