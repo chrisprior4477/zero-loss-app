@@ -130,7 +130,7 @@ async function command(
   return result;
 }
 async function sendView(value: ViewMessage) {
-  return (await command("present", JSON.stringify(value))).view;
+  return (await command("present", JSON.stringify(value), AbortSignal.timeout(8000))).view;
 }
 async function readRoomView(code: string) {
   const room = await command("state");

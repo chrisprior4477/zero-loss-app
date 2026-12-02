@@ -2889,6 +2889,40 @@ test.each(["arrived", "cancelled", "other ticket"])("reviving a declined ticket 
   } finally { vi.useRealTimers(); }
 });
 
+test("a shared page that never reaches the room gets a bounded retry", async () => {
+  history.replaceState({}, "", "/browse?q=books");
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const room = { code: "4827", guests: 1, guest: false, sharing: true, balance: 0, view: null as DemoView | null };
+  const deadlines = new Map<AbortSignal, AbortController>();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+    const controller = new AbortController();
+    deadlines.set(controller.signal, controller);
+    return controller.signal;
+  });
+  const attempts: ViewMessage[] = [];
+  let stalled: AbortSignal | null | undefined;
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const { action, value } = JSON.parse(String(init.body));
+    if (action === "present") {
+      attempts.push(JSON.parse(value));
+      if (attempts.length === 1) {
+        stalled = init.signal;
+        return new Promise<Response>((_, reject) => stalled?.addEventListener("abort", () => reject(stalled?.reason), { once: true }));
+      }
+      room.view = { ...attempts[attempts.length - 1], seq: 1 };
+    }
+    return Response.json(room);
+  }));
+  try {
+    render(<PersonalDemo hasDemoAccount />);
+    await waitFor(() => expect(attempts).toHaveLength(1));
+    expect(deadlines.has(stalled!)).toBe(true);
+    await act(async () => { deadlines.get(stalled!)!.abort(); });
+    await waitFor(() => expect(attempts).toHaveLength(2), { timeout: 4000 });
+    expect(attempts[1]).toEqual(attempts[0]);
+  } finally { timeout.mockRestore(); }
+});
+
 test.each(["delayed", "lost"])("an exact room snapshot releases the next shopping page when the first reply is %s", async reply => {
   vi.useFakeTimers();
   history.replaceState({}, "", "/browse?q=books");
