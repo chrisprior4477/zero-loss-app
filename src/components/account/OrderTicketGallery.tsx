@@ -12,7 +12,8 @@ import styles from "./order-ticket-gallery.module.css";
 import { useAccountLocale, useAccountTimeZone } from "./TimeZoneProvider";
 import { containDialogTab, restoreDialogTrigger } from "./dialog-keyboard";
 import { rememberAccountHistoryReturn } from "./AccountHistoryReturn";
-import { useDialogBack } from "./useDialogBack";
+import { isDialogHistoryReturn, useDialogBack } from "./useDialogBack";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { RepeatPurchaseStamp } from "./RepeatPurchaseStamp";
 import type { PurchaseStamp } from "@/lib/account/repeat-purchase";
 
@@ -256,6 +257,7 @@ function OrderDetails({ order, anchor, onClose, filter, phone, alertContext, sho
 
 export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fromNotification = false, alerts, notice, exactSelection = false, shoppingOrigin, initialDetailsId, initialAnchorId }: { orders: FulfillmentRecord[]; purchaseStamps?: Record<string, PurchaseStamp>; filter?: FulfillmentFilter; fromNotification?: boolean; alerts?: NotificationFilter; notice?: string; exactSelection?: boolean; shoppingOrigin?: string; initialDetailsId?: string; initialAnchorId?: string }) {
   const phone = useSyncExternalStore(subscribePhone, isPhone, serverPhone);
+  const personalDemo = usePersonalDemoSession();
   const [pageAnchor, setPageAnchor] = useState<string | null>(initialDetailsId ?? initialAnchorId ?? null);
   const [opened, setOpened] = useState<{ id: string; anchor: HTMLButtonElement } | null>(null);
   const [view, setView] = useState<TicketView | null>(null);
@@ -292,10 +294,17 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
   const userScrolled = useRef(false);
   const canPage = !selected && lastPage > 0;
   const lastDetails = useRef<{ id: string; anchor: HTMLButtonElement } | null>(null);
-  const endDetailsHistory = useDialogBack(Boolean(selected), closeDetails, false, false, false, "order-details", () => {
+  const endDetailsHistory = useDialogBack(Boolean(selected), event => {
+    if (isDialogHistoryReturn(event)) closeDetails();
+    else dismissOrderDetails();
+  }, false, false, false, "order-details", () => {
     const saved = lastDetails.current;
-    if (saved?.anchor.isConnected && ticketIds.includes(saved.id)) openDetails(saved.id, saved.anchor);
+    if (saved?.anchor.isConnected && ticketIds.includes(saved.id)) openDetails(saved.id, saved.anchor, true);
   });
+
+  function rememberOrderChoice(detail: string) {
+    if (personalDemo && gallery.current) gallery.current.dataset.demoPickedGallery = detail;
+  }
 
   function rememberPage(anchor: string | null, openId: string | null = opened?.id ?? null, position?: number) {
     if (window.location.pathname !== "/account/orders") return;
@@ -403,6 +412,7 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
     const anchor = ticketIds[page * size];
     const track = rail.current;
     if (!anchor || !track) return;
+    rememberOrderChoice("order-page:" + anchor);
     setPageAnchor(anchor);
     rememberPage(anchor, null, page);
     const left = pageOffset(track, page);
@@ -449,7 +459,10 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
     // sent by the other device when our rail settles on that same page.
     const anchor = pageAnchor && Math.floor(ticketIds.indexOf(pageAnchor) / size) === index / size ? pageAnchor : ticketIds[index];
     if (!anchor) return;
-    if (userScrolled.current && anchor !== pageAnchor) window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
+    if (userScrolled.current && anchor !== pageAnchor) {
+      rememberOrderChoice("order-page:" + anchor);
+      window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
+    }
     userScrolled.current = false;
     setPageAnchor(anchor);
     rememberPage(anchor, null);
@@ -494,6 +507,7 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
       const id = value.slice("order-page:".length);
       const index = ticketIds.indexOf(id);
       if (index < 0 || !rail.current) return;
+      if (gallery.current) delete gallery.current.dataset.demoPickedGallery;
       userScrolled.current = false;
       if (opened) closeDetails(false);
       setPageAnchor(id);
@@ -506,10 +520,14 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
     if (!value.startsWith("order:")) return;
     const id = value.slice(6);
     if (id === "closed") {
+      if (gallery.current) delete gallery.current.dataset.demoPickedGallery;
       if (opened) closeDetails();
     } else if (ticketIds.includes(id) && id !== opened?.id) {
       const trigger = document.getElementById("reward-" + id)?.querySelector<HTMLButtonElement>("[data-order-details]");
-      if (trigger && gallery.current?.contains(trigger)) openDetails(id, trigger);
+      if (trigger && gallery.current?.contains(trigger)) {
+        delete gallery.current.dataset.demoPickedGallery;
+        openDetails(id, trigger);
+      }
     }
   });
   useEffect(() => {
@@ -517,12 +535,18 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
     window.addEventListener("zl-demo-follow-page-detail", follow);
     return () => window.removeEventListener("zl-demo-follow-page-detail", follow);
   }, []);
-  function openDetails(id: string, anchor: HTMLButtonElement) {
+  function openDetails(id: string, anchor: HTMLButtonElement, chosen = false) {
+    if (chosen) rememberOrderChoice("order:" + id);
     lastDetails.current = { id, anchor };
     detailsOrigin.current = anchor;
     setPageAnchor(id);
     setOpened({ id, anchor });
     rememberPage(id, null);
+  }
+
+  function dismissOrderDetails() {
+    if (opened) rememberOrderChoice("order-page:" + opened.id);
+    closeDetails();
   }
 
   function closeDetails(restoreFocus = true) {
@@ -591,14 +615,14 @@ export function OrderTicketGallery({ orders, purchaseStamps, filter = "all", fro
               {purchaseStamp ? <div className={styles.purchaseStamp}><dt className="sr-only">Purchase reference</dt><dd><RepeatPurchaseStamp {...purchaseStamp} /></dd></div> : null}
             </dl>
             <span className="sr-only" id={`order-reference-${ticketId}`}>{order.title}, gift-card reference ending {order.rewardId.slice(-8).toUpperCase()}</span>
-            <div className={styles.actions}><button type="button" data-order-details className={styles.detailsButton} aria-haspopup="dialog" aria-label={`${order.source === "winner" ? "Reward details" : "Order details"} for ${order.title}, ${order.orderNumber ? "order number" : "reward reference"} ending ${(order.orderNumber ?? order.rewardId).slice(-8).toUpperCase()}`} aria-expanded={opened?.id === ticketId} onClick={event => openDetails(ticketId, event.currentTarget)}>{order.source === "winner" ? "Reward details" : "Order details"}</button><Link href={href} data-demo-journey-link={((fromNotification || shoppingOrigin) && visible) || undefined} data-order-reward-action aria-describedby={`order-reference-${ticketId}`} className={styles.open}>{detail.action}<AccountIcon name="arrow" /></Link></div>
+            <div className={styles.actions}><button type="button" data-order-details className={styles.detailsButton} aria-haspopup="dialog" aria-label={`${order.source === "winner" ? "Reward details" : "Order details"} for ${order.title}, ${order.orderNumber ? "order number" : "reward reference"} ending ${(order.orderNumber ?? order.rewardId).slice(-8).toUpperCase()}`} aria-expanded={opened?.id === ticketId} onClick={event => openDetails(ticketId, event.currentTarget, true)}>{order.source === "winner" ? "Reward details" : "Order details"}</button><Link href={href} data-demo-journey-link={((fromNotification || shoppingOrigin) && visible) || undefined} data-order-reward-action aria-describedby={`order-reference-${ticketId}`} className={styles.open}>{detail.action}<AccountIcon name="arrow" /></Link></div>
           </article>;
         })}
       </div>
       {hasPrevious ? <button type="button" className={styles.peekButton} data-direction="previous" aria-label="Show previous order tickets" aria-controls={galleryId} disabled={Boolean(selected)} onClick={event => changePage(previousPage, event.detail === 0)} /> : null}
       {hasNext ? <button type="button" className={styles.peekButton} data-direction="next" aria-label="Show next order tickets" aria-controls={galleryId} disabled={Boolean(selected)} onClick={event => changePage(nextPage, event.detail === 0)} /> : null}
       </div>
-      {selected && opened ? <OrderDetails shoppingOrigin={exactSelection ? shoppingOrigin : undefined} alertContext={fromNotification ? `&from=notifications${alertContext}` : ""} key={opened.id} order={selected} filter={filter} phone={phone} anchor={opened.anchor} onClose={closeDetails} /> : null}
+      {selected && opened ? <OrderDetails shoppingOrigin={exactSelection ? shoppingOrigin : undefined} alertContext={fromNotification ? `&from=notifications${alertContext}` : ""} key={opened.id} order={selected} filter={filter} phone={phone} anchor={opened.anchor} onClose={dismissOrderDetails} /> : null}
     </div>
     <nav className={styles.paging} aria-label="Order tickets"><span role="status">{range} of {orders.length}</span><div><button type="button" aria-label="Previous tickets" aria-controls={galleryId} disabled={Boolean(selected)} aria-disabled={!hasPrevious || undefined} onClick={event => { if (hasPrevious) changePage(previousPage, event.detail === 0); }}><AccountIcon name="chevron" /></button><button type="button" aria-label="Next tickets" aria-controls={galleryId} disabled={Boolean(selected)} aria-disabled={!hasNext || undefined} onClick={event => { if (hasNext) changePage(nextPage, event.detail === 0); }}><AccountIcon name="chevron" /></button></div></nav>
   </div>;

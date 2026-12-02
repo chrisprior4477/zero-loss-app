@@ -6,6 +6,7 @@ import { activityHref } from "@/lib/account/activity";
 import { storedActivityFixture } from "@/lib/account/activity.test-fixture";
 import { TimeZoneProvider } from "./TimeZoneProvider";
 import { PersonalDemo } from "@/components/layout/PersonalDemo";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 
 vi.mock("next/image", () => ({ default: () => null }));
 const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn() }));
@@ -35,6 +36,27 @@ test("order details use the customer's locale and time zone for dates", () => {
   render(<TimeZoneProvider value="Europe/London" locale="en-GB"><OrderTicketGallery orders={[record(1)]} /></TimeZoneProvider>);
   fireEvent.click(screen.getByRole("button", { name: /^Order details for / }));
   expect(screen.getByText("26 Oct 2026").getAttribute("dateTime")).toBe("2026-10-26T12:00:00Z");
+});
+
+test.each(["button", "Escape", "browser Back"])("an order closed by %s is a local shared choice", async gesture => {
+  const order = record(1);
+  window.history.pushState({}, "", "/account/orders");
+  const { container } = render(<PersonalDemoSession active><OrderTicketGallery orders={[order]} /></PersonalDemoSession>);
+  const gallery = container.querySelector<HTMLElement>("[data-order-gallery]")!;
+  act(() => { window.dispatchEvent(new CustomEvent("zl-demo-follow-page-detail", { detail: "order:" + order.rewardId })); });
+  const dialog = screen.getByRole("dialog");
+  expect(gallery.dataset.demoPickedGallery).toBeUndefined();
+  const returned = new Promise<void>(resolve => window.addEventListener("popstate", () => resolve(), { once: true }));
+  await act(async () => {
+    if (gesture === "Escape") fireEvent.keyDown(dialog, { key: "Escape" });
+    else if (gesture === "browser Back") window.history.back();
+    else fireEvent.click(within(dialog).getByRole("button", { name: "Close details" }));
+    await returned;
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const page = "order-page:" + order.rewardId;
+  expect(gallery.dataset.demoPickedGallery).toBe(page);
+  expect(gallery.dataset.demoPageDetail).toBe(page);
 });
 
 test("mobile pages two cards; desktop pages six, without dropping repeated products", () => {

@@ -2082,21 +2082,26 @@ test.each(["pagehide", "confirmed page", "restored only", "newer filter", "newer
   }
 });
 
-test.each(["activity", "first activity selection", "reward history", "restored carousel", "newer selection", "newer destination"])(
+test.each(["activity", "first activity selection", "reward history", "restored carousel", "newer selection", "newer destination",
+  "order opened", "order closed", "order restored", "newer order view", "newer shopping from orders"])(
   "a shared gallery selection made before the room loads respects the current room (%s)", async scenario => {
     const rewards = scenario === "reward history";
+    const orders = scenario.startsWith("order ") || scenario === "newer order view" || scenario === "newer shopping from orders";
     const wallet = "/account/wallet?rewardHistory=1&rewards=ready#reward-history";
-    const url = rewards ? wallet : "/account/entries";
-    const prefix = rewards ? "reward-history:" : "activity:";
-    const first = prefix + "ent_" + "1".repeat(32);
-    const picked = prefix + "ent_" + "2".repeat(32);
+    const url = rewards ? wallet : orders ? "/account/orders" : "/account/entries";
+    const prefix = rewards ? "reward-history:" : orders ? "order:" : "activity:";
+    const record = "ent_" + "1".repeat(32);
+    const first = (scenario === "order opened" ? "order-page:" : prefix) + record;
+    const picked = orders ? (scenario === "order opened" ? "order:" : "order-page:") + record : prefix + "ent_" + "2".repeat(32);
     const newest = prefix + "ent_" + "3".repeat(32);
-    const changed = scenario === "newer selection" || scenario === "newer destination";
-    const restored = scenario === "restored carousel";
-    const detail = scenario === "first activity selection" ? undefined : scenario === "newer selection" ? newest : first;
+    const newerSelection = scenario === "newer selection" || scenario === "newer order view";
+    const newerDestination = scenario === "newer destination" || scenario === "newer shopping from orders";
+    const changed = newerSelection || newerDestination;
+    const restored = scenario === "restored carousel" || scenario === "order restored";
+    const detail = scenario === "first activity selection" ? undefined : newerSelection ? newest : first;
     const previous = { seq: 18, source: "friend" };
     const room: DemoView = { ...previous, seq: changed ? 19 : 18, detail, surface: "page",
-      url: scenario === "newer destination" ? "/browse?q=Sony" : url, mark: "", x: 500, y: 500 };
+      url: newerDestination ? "/browse?q=Sony" : url, mark: "", x: 500, y: 500 };
     const key = "zl-shared-navigation-4827-confirmed-page";
     const send = vi.fn().mockResolvedValue(null);
     const followed = vi.fn();
@@ -2108,7 +2113,7 @@ test.each(["activity", "first activity selection", "reward history", "restored c
     window.addEventListener("zl-demo-follow-page-detail", followed);
     try {
       render(<>
-        <div data-activity-gallery={!rewards || undefined} data-reward-history-rail={rewards || undefined}
+        <div data-activity-gallery={!rewards && !orders || undefined} data-reward-history-rail={rewards || undefined} data-order-gallery={orders || undefined}
           data-demo-page-detail={picked} data-demo-picked-gallery={restored ? undefined : picked} />
         <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={room} />
       </>);
@@ -2118,7 +2123,7 @@ test.each(["activity", "first activity selection", "reward history", "restored c
         expect(followed).not.toHaveBeenCalled();
       } else {
         expect(send).not.toHaveBeenCalled();
-        if (scenario === "newer destination") expect(router.push).toHaveBeenCalledWith(room.url);
+        if (newerDestination) expect(router.push).toHaveBeenCalledWith(room.url);
         else expect(followed).toHaveBeenCalledWith(expect.objectContaining({ detail }));
       }
     } finally {

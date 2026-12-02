@@ -27,7 +27,7 @@ function consumeHistoryStep(key: string, id: string, href: string) {
 }
 
 /** Give a transient review its own history step without changing its URL. */
-export function useDialogBack(open: boolean, onClose: () => void | true, blocked = false, consumeOnUnmount = false, nested = false, scope?: string, onForward?: () => void, pageHref?: string) {
+export function useDialogBack(open: boolean, onClose: (event: PopStateEvent) => void | true, blocked = false, consumeOnUnmount = false, nested = false, scope?: string, onForward?: () => void, pageHref?: string) {
   const key = scope ? `${stateKey}-${scope}` : nested ? stateKey + "Nested" : stateKey;
   const marker = useRef<{ id: string; href: string } | null>(null);
   const forwardMarker = useRef<{ id: string; href: string } | null>(null);
@@ -45,8 +45,8 @@ export function useDialogBack(open: boolean, onClose: () => void | true, blocked
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
   }, [canRestore, key, open]);
-  const closeOnBack = useEffectEvent(() => {
-    const keepOpen = blocked || onClose() === true;
+  const closeOnBack = useEffectEvent((event: PopStateEvent) => {
+    const keepOpen = blocked || onClose(event) === true;
     if (keepOpen && marker.current) {
       window.history.pushState({ ...window.history.state, [key]: marker.current.id }, "", marker.current.href);
     }
@@ -74,7 +74,7 @@ export function useDialogBack(open: boolean, onClose: () => void | true, blocked
         window.history.pushState({ ...window.history.state, [key]: id }, "", href);
         return;
       }
-      closeOnBack();
+      closeOnBack(event);
     };
     function markToolReturn(event: PopStateEvent) {
       // Closing local demo tools is not a request to take over the shared page.

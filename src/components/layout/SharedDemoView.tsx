@@ -528,7 +528,7 @@ export function SharedDemoView({
 
     function recordConfirmedPage(room: DemoView | null, url: string | null, panel: Surface) {
       const rememberedPage = url && (/^\/(?:items\/|browse(?:[?#]|$)|[?#]|$)/.test(url) ||
-        location.pathname === "/account/entries" ||
+        location.pathname === "/account/entries" || location.pathname === "/account/orders" ||
         location.pathname === "/account/wallet" && (room?.detail?.startsWith("ledger:") || visible("[data-reward-history-rail]")));
       try {
         if (!rememberedPage || panel !== "page" || !latest.current.following || latest.current.blockHistoryHandoff || localReview()) {
@@ -995,7 +995,7 @@ export function SharedDemoView({
       }
       const pickedLedger = visible("#wallet-transaction-list-filters[data-demo-picked-ledger]");
       if (pickedLedger) delete pickedLedger.dataset.demoPickedLedger;
-      const pickedGallery = visible("[data-activity-gallery][data-demo-picked-gallery],[data-reward-history-rail][data-demo-picked-gallery]");
+      const pickedGallery = visible(":is([data-activity-gallery],[data-reward-history-rail],[data-order-gallery])[data-demo-picked-gallery]");
       const galleryDetail = pickedGallery?.dataset.demoPickedGallery;
       if (pickedGallery) delete pickedGallery.dataset.demoPickedGallery;
       const navigation = !initialized ? performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined : undefined;
