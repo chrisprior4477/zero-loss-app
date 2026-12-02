@@ -10,13 +10,14 @@ import { AccountSettingsLandingScroll } from "./AccountSettingsLandingScroll";
 import checkout from "./purchase-checkout.module.css";
 import styles from "./checkout-gift-cards.module.css";
 
-export function CompletedPurchaseReceipt({ title, totalCents, count, cards, slug, receipt, notificationReturnHref, transactionReturnHref }: {
-  title: string; totalCents: number; count: number; cards: CheckoutCard[]; slug: string; receipt: string; fallbackHref: string; notificationReturnHref?: string; transactionReturnHref?: string;
+export function CompletedPurchaseReceipt({ title, totalCents, count, cards, slug, receipt, shoppingOrigin, notificationReturnHref, transactionReturnHref }: {
+  title: string; totalCents: number; count: number; cards: CheckoutCard[]; slug: string; receipt: string; fallbackHref: string; shoppingOrigin?: string; notificationReturnHref?: string; transactionReturnHref?: string;
 }) {
   const [showToast, setShowToast] = useState(true);
   const [showCards, setShowCards] = useState(false);
   const cardsHeading = useRef<HTMLHeadingElement>(null);
   const first = cards[0];
+  const cardsHref = checkoutRewardsHref(slug, receipt, undefined, shoppingOrigin);
   const readyCount = cards.filter(({ item }) => item.rewardStatus === "ready").length;
   const allReady = readyCount === count;
   function revealCards() {
@@ -37,16 +38,16 @@ export function CompletedPurchaseReceipt({ title, totalCents, count, cards, slug
       <button type="button" data-demo-reveal-cards className={styles.dismiss} aria-label="Dismiss purchase confirmation" onClick={revealCards}>×</button>
       <div className={styles.actions}>
         {count > 1 ? <button type="button" className={checkout.primary} onClick={revealCards}>View {count} gift cards</button>
-          : first ? <Link className={checkout.primary} href={purchasedRewardHref(first.id, slug, receipt)} prefetch={false}>{allReady ? "Open gift card" : "View gift card status"}</Link>
+          : first ? <Link className={checkout.primary} href={purchasedRewardHref(first.id, slug, receipt, shoppingOrigin)} prefetch={false}>{allReady ? "Open gift card" : "View gift card status"}</Link>
             : null}
-        <Link className={styles.secondary} href={checkoutRewardsHref(slug, receipt)} prefetch={false}>Open My Gift Cards &amp; Rewards</Link>
+        <Link className={styles.secondary} href={cardsHref} prefetch={false}>Open My Gift Cards &amp; Rewards</Link>
       </div>
     </aside> : null}
     <section data-demo-cards={showCards || undefined} className={`${checkout.ticket} ${checkout.content}`} aria-labelledby="purchased-cards-heading">
       <h2 id="purchased-cards-heading" ref={cardsHeading} tabIndex={-1} className={styles.heading}>Cards from this checkout</h2>
       <p>{title} · {count} {count === 1 ? "gift card" : "gift cards"}</p>
-      {showCards ? <CheckoutGiftCardList cards={cards} count={count} slug={slug} receipt={receipt} /> : null}
-      {!cards.length ? <Link className={checkout.primary} href={checkoutRewardsHref(slug, receipt)}>View completed purchases</Link> : null}
+      {showCards ? <CheckoutGiftCardList cards={cards} count={count} slug={slug} receipt={receipt} shoppingOrigin={shoppingOrigin} /> : null}
+      {!cards.length ? <Link className={checkout.primary} href={cardsHref}>View completed purchases</Link> : null}
       <Link className={`${styles.secondary} ${styles.returnButton}`} href={completedActivityHref(first?.item.entryId, { slug, receipt })}>← Back to My Activity</Link>
     </section>
   </div></div>;

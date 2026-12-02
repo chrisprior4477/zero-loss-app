@@ -183,7 +183,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
       <h1 id="checkout-gift-cards" className={cardStyles.title}>Gift Cards &amp; Rewards</h1>
       <section className={`${checkout.ticket} ${checkout.content}`} aria-labelledby="checkout-cards-heading">
         <h2 id="checkout-cards-heading" className={cardStyles.heading}>Cards from this checkout</h2>
-        {receipt?.status === "succeeded" ? <CheckoutGiftCardList cards={purchasedCards} count={receipt.purchasedCount} slug={checkoutSlug} receipt={receiptId} focused={focused?.id} />
+        {receipt?.status === "succeeded" ? <CheckoutGiftCardList cards={purchasedCards} count={receipt.purchasedCount} slug={checkoutSlug} receipt={receiptId} focused={focused?.id} shoppingOrigin={shoppingOrigin ?? undefined} />
           : <>
             <p role="status">We couldn’t load this checkout.</p>
             <AccountReadRetryLink href={accountPageReturnPath("/account/wallet", query, "#checkout-gift-cards")} className={`${cardStyles.secondary} ${cardStyles.returnButton}`}>Check this checkout again</AccountReadRetryLink>
@@ -286,7 +286,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
               ? { href: `/account/entries?filter=${winFilter}&viewed=${encodeURIComponent(reward.entryId)}#${openEntriesAnchorId}`, label: "Back to this win in My Activity" }
               : notice && query.alerts !== undefined && (query.via === undefined || query.via === "purchase")
                 ? { href: notificationHref(alerts, notice), label: "Back to notifications" }
-                : shoppingReturn ? { href: shoppingReturn, label: `Back to ${productBrowseReturnLabel(shoppingReturn)}` } : undefined;
+                : shoppingReturn && !checkoutContext ? { href: shoppingReturn, label: `Back to ${productBrowseReturnLabel(shoppingReturn)}` } : undefined;
       const fulfillmentReturn = sourceOrder
         ? exactOrderHref(sourceOrder.orderNumber, orderFilter, false, orderNotification, orderContext?.filter, notice)
         : orderContext ? fulfillmentHref(reward.rewardId ?? undefined, orderFilter, false, undefined, orderContext) : undefined;

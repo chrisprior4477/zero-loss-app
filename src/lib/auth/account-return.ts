@@ -93,14 +93,16 @@ export function accountReturnPath(value: unknown): string | null {
   if (url.pathname === "/account/wallet" && (seen.has("receipt") || seen.has("checkout"))) {
     const checkoutList = seen.has("checkout") && !seen.has("reward") && !seen.has("rewardId") && !seen.has("via");
     const checkoutCard = !seen.has("checkout") && seen.has("reward") && seen.has("rewardId") && url.searchParams.get("via") === "purchase";
-    const allowed = checkoutList ? ["checkout", "receipt", "card"] : ["reward", "rewardId", "via", "receipt"];
+    const allowed = checkoutList ? ["checkout", "receipt", "card", "browse"] : ["reward", "rewardId", "via", "receipt", "rewardBrowse"];
+    const shopping = url.searchParams.get(checkoutList ? "browse" : "rewardBrowse");
+    if (shopping !== null && receiptShoppingOrigin(shopping) !== shopping) return null;
     if (!seen.has("receipt") || (!checkoutList && !checkoutCard) || [...seen].some(key => !allowed.includes(key))) return null;
   }
   if (url.pathname === "/account/wallet" && seen.has("transactionSearch") && url.searchParams.get("panel") !== "transactions") return null;
   if (url.pathname === "/account/wallet" && url.searchParams.has("panel") && url.searchParams.get("view") !== "history") return null;
   if (url.pathname === "/account/wallet" && url.searchParams.has("quantity") &&
     (url.searchParams.get("view") !== "history" || !url.searchParams.has("from") || (url.searchParams.has("entry") && url.searchParams.get("review") !== "entry"))) return null;
-  if (url.pathname === "/account/wallet" && (seen.has("browse") || seen.has("share"))) {
+  if (url.pathname === "/account/wallet" && !seen.has("checkout") && (seen.has("browse") || seen.has("share"))) {
     if (url.searchParams.get("view") !== "history" || !seen.has("from")) return null;
     const browse = url.searchParams.get("browse");
     const returnsToEntry = url.searchParams.get("review") === "entry" || seen.has("choice");

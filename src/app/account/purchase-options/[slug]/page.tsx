@@ -119,7 +119,7 @@ export default async function PurchaseOptionsPage({ params, searchParams }: { pa
     const result = await checkDemoPurchaseReceipt(receipt, slug);
     if (result.status === "succeeded") {
       const title = account.activity.activity.find(item => item.slug === slug)?.title ?? "Your purchase";
-      return <CompletedPurchaseReceipt key={receipt} notificationReturnHref={notificationReturn} transactionReturnHref={walletHref} title={title} totalCents={result.totalCents} count={result.purchasedCount}
+      return <CompletedPurchaseReceipt key={receipt} shoppingOrigin={shoppingOrigin} notificationReturnHref={notificationReturn} transactionReturnHref={walletHref} title={title} totalCents={result.totalCents} count={result.purchasedCount}
         cards={checkoutCards(account.activity, slug, result.rewardIds ?? [])} slug={slug} receipt={receipt} fallbackHref={result.href} />;
     }
     const currentOffer = new URL(keepOrigin(prizePath), "https://navigation.invalid");
@@ -173,7 +173,7 @@ export default async function PurchaseOptionsPage({ params, searchParams }: { pa
     if (!ticket && account.activity.incomplete) return <section className={styles.page}><div className={styles.shell}><h1>We couldn’t verify this purchase option</h1><AccountReadRetryButton label="Check this option again" />{originLinks}</div></section>;
     if (!ticket) return unavailableOffer(options.length > 0);
     if (isPurchasedReward(ticket)) {
-      redirect(keepOrigin(ticket.rewardId ? purchasedRewardHref(ticket.rewardId, slug) : completedActivityHref(ticket.entryId)));
+      redirect(keepOrigin(ticket.rewardId ? purchasedRewardHref(ticket.rewardId, slug, undefined, shoppingOrigin) : completedActivityHref(ticket.entryId)));
     }
     redirect(keepOrigin(activityHref(ticket)));
   }

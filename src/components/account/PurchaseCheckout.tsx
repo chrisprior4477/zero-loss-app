@@ -230,6 +230,7 @@ export function PurchaseCheckout({ ownerId, walletId, options, ticketLabels = of
     }
     const optionFunding = url.pathname === "/account/wallet" && url.searchParams.has("entry") && url.searchParams.has("choice");
     if (shoppingOrigin && (optionFunding || url.pathname.startsWith("/account/purchase-options/"))) url.searchParams.set("browse", shoppingOrigin);
+    if (shoppingOrigin && url.pathname === "/account/wallet" && url.searchParams.has("rewardId")) url.searchParams.set("rewardBrowse", shoppingOrigin);
     if (activityEntryId && url.pathname.startsWith("/account/purchase-options/")) {
       url.searchParams.set("activityEntry", activityEntryId);
       if (activityFilter) url.searchParams.set("activityFilter", activityFilter);

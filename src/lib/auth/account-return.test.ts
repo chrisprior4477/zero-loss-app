@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { checkoutRewardsHref, purchasedRewardHref } from "../account/activity";
 import { accountPageReturnPath, accountReturnPath } from "./account-return";
 import { authNavigationHref, signInReturnPath, signupVerificationPath } from "./entry-return";
 const id = "11111111-1111-4111-8111-111111111111";
@@ -16,6 +17,13 @@ test("only an exact fulfillment report carries its public shopping origin throug
   expect(accountReturnPath(report.replace("from=order", "from=wallet"))).toBeNull();
   expect(accountReturnPath(report.replace(browse, encodeURIComponent("/account/wallet")))).toBeNull();
   expect(accountReturnPath(report.replace(`rewardId=${id}&`, ""))).toBeNull();
+});
+test("checkout cards keep the original public search when sign-in interrupts a purchase", () => {
+  const shopping = "/browse?q=Hydro+Flask#prize-hydro-flask";
+  for (const href of [checkoutRewardsHref("hydro-flask", id, id, shopping), purchasedRewardHref(id, "hydro-flask", id, shopping)]) {
+    expect(accountReturnPath(href)).toBe(href);
+    expect(accountReturnPath(href.replace(encodeURIComponent(shopping), encodeURIComponent("/account/wallet")))).toBeNull();
+  }
 });
 const destinations = [
   "/account/entries/ent_11111111111111111111111111111111?fromUpdates=1&updateCategory=entries",

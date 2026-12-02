@@ -6,11 +6,11 @@ import type { CheckoutCard } from "@/lib/account/checkout-cards";
 import { AccountReadRetryLink } from "./AccountReadRetryLink";
 import styles from "./checkout-gift-cards.module.css";
 
-export function CheckoutGiftCardList({ cards, count, slug, receipt, focused }: {
-  cards: CheckoutCard[]; count: number; slug: string; receipt: string; focused?: string;
+export function CheckoutGiftCardList({ cards, count, slug, receipt, focused, shoppingOrigin }: {
+  cards: CheckoutCard[]; count: number; slug: string; receipt: string; focused?: string; shoppingOrigin?: string;
 }) {
   const cardsByNumber = new Map(cards.map(card => [card.number, card]));
-  const retryHref = checkoutRewardsHref(slug, receipt);
+  const retryHref = checkoutRewardsHref(slug, receipt, undefined, shoppingOrigin);
   return <>
     {cards.length < count ? <p role="status">Some cards aren’t available here yet. You can check each missing card below.</p> : null}
     <ul className={styles.cards}>
@@ -27,7 +27,7 @@ export function CheckoutGiftCardList({ cards, count, slug, receipt, focused }: {
           <div><strong>Card {number} of {count}</strong><p>{formatUsdFromCents(item.priceCents)} {item.retailer} · Ref. {id.slice(-8).toUpperCase()}</p>
             {item.rewardStatus !== "ready" ? <p>{item.rewardStatus === "issuance_pending" ? "Being issued" : item.rewardStatus === "issuance_failed" ? "Needs attention" : item.rewardStatus === "expired" ? "Expired" : item.rewardStatus === "redeemed" ? "Used" : item.rewardStatus === "cancelled" ? "Cancelled" : "Status unavailable"}</p> : null}
             {focused === id ? <p className={styles.lastViewed}>Last viewed</p> : null}</div>
-          <Link className={styles.secondary} href={purchasedRewardHref(id, slug, receipt)} prefetch={false}>{item.rewardStatus === "ready" ? "Open card" : "View status for card"} {number}</Link>
+          <Link className={styles.secondary} href={purchasedRewardHref(id, slug, receipt, shoppingOrigin)} prefetch={false}>{item.rewardStatus === "ready" ? "Open card" : "View status for card"} {number}</Link>
         </li>;
       })}
     </ul>

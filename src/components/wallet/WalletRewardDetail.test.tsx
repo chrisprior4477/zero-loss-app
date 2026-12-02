@@ -35,6 +35,23 @@ const item: ActivityItem = {
 const nextRewardId = "22222222-2222-4222-8222-222222222222";
 const unclaimed = { ...item, rewardClaimedAt: null };
 
+test("all three shopping buttons and both purchased-card handoffs keep the shared search", () => {
+  const origin = "/browse?q=Hydro+Flask#prize-hydro-flask";
+  const cards = [item.rewardId!, nextRewardId].map((id, index) => ({ id, item: { ...item, rewardId: id }, number: index + 1 }));
+  render(<WalletRewardDetail item={item} claimedCode="123456789012" isPreview shoppingOrigin={origin}
+    checkoutContext={{ receipt: nextRewardId, cards, current: cards[0], count: 2 }} />);
+  const exits = screen.getAllByRole("link", { name: /^continue shopping$/i });
+  expect(exits).toHaveLength(3);
+  for (const exit of exits) expect(exit.getAttribute("href")).toBe(origin);
+  const next = new URL((screen.getByRole("link", { name: "Show card 2" }) as HTMLAnchorElement).href);
+  expect(next.searchParams.get("rewardId")).toBe(nextRewardId);
+  expect(next.searchParams.get("rewardBrowse")).toBe(origin);
+  const back = new URL((screen.getByRole("link", { name: "Back to Gift Cards & Rewards" }) as HTMLAnchorElement).href);
+  expect(back.searchParams.get("card")).toBe(item.rewardId);
+  expect(back.searchParams.get("browse")).toBe(origin);
+  expect(back.hash).toBe("#checkout-gift-cards");
+});
+
 test("the status link and the return to this reward keep its original search", () => {
   const shoppingOrigin = "/browse?q=Dunkin#prize-dunkin-card";
   const selected = `/account/orders?rewardId=${item.rewardId}#fulfillment-records`;

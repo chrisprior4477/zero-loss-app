@@ -6,6 +6,7 @@ import { remainingEntryUndoMilliseconds } from "@/lib/entries/request";
 import Image from "next/image";
 import Link from "next/link";
 import { authNavigationHref } from "@/lib/auth/entry-return";
+import { entryResultWithShoppingOrigin } from "@/lib/catalog/viewed-product";
 import { productHrefWithBrowseReturn } from "@/lib/catalog/product-return";
 import { useRouter } from "next/navigation";
 import { revealBelowHeader } from "@/lib/account/landing-position";
@@ -47,9 +48,9 @@ function shortPrizeName(slug: string, title: string) {
   return title.length <= 26 ? title : "this prize";
 }
 
-function resultInActivity(href: string | null, fillsPool: boolean, entryId?: string | null): string | null {
+function resultInActivity(href: string | null, fillsPool: boolean, entryId?: string | null, shoppingOrigin?: string): string | null {
   if (!href) return null;
-  if (href.startsWith("/account/entries?filter=completion")) return href;
+  if (href.startsWith("/account/entries?filter=completion")) return entryResultWithShoppingOrigin(href, shoppingOrigin);
   if (href.startsWith("/account/wallet?reward=")) {
     const params = new URLSearchParams({ filter: "prize" });
     if (entryId) params.set("viewed", entryId);
@@ -292,7 +293,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
         setSubmissionKey(crypto.randomUUID());
         attemptedForm.current = null;
         const destination = updated.status === "accepted"
-          ? resultInActivity(updated.href, closingRequest.current, updated.entryId)
+          ? resultInActivity(updated.href, closingRequest.current, updated.entryId, entryContext?.browse)
             ?? (resumeReview ? ticketHref : null) : null;
         if (destination) {
           window.dispatchEvent(new CustomEvent(ENTRY_REQUEST_ROUTED_EVENT, { detail: updated.requestId }));
@@ -303,7 +304,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
     };
     window.addEventListener(ENTRY_REQUEST_EVENT, onReceipt);
     return () => window.removeEventListener(ENTRY_REQUEST_EVENT, onReceipt);
-  }, [router, ticketHref, resumeReview]);
+  }, [router, ticketHref, resumeReview, entryContext?.browse]);
   useEffect(() => {
     if (!receipt || receipt.status !== "pending") return;
     const started = performance.now();
@@ -425,7 +426,8 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
       } else if (response.status === "succeeded") {
         attemptedForm.current = null;
         setSubmissionKey(crypto.randomUUID());
-        const destination = (uncertain ? response.href : resultInActivity(response.href, closingRequest.current))
+        const destination = (uncertain && response.href ? entryResultWithShoppingOrigin(response.href, entryContext?.browse)
+          : resultInActivity(response.href, closingRequest.current, undefined, entryContext?.browse))
           ?? (resumeReview ? ticketHref : null);
         if (destination) router.replace(destination);
         else router.refresh();

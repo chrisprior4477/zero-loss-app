@@ -90,12 +90,13 @@ export function walletRewardHref(item: Pick<ActivityItem, "slug" | "rewardId">):
   return `/account/wallet?${params}`;
 }
 /** Only a purchase arrival carries the shortcut back to other offers for this prize. */
-export function purchasedRewardHref(rewardId: string, slug?: string, receipt?: string): string {
+export function purchasedRewardHref(rewardId: string, slug?: string, receipt?: string, shoppingOrigin?: string): string {
   const params = new URLSearchParams();
   if (slug) params.set("reward", slug);
   params.set("rewardId", rewardId);
   params.set("via", "purchase");
   if (receipt && slug) params.set("receipt", receipt);
+  if (shoppingOrigin) params.set("rewardBrowse", shoppingOrigin);
   return `/account/wallet?${params}#reward-pass`;
 }
 
@@ -103,9 +104,10 @@ export function purchaseReceiptHref(slug: string, receipt: string) {
   return `/account/purchase-options/${encodeURIComponent(slug)}?${new URLSearchParams({ receipt })}`;
 }
 
-export function checkoutRewardsHref(slug: string, receipt: string, rewardId?: string) {
+export function checkoutRewardsHref(slug: string, receipt: string, rewardId?: string, shoppingOrigin?: string) {
   const params = new URLSearchParams({ checkout: slug, receipt });
   if (rewardId) params.set("card", rewardId);
+  if (shoppingOrigin) params.set("browse", shoppingOrigin);
   return `/account/wallet?${params}#checkout-gift-cards`;
 }
 
