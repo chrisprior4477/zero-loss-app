@@ -38,6 +38,7 @@ import { CARD_SAVE_CONFIRMED } from "@/lib/payments/card-save-review";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { followLedgerLink, transactionOriginHref } from "@/lib/wallet/ledger-return";
 import { isOrdersHandoff } from "@/lib/personal-demo/order-handoff";
+import { takePairedSearch } from "@/lib/personal-demo/paired-search";
 import styles from "./personal-demo.module.css";
 
 // Only these read-only disclosures can open on the other screen. Every
@@ -744,7 +745,7 @@ export function SharedDemoView({
       accountReturn = { from, to };
       leavingFor = to;
     }
-    function announceShoppingDestination(url: string, retryFrom?: string) {
+    function announceShoppingDestination(url: string, retryOnConflict: boolean | string = true) {
       // Both the form and the notification dialog can unmount before the
       // next poll. Share the chosen destination as soon as navigation starts.
       leavingFor = url;
@@ -754,7 +755,7 @@ export function SharedDemoView({
       lastDetail = surfaceDetail(lastSurface);
       lastUrl = here();
       seen = Math.max(seen, latest.current.view?.seq ?? 0, conflict?.seq ?? 0);
-      publish(url, "page", null, undefined, retryFrom ?? true);
+      publish(url, "page", null, undefined, retryOnConflict);
     }
     function committedPurchaseResult(event: Event) {
       const destination = (event as CustomEvent<string>).detail;
@@ -903,6 +904,15 @@ export function SharedDemoView({
         return;
       }
       const remote = conflict && conflict.seq > (state.view?.seq ?? 0) ? conflict : state.view;
+      if (state.following && !state.paused && !localReview() && !isAccountRefreshHeld()) {
+        const search = takePairedSearch(code, url, remote);
+        // If the room advanced during the switch, its newer navigation wins.
+        if (search && search !== remote?.url) {
+          announceShoppingDestination(search, false);
+          // Refresh can interrupt the local navigation while the new wallet opens.
+          if (url !== search) router.push(search);
+        }
+      }
       if (remote && (location.pathname === "/account/favorites" || location.pathname === "/account/notifications")) {
         const list = document.querySelector<HTMLElement>("[data-demo-picked-view]");
         if (list) {

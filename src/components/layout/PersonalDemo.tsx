@@ -10,6 +10,7 @@ import { SharedDemoView } from "./SharedDemoView";
 import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
 import { blockingDemoModal, OPEN_PRIVATE_DEMO, OPEN_TRY_TOGETHER, usePersonalDemoGuest } from "./PersonalDemoSession";
 import { detachedInstructionsPath, detachedProductPath, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
+import { clearPairedSearch, startPairedSearchHandoff } from "@/lib/personal-demo/paired-search";
 import { hasInvitationInAddress, linkInAddress, rememberIncoming, restoreIncomingAddress, resumeIncoming } from "@/lib/personal-demo/incoming-invite";
 import { clearViewedProduct, rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import styles from "./personal-demo.module.css";
@@ -310,6 +311,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   }, [panel, hasDemoAccount, signedIn, error]);
   useEffect(() => {
     if (!signedIn || authPage) return;
+    clearPairedSearch();
     rememberIncoming("");
     function checkInvitation() {
       copyContext.current++;
@@ -458,6 +460,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         setCopied(null);
         if (returning) showFunds("You’re back in your own demo · " + data.code + ".");
         else setFundsNotice("");
+        if (data.paired && data.notice?.kind === "connected") startPairedSearchHandoff(data.code, data.view);
+        else clearPairedSearch();
         // The account shell remounts for the new wallet. Let it finish before
         // a guest opens the sharing controls and copies their friend's link.
         startRoomSwitch(() => router.refresh());
@@ -1025,7 +1029,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           followExistingView={demo.guest || demo.paired || demo.notice?.kind === "connected" || resumedRoom === demo.code}
           onShortfall={(kind, cents) => showFunds("Your friend needs " + money(cents) + " more to " + (kind === "entry" ? "enter this prize." : "complete this purchase."))}
           view={demo.view}
-          paused={connectionPaused || decisionPending}
+          paused={connectionPaused || decisionPending || switchingRoom && demo.paired && demo.notice?.kind === "connected"}
           blockHistoryHandoff={decisionPending}
           onFundingReview={amount => showFunds("Your friend selected " + money(amount) + " in demo funds.")}
           onEntrySelection={(quantity, totalCents) => showFunds("Your friend selected " + quantity + (quantity === 1 ? " entry" : " entries") + " · " + money(totalCents) + " total")}

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import Link from "next/link";
+import { DesktopHeaderSearchFallback } from "./DesktopHeaderSearch";
 import { PersonalDemo } from "./PersonalDemo";
 import { SharedDemoView } from "./SharedDemoView";
 import { DEMO_FUNDING_CONTINUATION, entrySelectionMark, SHARED_ENTRY_SELECTION, SHARED_SHOPPING_DESTINATION, sharedDestination, type DemoView } from "@/lib/personal-demo/shared-view";
@@ -282,6 +283,54 @@ test.each(["before", "after"])("closing the connected desktop tools %s a history
     await act(() => vi.advanceTimersByTimeAsync(200));
     expect(send).not.toHaveBeenCalled();
     expect(router.push).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});
+
+test.each([
+  { moved: false, landed: true }, { moved: false, landed: false }, { moved: true, landed: true },
+])("the first desktop search survives an approved pairing (room moved: $moved, search landed: $landed)", async ({ moved, landed }) => {
+  const wallet: DemoView = { seq: 7, source: "phone", url: "/account/wallet?view=history#balance", surface: "page", mark: "", x: 500, y: 500 };
+  const room = moved ? { ...wallet, seq: 8, url: "/browse?sort=ending-soon#search-results" } : wallet;
+  const search = "/browse?q=Nintendo#search-results";
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn(async (_: string, init: RequestInit) => {
+    const { action } = JSON.parse(String(init.body));
+    if (action === "cancel") return Response.json({ code: "4827", paired: true, guests: 1, view: wallet, notice: { kind: "connected" } });
+    return Response.json({ code: "1234", paired: false, guests: 0, waiting: action === "request", waitingId: "requested" });
+  }));
+  const previous = render(<PersonalDemo hasDemoAccount />);
+  fireEvent.click(await screen.findByRole("button", { name: "Demo · 1234" }));
+  fireEvent.click(screen.getByRole("button", { name: "Enter code from my phone" }));
+  fireEvent.change(screen.getByPlaceholderText("4 digits"), { target: { value: "4827" } });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await screen.findByRole("heading", { name: "Waiting for your other device" });
+
+  vi.useFakeTimers();
+  try {
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close demo tools" })));
+    expect(router.refresh).toHaveBeenCalled();
+    previous.unmount();
+    // Search is available before the remounted shell has joined the room.
+    const navigate = vi.fn((href: string) => { if (landed) history.replaceState({}, "", href); });
+    const header = render(<DesktopHeaderSearchFallback navigate={navigate} />);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "Nintendo" } });
+    fireEvent.submit(screen.getByRole("search"));
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(search);
+    header.unmount();
+
+    const send = vi.fn().mockResolvedValue(null);
+    render(<SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false}
+      send={send} view={room} onShortfall={() => {}} />);
+    await act(() => vi.advanceTimersByTimeAsync(450));
+    if (moved) {
+      expect(send).not.toHaveBeenCalled();
+      expect(router.push).toHaveBeenCalledExactlyOnceWith(room.url);
+    } else {
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ code: "4827", url: search, baseSeq: wallet.seq }));
+      if (landed) expect(router.push).not.toHaveBeenCalled();
+      else expect(router.push).toHaveBeenCalledExactlyOnceWith(search);
+    }
   } finally { vi.useRealTimers(); }
 });
 
