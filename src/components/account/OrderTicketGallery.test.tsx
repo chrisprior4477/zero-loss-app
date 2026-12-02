@@ -215,19 +215,30 @@ test.each(["Try together", "Demo · 4827"])("the %s tools take keyboard focus ov
   expect(document.activeElement).toBe(copy);
 });
 
-test("a device request can be declined on a phone without dismissing its open order", async () => {
+test.each(["before", "after"])("a phone can decline a device request when Demo tools load %s order details", async timing => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let respond!: () => void;
+  const firstRead = new Promise<void>(resolve => { respond = resolve; });
   let pending: string | null = null;
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    await firstRead;
     if (JSON.parse(String(init.body)).action === "deny") pending = null;
     return Response.json({ code: "4827", guest: false, guests: 0, balance: 0, pending });
   }));
-  render(<><PersonalDemo hasDemoAccount /><OrderTicketGallery orders={[record(2)]} /></>);
-  await screen.findByRole("button", { name: "Demo · 4827" });
+  render(<div><PersonalDemo hasDemoAccount /><main id="main-content"><OrderTicketGallery orders={[record(2)]} /></main></div>);
+  if (timing === "before") {
+    respond();
+    await screen.findByRole("button", { name: "Demo · 4827" });
+  }
   fireEvent.click(screen.getByRole("button", { name: /^Order details for / }));
   const order = screen.getByRole("dialog", { name: "Order details" });
+  const copy = within(order).getByRole("button", { name: "Copy for Support" });
+  copy.focus();
   pending = "aaaaaaa1-1111-4111-8111-111111111111";
-  fireEvent(window, new Event("focus"));
+  if (timing === "after") {
+    expect(document.querySelector("[data-personal-demo-tools]")).toBeNull();
+    respond();
+  } else fireEvent(window, new Event("focus"));
   const decline = await screen.findByRole("button", { name: "Decline" });
   expect(order.parentElement?.hidden).toBe(true);
   expect(document.activeElement?.closest("#personal-demo-panel")).toBeTruthy();
@@ -237,6 +248,7 @@ test("a device request can be declined on a phone without dismissing its open or
   await waitFor(() => expect(order.parentElement?.hidden).toBe(false));
   expect(pending).toBeNull();
   expect(screen.getByRole("dialog", { name: "Order details" })).toBe(order);
+  expect(document.activeElement).toBe(copy);
 });
 
 test("a complete single page has no extra-ticket edges", () => {

@@ -129,13 +129,13 @@ function OrderDetails({ order, anchor, onClose, filter, phone, alertContext, sho
   useLayoutEffect(() => {
     const layer = panel.current?.parentElement;
     if (!layer) return;
-    const dock = document.querySelector("[data-personal-demo-tools]");
+    const shell = document.getElementById("main-content")?.parentElement ?? document.body;
     let tools: HTMLElement | null = null;
     let lastFocused: HTMLElement | null = null;
     // An incoming device approval or a desktop sharing tab can open over the
     // ticket. Keep its exact order and focus while yielding the phone backdrop.
     const syncDemoPanel = () => {
-      const next = dock?.querySelector<HTMLElement>("#personal-demo-panel") ?? null;
+      const next = shell.querySelector<HTMLElement>("[data-personal-demo-tools] #personal-demo-panel");
       if (next === tools) return;
       tools?.removeAttribute("role");
       tools?.removeAttribute("aria-modal");
@@ -163,7 +163,8 @@ function OrderDetails({ order, anchor, onClose, filter, phone, alertContext, sho
     const initialFocus = returningFromSupport ? supportTrigger.current : close.current;
     document.addEventListener("focusin", keepFocus);
     const observer = new MutationObserver(syncDemoPanel);
-    if (dock) observer.observe(dock, { childList: true, subtree: true });
+    // A restored order can mount before the first Demo response creates its dock.
+    observer.observe(shell, { childList: true, subtree: true });
     syncDemoPanel();
     if (!layer.hidden) {
       initialFocus?.focus({ preventScroll: true });
