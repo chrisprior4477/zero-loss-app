@@ -26,6 +26,10 @@ export function clearPairedSearch() {
   pending = null;
 }
 
+export function isPairedSearchPending(code: string) {
+  return activePairing()?.code === code;
+}
+
 export function deferPairedSearch(href: string) {
   const pairing = activePairing();
   if (!pairing) return false;
@@ -42,5 +46,6 @@ export function takePairedSearch(code: string, url: string, view: DemoView | nul
   if (!pairing || pairing.code !== code) return null;
   pending = null;
   const sameView = pairing.view?.seq === view?.seq && pairing.view?.source === view?.source;
-  return pairing.destination && sameView && (url === pairing.from || url === pairing.destination) ? pairing.destination : null;
+  const destination = pairing.destination && sameView && (url === pairing.from || url === pairing.destination) ? pairing.destination : null;
+  return { destination };
 }

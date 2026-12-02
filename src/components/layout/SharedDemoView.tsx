@@ -38,7 +38,7 @@ import { CARD_SAVE_CONFIRMED } from "@/lib/payments/card-save-review";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { followLedgerLink, transactionOriginHref } from "@/lib/wallet/ledger-return";
 import { isOrdersHandoff } from "@/lib/personal-demo/order-handoff";
-import { takePairedSearch } from "@/lib/personal-demo/paired-search";
+import { isPairedSearchPending, takePairedSearch } from "@/lib/personal-demo/paired-search";
 import styles from "./personal-demo.module.css";
 
 // Only these read-only disclosures can open on the other screen. Every
@@ -596,6 +596,9 @@ export function SharedDemoView({
       if (queued) void flush();
     }
     function publish(url: string, panel: Surface, pulse: typeof pendingTap, detail = url === here() ? surfaceDetail(panel) : undefined, retryOnConflict: boolean | string = false) {
+      // Closing the pairing panel can restore the old address while the new
+      // account starts. That history event does not speak for the new room.
+      if (isPairedSearchPending(code)) return;
       const productSelection = panel === "info" && url === here() && url.startsWith("/items/") ? surfaceDetail("page") : undefined;
       queued = { source, code, url, baseSeq: seen, surface: panel, detail, productSelection, ...(pulse ?? { mark: "", x: 500, y: 500 }) };
       if (retryOnConflict) {
@@ -904,8 +907,14 @@ export function SharedDemoView({
         return;
       }
       const remote = conflict && conflict.seq > (state.view?.seq ?? 0) ? conflict : state.view;
-      if (state.following && !state.paused && !localReview() && !isAccountRefreshHeld()) {
-        const search = takePairedSearch(code, url, remote);
+      if (state.following && !state.paused && isPairedSearchPending(code) && !localReview() && !isAccountRefreshHeld()) {
+        const pairing = takePairedSearch(code, url, remote);
+        if (pairing) {
+          initialized = true;
+          target = pendingTap = lastPulse = null;
+          localIntent = false;
+        }
+        const search = pairing?.destination;
         // If the room advanced during the switch, its newer navigation wins.
         if (search && search !== remote?.url) {
           announceShoppingDestination(search, false);

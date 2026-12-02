@@ -1029,7 +1029,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           followExistingView={demo.guest || demo.paired || demo.notice?.kind === "connected" || resumedRoom === demo.code}
           onShortfall={(kind, cents) => showFunds("Your friend needs " + money(cents) + " more to " + (kind === "entry" ? "enter this prize." : "complete this purchase."))}
           view={demo.view}
-          paused={connectionPaused || decisionPending || switchingRoom && demo.paired && demo.notice?.kind === "connected"}
+          paused={connectionPaused || decisionPending || switchingRoom && demo.paired}
           blockHistoryHandoff={decisionPending}
           onFundingReview={amount => showFunds("Your friend selected " + money(amount) + " in demo funds.")}
           onEntrySelection={(quantity, totalCents) => showFunds("Your friend selected " + quantity + (quantity === 1 ? " entry" : " entries") + " · " + money(totalCents) + " total")}

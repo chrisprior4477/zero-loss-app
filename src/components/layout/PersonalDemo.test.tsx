@@ -287,8 +287,9 @@ test.each(["before", "after"])("closing the connected desktop tools %s a history
 });
 
 test.each([
-  { moved: false, landed: true }, { moved: false, landed: false }, { moved: true, landed: true },
-])("the first desktop search survives an approved pairing (room moved: $moved, search landed: $landed)", async ({ moved, landed }) => {
+  { moved: false, landed: true, restoring: false }, { moved: false, landed: false, restoring: false },
+  { moved: true, landed: true, restoring: false }, { moved: false, landed: true, restoring: true },
+])("the first desktop search survives pairing (moved: $moved, landed: $landed, old address restored: $restoring)", async ({ moved, landed, restoring }) => {
   const wallet: DemoView = { seq: 7, source: "phone", url: "/account/wallet?view=history#balance", surface: "page", mark: "", x: 500, y: 500 };
   const room = moved ? { ...wallet, seq: 8, url: "/browse?sort=ending-soon#search-results" } : wallet;
   const search = "/browse?q=Nintendo#search-results";
@@ -319,8 +320,16 @@ test.each([
     header.unmount();
 
     const send = vi.fn().mockResolvedValue(null);
-    render(<SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false}
-      send={send} view={room} onShortfall={() => {}} />);
+    const page = (paused: boolean) => <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={paused}
+      send={send} view={room} onShortfall={() => {}} />;
+    const mounted = render(page(restoring));
+    if (restoring) {
+      history.replaceState({}, "", "/");
+      fireEvent(window, new PopStateEvent("popstate"));
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      expect(send).not.toHaveBeenCalled();
+      mounted.rerender(page(false));
+    }
     await act(() => vi.advanceTimersByTimeAsync(450));
     if (moved) {
       expect(send).not.toHaveBeenCalled();
@@ -328,7 +337,7 @@ test.each([
     } else {
       expect(send).toHaveBeenCalledTimes(1);
       expect(send).toHaveBeenCalledWith(expect.objectContaining({ code: "4827", url: search, baseSeq: wallet.seq }));
-      if (landed) expect(router.push).not.toHaveBeenCalled();
+      if (landed && !restoring) expect(router.push).not.toHaveBeenCalled();
       else expect(router.push).toHaveBeenCalledExactlyOnceWith(search);
     }
   } finally { vi.useRealTimers(); }
