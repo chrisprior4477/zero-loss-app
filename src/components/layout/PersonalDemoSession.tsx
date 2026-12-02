@@ -27,7 +27,8 @@ export function PersonalDemoSession({ active, children }: { active: boolean; chi
           link.hasAttribute("download") || (link.pathname === location.pathname && link.search === location.search)) return;
 
       const path = link.pathname;
-      const storefront = path === "/browse" || path.startsWith("/items/");
+      const home = path === "/" && !link.search && !link.hash;
+      const storefront = home || path === "/browse" || path.startsWith("/items/");
       const account = path === "/login" || path === "/signup" || path === "/account" || path.startsWith("/account/");
       if (storefront || account || informationPaths.has(path)) {
         // Keep the room open and avoid broadcasting a link that never opens.

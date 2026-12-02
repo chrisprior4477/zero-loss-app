@@ -46,6 +46,8 @@ test("offline navigation keeps the shared demo open and preserves local controls
       }}>
         <Link href="/items/coffee-maker"><span>Open prize</span></Link>
         <Link href="/browse?sort=ending-soon#search-results">Ending Soon</Link>
+        <Link href="/">Home</Link>
+        <Link href="/" aria-label="ZeroLoss home"><span>ZeroLoss home</span></Link>
         <Link href="/account/wallet?view=history#balance">Wallet</Link>
         <Link href="/account/entries">My Activity</Link>
         <DemoAccountLinks onNavigate={() => {}} />
@@ -65,7 +67,7 @@ test("offline navigation keeps the shared demo open and preserves local controls
       fireEvent(target, event);
       return event;
     };
-    const routes = ["Open prize", "Ending Soon", "Wallet", "My Activity", "Sign in", "Sign up"];
+    const routes = ["Open prize", "Ending Soon", "Home", "ZeroLoss home", "Wallet", "My Activity", "Sign in", "Sign up"];
     for (const label of routes) expect(click(label).defaultPrevented).toBe(true);
     expect(observed).not.toHaveBeenCalled();
     for (const label of ["On this page", "New tab", "Download", "External", "How It Works"]) click(label);
@@ -77,7 +79,7 @@ test("offline navigation keeps the shared demo open and preserves local controls
     online.mockReturnValue(false);
     mounted.rerender(page(false));
     click("Sign in");
-    expect(observed).toHaveBeenCalledTimes(14);
+    expect(observed).toHaveBeenCalledTimes(16);
     expect(observed.mock.calls.every(([prevented]) => !prevented)).toBe(true);
   } finally {
     online.mockRestore();
