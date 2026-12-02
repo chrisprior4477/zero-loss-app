@@ -82,11 +82,41 @@ test("offline navigation keeps the shared demo open and preserves local controls
     for (const label of routes) click(label);
     online.mockReturnValue(false);
     mounted.rerender(page(false));
-    click("Sign in");
+    click("Open prize");
     expect(observed).toHaveBeenCalledTimes(16);
     expect(observed.mock.calls.every(([prevented]) => !prevented)).toBe(true);
   } finally {
     online.mockRestore();
     history.replaceState(originalState, "", original);
+  }
+});
+
+test("offline account links keep a standalone demo open without affecting regular visitors", () => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const reachedLink = vi.fn();
+  const page = (active: boolean) => <PersonalDemoSession active={active}>
+    <div onClick={event => { reachedLink(); event.preventDefault(); }}>
+      <DemoAccountLinks onNavigate={() => {}} />
+    </div>
+  </PersonalDemoSession>;
+  const clickAccountLinks = () => {
+    fireEvent.click(screen.getByRole("link", { name: "Sign in" }));
+    fireEvent.click(screen.getByRole("link", { name: "Sign up" }));
+  };
+  try {
+    const rendered = render(page(true));
+    clickAccountLinks();
+    expect(reachedLink).not.toHaveBeenCalled();
+
+    online.mockReturnValue(true);
+    clickAccountLinks();
+    expect(reachedLink).toHaveBeenCalledTimes(2);
+
+    online.mockReturnValue(false);
+    rendered.rerender(page(false));
+    clickAccountLinks();
+    expect(reachedLink).toHaveBeenCalledTimes(4);
+  } finally {
+    online.mockRestore();
   }
 });

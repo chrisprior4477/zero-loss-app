@@ -1017,6 +1017,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   }[panel || "menu"];
   const visibleError = panel === "approve" && pairingError && pairingError.request === demo?.pending ? pairingError.message : error;
   const decisionPending = ["opening", "invite-ended", "join", "entry", "end", "ended", "approve", "wait"].includes(panel);
+  const showConnectionPaused = connectionPaused && (watchingSharedDemo || hasDemoAccount);
   return (
     <div className={styles.dock} data-personal-demo-tools data-shared-demo={watchingSharedDemo || undefined}
       data-demo-wallet-starting={!signedIn && !hasDemoAccount && !busy || undefined}>
@@ -1061,7 +1062,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           aria-controls="personal-demo-panel"
         >
           <LinkIcon />
-          {!collapsed && <span>{watchingSharedDemo && connectionPaused ? "Connection paused" : demo?.guest ? "Shared demo" : "Demo"} · <b ref={digits}>{demo?.code ?? "…"}</b></span>}
+          {!collapsed && <span>{showConnectionPaused ? "Connection paused" : demo?.guest ? "Shared demo" : "Demo"} · <b ref={digits}>{demo?.code ?? "…"}</b></span>}
         </button>}
         {!panel && fundsNotice && <div role="status" className={styles.fundsNotice}>{fundsNotice}</div>}
         {panel && (
@@ -1121,7 +1122,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             </>}
             {panel === "menu" && demo && (
               <>
-                {watchingSharedDemo && connectionPaused ? <p role="status">Connection paused · Reconnecting</p> : demo.guest ? (
+                {showConnectionPaused ? <p role="status">Connection paused · Reconnecting</p> : demo.guest ? (
                   <p className={styles.status}>
                     You and your friend follow the same shopping pages and share this demo wallet.
                   </p>

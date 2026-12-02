@@ -18,9 +18,9 @@ const informationPaths = new Set([
 export function PersonalDemoSession({ active, children }: { active: boolean; children: ReactNode }) {
   const [guest, setGuest] = useState<boolean | null>(null);
   useEffect(() => {
-    function keepSharedDemoOpen(event: MouseEvent) {
+    function keepDemoOpen(event: MouseEvent) {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
-          !(event.target instanceof Element) || !isSharedDemoOffline()) return;
+          !(event.target instanceof Element) || navigator.onLine) return;
 
       const link = event.target.closest<HTMLAnchorElement>("a[href]");
       if (!link || link.origin !== location.origin || (link.target && link.target.toLowerCase() !== "_self") ||
@@ -29,17 +29,18 @@ export function PersonalDemoSession({ active, children }: { active: boolean; chi
       const path = link.pathname;
       const home = path === "/" && !link.search && !link.hash;
       const storefront = home || path === "/browse" || path.startsWith("/items/");
-      const account = path === "/login" || path === "/signup" || path === "/account" || path.startsWith("/account/");
-      if (storefront || account || informationPaths.has(path)) {
-        // Keep the room open and avoid broadcasting a link that never opens.
+      const auth = path === "/login" || path === "/signup";
+      const account = path === "/account" || path.startsWith("/account/");
+      if ((active && auth) || (isSharedDemoOffline() && (storefront || auth || account || informationPaths.has(path)))) {
+        // Leave the current demo open until its destination can load.
         event.preventDefault();
         event.stopPropagation();
       }
     }
 
-    window.addEventListener("click", keepSharedDemoOpen, true);
-    return () => window.removeEventListener("click", keepSharedDemoOpen, true);
-  }, []);
+    window.addEventListener("click", keepDemoOpen, true);
+    return () => window.removeEventListener("click", keepDemoOpen, true);
+  }, [active]);
   return <Context.Provider value={active}>
     <GuestContext.Provider value={{ guest, setGuest }}>{children}</GuestContext.Provider>
   </Context.Provider>;
