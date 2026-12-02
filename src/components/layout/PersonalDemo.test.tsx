@@ -2040,6 +2040,53 @@ test.each(["saved ticket", "funding card"])("a private %s review can reopen and 
   } finally { vi.useRealTimers(); }
 });
 
+test.each(["tap", "Escape", "Enter"])("closing the wallet search with %s follows the companion’s latest page", async gesture => {
+  const wallet = "/account/wallet?view=history#transactions";
+  const first: DemoView = { seq: 8, source: "friend", surface: "page", url: wallet, mark: "", x: 500, y: 500 };
+  const next = { ...first, seq: 9, url: "/browse?q=Nintendo#search-results" };
+  const send = vi.fn().mockResolvedValue(null);
+  const page = (view: DemoView) => <>
+    <form role="search" aria-label="Search wallet transactions">
+      <input aria-label="Search transactions" type="search" defaultValue="Walmart" />
+      <button type="button" aria-label="Close transaction search">×</button>
+    </form>
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={view} />
+  </>;
+  history.replaceState({}, "", wallet);
+  vi.useFakeTimers();
+  const capture = vi.spyOn(document, "addEventListener");
+  function trusted(type: string, target: Element, values = {}) {
+    const listener = capture.mock.calls.find(([name, , options]) => name === type && options === true)?.[1];
+    if (typeof listener !== "function") throw Error("Expected document listener for " + type);
+    listener.call(document, { type, isTrusted: true, target, ...values } as unknown as Event);
+  }
+  try {
+    const tick = () => act(() => vi.advanceTimersByTimeAsync(350));
+    const mounted = render(page(first));
+    await tick();
+    const field = screen.getByRole("searchbox", { name: "Search transactions" });
+    field.focus();
+    trusted("input", field);
+    mounted.rerender(page(next));
+    await tick();
+    expect(router.push).not.toHaveBeenCalled();
+
+    if (gesture === "Escape") trusted("keydown", field, { key: "Escape" });
+    else {
+      const close = screen.getByRole("button", { name: "Close transaction search" });
+      close.focus();
+      if (gesture === "Enter") trusted("keydown", close, { key: "Enter" });
+      trusted("click", close, { button: 0 });
+    }
+    await tick();
+    expect(send).not.toHaveBeenCalled();
+    expect(router.push).toHaveBeenCalledWith(next.url);
+  } finally {
+    capture.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 test.each(["tap", "Enter"])("closing a saved-ticket review opened by %s resumes the page held during entry edits", async gesture => {
   const ticket = "/account/entries/ent_" + "1".repeat(32);
   const overview = ticket + "?filter=active#entry-details-intro";

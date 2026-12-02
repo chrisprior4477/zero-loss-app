@@ -107,6 +107,8 @@ const privateDialog = "dialog[open]:is([data-demo-private-share],[data-demo-priv
 const walletPicker = '[data-demo-wallet-picker="choices"]';
 const fundingReviewTrigger = "[data-demo-funding-review-trigger]";
 const entryReviewTrigger = "[data-demo-entry-review-trigger]";
+const ledgerSearch = 'form[aria-label="Search wallet transactions"]';
+const ledgerSearchClose = 'button[aria-label="Close transaction search"]';
 function localReview() {
   return Boolean(document.querySelector(privateDialog + ',dialog[open][aria-labelledby="confirm-funding-title"],[data-demo-review],[data-demo-card-draft="true"],[data-demo-postcard-draft="true"]'));
 }
@@ -634,6 +636,11 @@ export function SharedDemoView({
         return;
       const el = event.target.closest<HTMLElement>(targets);
       if (!el) return;
+      if (el.matches(ledgerSearchClose)) {
+        // Closing the local editor leaves the companion's destination queued.
+        editingField = null;
+        return;
+      }
       if (el.matches('button[aria-label="Close browse options"]') && waitingBehindBrowsePicker()) return;
       // Reviewing a draft should not pull a companion back from their new page.
       if (el.matches(fundingReviewTrigger) && waitingForPageOutsideWallet()) return;
@@ -846,6 +853,12 @@ export function SharedDemoView({
     }
     function key(event: KeyboardEvent) {
       if (event.target instanceof Element && event.target.closest("[data-personal-demo-tools],[data-demo-wallet-picker]")) return;
+      if (event.isTrusted && event.target instanceof Element &&
+          (event.key === "Escape" && event.target.closest(ledgerSearch) ||
+           event.key === "Enter" && event.target.closest(ledgerSearchClose))) {
+        editingField = null;
+        return;
+      }
       if (event.isTrusted && event.key === "Enter" && event.target instanceof Element &&
           event.target.closest(entryReviewTrigger) && holdPageForEntryReview()) return;
       if (event.key === "Enter" && event.target instanceof Element &&
