@@ -92,6 +92,7 @@ export async function POST(request: NextRequest) {
       guest: data.guest,
       guests: data.guests,
       sharing: data.sharing,
+      sharingId: data.sharingId,
       paired: data.paired,
       pending: data.pending,
       waiting: data.waiting,

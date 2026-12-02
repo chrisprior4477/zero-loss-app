@@ -67,6 +67,48 @@ test("a recovered connection clears its error and a paired owner's completed sha
   expect(screen.getByRole("button", { name: /Share my demo with a friend/ })).toBeTruthy();
 });
 
+test.each(["review", "confirm", "clipboard"])("replacing an invitation in another tab keeps the new guest connected during %s", async journey => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let sharingId = "initial";
+  const submitted: string[] = [];
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const { action, value } = JSON.parse(String(init.body));
+    if (action === "revoke") {
+      submitted.push(value);
+      sharingId = "renewed";
+    }
+    return Response.json({ code: "4827", guest: false, guests: 1, sharing: true, sharingId, balance: 0,
+      token: action === "share" ? "a".repeat(64) + "." + "b".repeat(64) : undefined,
+      sharedCode: action === "inspect" ? "4827" : undefined });
+  });
+  render(<PersonalDemo hasDemoAccount />);
+  if (journey === "clipboard") {
+    fireEvent.click(await screen.findByRole("button", { name: "Try together" }));
+    fireEvent.click(screen.getByRole("button", { name: /Copy demo link/ }));
+    await screen.findByRole("textbox", { name: "Link to copy" });
+  } else {
+    fireEvent.click(await screen.findByRole("button", { name: /Demo · 4827/ }));
+    fireEvent.click(screen.getByRole("button", { name: "End guest sharing" }));
+    expect(await screen.findByRole("button", { name: "End sharing" })).toBeTruthy();
+  }
+  if (journey === "confirm") fireEvent.click(screen.getByRole("button", { name: "End sharing" }));
+  else {
+    sharingId = "renewed";
+    fireEvent(window, new Event("focus"));
+  }
+  if (journey === "clipboard") {
+    await screen.findByText(/Your copied demo link has expired/);
+    expect(screen.queryByRole("textbox", { name: "Link to copy" })).toBeNull();
+  } else {
+    await screen.findByText("Your earlier link ended. Your new sharing link is active.");
+    expect(screen.getByRole("button", { name: "End guest sharing" })).toBeTruthy();
+  }
+  expect(submitted).toEqual(journey === "confirm" ? ["initial"] : []);
+  const closed = nextHistoryReturn();
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+  await act(() => closed);
+});
+
 test.each([false, true])("an acknowledged removal closes the old notice even when its response is lost or another tab dismissed it (lost reply %s)", async lostReply => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   let acknowledged = false;

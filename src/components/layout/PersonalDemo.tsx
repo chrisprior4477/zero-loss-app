@@ -30,6 +30,7 @@ type Demo = {
   guests: number;
   paired: boolean;
   sharing: boolean;
+  sharingId?: string | null;
   pending: string | null;
   waiting: boolean;
   waitingId?: string;
@@ -247,6 +248,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const cancelAttempt = useRef<string | undefined>(undefined);
   const [retryPending, setRetryPending] = useState(false);
   const setupErrorDismissed = useRef(false);
+  const reviewedSharing = useRef<string | null>(null);
   const dismissedNotice = useRef<{ receipt: string; retry: boolean } | null>(null);
   const acknowledgeDismissal = useCallback((receipt: string) => {
     const dismissal = { receipt, retry: false };
@@ -402,7 +404,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       const leftInAnotherTab = action === "state" && previous?.guest && !data.guest && previous.code !== data.code && !ended;
       const returning = action === "home" || (action === "leave" && previous?.guest) || leftInAnotherTab;
       const detachOldWallet = returning || ended || walletChanged;
-      if (previous?.code === data.code && previous.sharing && !data.sharing && action === "state")
+      if (previous?.code === data.code && previous.sharing && (!data.sharing || previous.sharingId !== data.sharingId) && action === "state")
         setCopied(last => last?.personal ? { personal: true, manual: null, expired: true } : last);
       // A host can visit another wallet while their own guests keep shopping.
       // Rejoin the guests' page even if the other host ended the visit.
@@ -603,10 +605,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         (message === deviceConnectedMessage || message === sharedDeviceMessage(data.code))) {
       setMessage("Your devices are no longer connected.");
     }
-    if (panel === "end" && !data.sharing) {
+    if (panel === "end" && (!data.sharing || previous.sharingId !== data.sharingId)) {
       setPanel("menu");
       setError("");
-      setMessage("Guest sharing ended.");
+      setMessage(data.sharing ? "Your earlier link ended. Your new sharing link is active." : "Guest sharing ended.");
     } else if (panel === "ended" && previous.notice?.kind === "ended" && !data.notice) {
       if (document.activeElement?.closest("#personal-demo-panel")) chip.current?.focus({ preventScroll: true });
       setPanel("");
@@ -894,7 +896,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       if (action === "cancel" && data.waiting) setPanel("wait");
       else if (action !== "deny" || next !== undefined) setPanel(next ?? "menu");
       update(data, action, panel === "join" && (action === "leave" || action === "home"));
-      if (action === "revoke") setMessage("Guest sharing ended.");
+      if (action === "revoke") setMessage(data.sharing ? "Your earlier link ended. Your new sharing link is active." : "Guest sharing ended.");
       if (action === "leave")
         setMessage(
           demo?.guest ? "You left the shared wallet. Your own demo is ready · " + data.code + "." : "Your own demo is ready.",
@@ -927,6 +929,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     }
   };
   const open = (next: Panel) => {
+    if (next === "end") reviewedSharing.current = demo?.sharingId ?? null;
     setError("");
     setMessage("");
     setCopied(null);
@@ -1377,7 +1380,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
               <>
                 <p>Your own devices stay connected. {demo && demo.guests > 1 ? "Each guest can continue in their own demo." : "Your guest can continue in their own demo."}</p>
                 <div className={styles.row}>
-                  <button disabled={busy} onClick={() => void act("revoke")}>
+                  <button disabled={busy} onClick={() => void act("revoke", reviewedSharing.current ?? "expired")}>
                     End sharing
                   </button>
                   <button disabled={busy} onClick={() => open("menu")}>Keep sharing</button>

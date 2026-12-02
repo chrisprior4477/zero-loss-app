@@ -16,7 +16,8 @@ begin
  c:=public.personal_demo_device(desktop_device,'start','',desktop_device);
  assert a->>'code'<>b->>'code' and a->>'subject'<>c->>'subject';
  assert public.personal_demo_device(owner_device,'start','',owner_device)->>'subject'=a->>'subject';
- perform public.personal_demo_device(owner_device,'share',link);
+ a:=public.personal_demo_device(owner_device,'share',link);
+ assert a->>'sharingId' is not null and a->>'sharingId'<>link;
  assert public.personal_demo_device(friend_device,'inspect',link)->>'sharedCode'=a->>'code';
  assert public.personal_demo_device(friend_device,'join',link)->>'subject'=a->>'subject';
  begin perform public.personal_demo_device(friend_device,'revoke'); raise exception 'Guest became an owner';
@@ -34,9 +35,13 @@ begin
  assert public.personal_demo_device(desktop_device,'session')->>'subject'=a->>'subject';
  first_notice:=public.personal_demo_device(friend_device,'state')->'notice';
  assert first_notice->>'id' is not null;
- perform public.personal_demo_device(owner_device,'share',link);
+ link:=encode(sha256(gen_random_uuid()::text::bytea),'hex');
+ c:=public.personal_demo_device(owner_device,'share',link);
+ assert c->>'sharingId'<>a->>'sharingId';
  perform public.personal_demo_device(friend_device,'join',link);
- perform public.personal_demo_device(owner_device,'revoke');
+ assert public.personal_demo_device(owner_device,'revoke',a->>'sharingId')->>'sharing'='true';
+ assert public.personal_demo_device(friend_device,'state')->>'guest'='true';
+ assert public.personal_demo_device(owner_device,'revoke',c->>'sharingId')->>'sharing'='false';
  second_notice:=public.personal_demo_device(friend_device,'state')->'notice';
  assert first_notice->>'id'<>second_notice->>'id';
  assert public.personal_demo_device(friend_device,'ack',first_notice::text)->'notice'=second_notice;
