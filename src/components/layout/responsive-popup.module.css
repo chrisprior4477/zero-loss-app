@@ -27,6 +27,11 @@ dialog.dialog.dialog::backdrop {
   box-shadow:0 18px 55px #09294b60,0 0 0 100vmax #09294b66;
 }
 
+/* Let an opened demo panel take priority over an automatic install suggestion. */
+:global(body:has([data-personal-demo-tools] #personal-demo-panel)) .installSuggestion {
+  display:none;
+}
+
 .overlay.overlay {
   --popup-max-height:calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   position:fixed;
@@ -64,6 +69,10 @@ dialog.dialog.dialog::backdrop {
   .notice.notice {
     top:var(--popup-top);
     transform:translateX(-50%);
+  }
+
+  :global(body:has([data-personal-demo-tools] button[aria-controls="personal-demo-panel"])) .installSuggestion {
+    --popup-top:max(24px,calc(var(--site-header-height,60px) + 3rem));
   }
 
   .overlay.overlay {

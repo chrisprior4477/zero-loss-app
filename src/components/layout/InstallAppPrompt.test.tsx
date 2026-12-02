@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { INSTALL_APP_REQUEST_EVENT, InstallAppPrompt } from "./InstallAppPrompt";
 import { PersonalDemoSession, usePersonalDemoGuest } from "./PersonalDemoSession";
+import popupStyles from "./responsive-popup.module.css";
 
 beforeEach(() => {
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
@@ -93,6 +94,27 @@ test("a shared guest can request installation without receiving an automatic int
   expect(screen.queryByLabelText("Install Zero Loss")).toBeNull();
   fireEvent(window, new Event(INSTALL_APP_REQUEST_EVENT));
   expect(screen.getByLabelText("Install Zero Loss")).toBeTruthy();
+});
+
+test("keyboard activation of the automatic Safari suggestion moves focus into the install instructions", () => {
+  vi.useFakeTimers();
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone AppleWebKit Safari");
+  render(<><button>Browse prizes</button><InstallAppPrompt /></>);
+  act(() => { vi.runOnlyPendingTimers(); });
+  fireEvent.click(screen.getByRole("button", { name: "Browse prizes" }));
+  const notice = screen.getByLabelText("Install Zero Loss");
+  expect(notice.classList.contains(popupStyles.installSuggestion)).toBe(true);
+  const install = screen.getByRole("button", { name: "Install" });
+  install.focus();
+  fireEvent.click(install);
+  act(() => { vi.runOnlyPendingTimers(); });
+
+  expect(screen.getByText(/Add to Home Screen/)).toBeTruthy();
+  const close = screen.getByRole("button", { name: "Dismiss install suggestion" });
+  expect(document.activeElement).toBe(close);
+  expect(notice.classList.contains(popupStyles.installSuggestion)).toBe(false);
+  fireEvent.keyDown(close, { key: "Escape" });
+  expect(screen.queryByLabelText("Install Zero Loss")).toBeNull();
 });
 
 test("manual install instructions move focus and Escape returns it to the opener", () => {
