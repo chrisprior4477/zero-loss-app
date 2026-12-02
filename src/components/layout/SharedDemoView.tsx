@@ -31,6 +31,7 @@ import {
   type ViewMessage,
 } from "@/lib/personal-demo/shared-view";
 import { rememberHomeCrewPick, rememberResultOrigin } from "@/lib/catalog/viewed-product";
+import { popularRewardsReturnHref } from "@/lib/catalog/popular-rewards";
 import { productBrowseReturnHref } from "@/lib/catalog/product-return";
 import { PRODUCT_SHARE_EVENT } from "@/lib/sharing/product-share";
 import { savedShareHref } from "@/lib/sharing/saved-shares";
@@ -283,6 +284,31 @@ function reachedShoppingLink(links: string[] | undefined, current: string) {
 function receiptReturnOrigin(page: URL) {
   const key = page.pathname === "/account/wallet" && page.searchParams.has("rewardId") ? "rewardBrowse" : "browse";
   return receiptShoppingOrigin(page.searchParams.get(key));
+}
+
+function rememberFollowedProduct(product: URL) {
+  if (location.pathname === "/") {
+    const brand = /^\/rewards\/([a-z0-9-]+)$/.exec(product.pathname)?.[1];
+    if (brand && (!location.hash || location.hash === "#popular-rewards") &&
+        document.querySelector(`#popular-rewards a[href="/rewards/${brand}"]`)) {
+      replaceHistoryUrl(popularRewardsReturnHref(brand));
+    } else rememberHomeCrewPick(product);
+    return;
+  }
+  if (location.pathname !== "/browse" && !location.pathname.startsWith("/rewards/")) return;
+  if (!product.pathname.startsWith("/items/")) return;
+  const from = product.searchParams.get("from");
+  const id = "prize-" + product.pathname.slice("/items/".length);
+  if (!from?.endsWith("#" + id) || location.hash === "#" + id) return;
+  const card = document.getElementById(id);
+  const link = card instanceof HTMLAnchorElement ? card : card?.querySelector<HTMLAnchorElement>('a[href^="/items/"]');
+  // After reconnecting, a companion can receive the product without seeing the
+  // preceding card tap. Bookmark only a matching link in their current list.
+  const source = sharedDestination(from);
+  if (source && link?.origin === location.origin && link.pathname === product.pathname &&
+      sharedDestination(new URL(link.href).searchParams.get("from") ?? "") === source) {
+    replaceHistoryUrl("#" + id);
+  }
 }
 
 function restoreMissingPrize(handoff: NavigationHandoff, url: string) {
@@ -1446,7 +1472,7 @@ export function SharedDemoView({
           } else if (panel !== "page" || destination.pathname + destination.search === location.pathname + location.search) {
             router.replace(target.url);
           } else {
-            rememberHomeCrewPick(destination);
+            rememberFollowedProduct(destination);
             router.push(target.url);
           }
         } else if (Date.now() - navigateStarted > 8000) {

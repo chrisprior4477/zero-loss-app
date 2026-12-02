@@ -2035,6 +2035,35 @@ test.each([false, true])("an older presenter's weekly receipt opens on the match
   await waitFor(() => expect(router.push).toHaveBeenCalledWith(sharedDestination("/account/wallet?" + shopping + "&" + receipt)));
 });
 
+test.each([
+  ["/browse?q=gift+card", "/browse?q=gift+card", true],
+  ["/rewards/amazon", "/rewards/amazon", true],
+  ["/browse?maxValue=50", "/browse?q=gift+card", false],
+] as const)("following a prize from %s keeps the Back bookmark only for its matching list %s", async (local, presenter, matching) => {
+  const slug = "amazon-50-gift-card";
+  const anchor = "prize-" + slug;
+  const product = (list: string) => "/items/" + slug + "?from=" + encodeURIComponent(list + "#" + anchor);
+  history.replaceState({ saved: 1 }, "", local + "#prize-previous");
+  const historySize = history.length;
+  const view: DemoView = { seq: 12, source: "friend", surface: "page", url: sharedDestination(product(presenter))!, mark: "", x: 500, y: 500 };
+  render(<>{local.startsWith("/rewards/") ? <a id={anchor} href={product(local)}>Select $50</a>
+    : <article id={anchor}><a href={product(local)}>Select $50</a></article>}
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={vi.fn()} view={view} /></>);
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith(view.url));
+  expect(location.hash).toBe(matching ? "#" + anchor : "#prize-previous");
+  expect(history.state.saved).toBe(1);
+  expect(history.length).toBe(historySize);
+});
+
+test.each(["/", "/?reward-brand=amazon#popular-rewards"])("following a retailer from %s bookmarks the selected homepage brand", async home => {
+  history.replaceState({}, "", home);
+  const view: DemoView = { seq: 12, source: "friend", surface: "page", url: "/rewards/petsmart", mark: "", x: 500, y: 500 };
+  render(<><section id="popular-rewards"><Link href="/rewards/petsmart">PetSmart</Link></section>
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={vi.fn()} view={view} /></>);
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith(view.url));
+  expect(location.search + location.hash).toBe("?reward-brand=petsmart#popular-rewards");
+});
+
 test("a rapid receipt selection uses the visible week while its navigation is still pending", () => {
   const wallet = "/account/wallet?view=history";
   const key = "purchase_fund_22222222-2222-4222-8222-222222222222";
