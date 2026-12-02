@@ -13,19 +13,25 @@ function openMobileCards() {
   fireEvent.click(screen.getByRole("button", { name: "Manage saved cards", expanded: false }));
 }
 
-test("opening a phone receipt preserves its week, but an exact receipt outside that week stays reachable", () => {
+test.each(["phone", "desktop"])("a selected week's credit and receipt keep their return week on %s", viewport => {
+  vi.stubGlobal("matchMedia", () => ({ matches: viewport === "desktop" }));
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-29T18:00:00Z"));
   try {
     const rows = ["2026-11-26", "2026-11-18"].map((day, i) => ({
       id: "receipt-" + i, amount: 200, currency: "USD" as const, status: "succeeded" as const,
       reconciliation: "reconciled" as const, created_at: day + "T16:00:00Z", postedAt: day + "T16:00:00Z", idempotencyKey: "request-" + i,
+      ledgerId: "11111111-1111-4111-8111-11111111111" + i,
     }));
     const { rerender } = render(<DemoFundingRequests requests={rows} sharedWeek="2026-11-23" focusRequest="request-0" />);
     expect(screen.getByRole("heading", { name: /Payment deposits ·/ })).toBeTruthy();
+    const selected = document.getElementById("deposit-row-receipt-0")!;
+    for (const action of ["a[data-deposit-credit]", "a[data-deposit-receipt]"]) {
+      expect(selected.querySelector(action)?.getAttribute("href")).toContain("depositWeek=2026-11-23");
+    }
     rerender(<DemoFundingRequests requests={rows} sharedWeek="2026-11-23" focusRequest="request-1" />);
     expect(screen.getByRole("heading", { name: "Payment deposits" })).toBeTruthy();
-  } finally { vi.useRealTimers(); }
+  } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
 });
 
 const refreshCards: DemoCard[] = [

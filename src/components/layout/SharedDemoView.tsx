@@ -1325,7 +1325,7 @@ export function SharedDemoView({
           const week = address.searchParams.get("weeklyDeposit");
           if (week && address.pathname === "/account/wallet" && address.hash === "#weekly-deposit-heading" &&
               !window.matchMedia("(min-width: 1024px)").matches && !address.searchParams.has("transaction")) {
-            const row = sharedDestination(mobileWeeklyReceiptPath(week, address.searchParams.get("depositWeek")));
+            const row = sharedDestination(mobileWeeklyReceiptPath(week, address.searchParams.get("depositWeek"), address.href));
             if (row) target = { ...remote, url: row };
           }
           navigating = "";

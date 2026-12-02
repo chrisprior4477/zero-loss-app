@@ -93,10 +93,12 @@ function sharedShoppingReturn(value: string) {
   return isPublicShoppingOrigin(value) ? sharedDestination(value) : null;
 }
 
-export function mobileWeeklyReceiptPath(key: string, week?: string | null) {
-  const params = new URLSearchParams({ view: "history", panel: "deposits", depositRow: key });
-  if (week && /^\d{4}-\d{2}-\d{2}$/.test(week)) params.set("depositWeek", week);
-  return "/account/wallet?" + params + "#payment-deposits";
+export function mobileWeeklyReceiptPath(key: string, week?: string | null, walletHref = "/account/wallet") {
+  const source = new URL(walletHref, origin);
+  const url = walletDepositSelection(source.pathname === "/account/wallet" ? source.href : "/account/wallet", "deposits", key);
+  if (week && /^\d{4}-\d{2}-\d{2}$/.test(week)) url.searchParams.set("depositWeek", week);
+  else url.searchParams.delete("depositWeek");
+  return url.pathname + url.search + url.hash;
 }
 
 /** Choosing a receipt or week leaves the previously selected credit, while

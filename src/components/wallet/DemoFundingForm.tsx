@@ -1004,7 +1004,7 @@ export function DemoFundingRequests({ walletId, requests, shoppingHref = "/", sh
   const visibleRequests = includeArchived ? requests : requests?.filter(request => !hidden.has(request.id));
   const needsCheck = (request: DemoFundingRequest) => request.reconciliation !== "reconciled" && !hidden.has(request.id);
   const depositsToCheck = visibleRequests?.filter(needsCheck) ?? [];
-  const week = !desktop && sharedWeek && visibleRequests ? getDepositWeeks(visibleRequests, new Date().toISOString(), timeZone)?.weeks.find(row =>
+  const week = sharedWeek && visibleRequests ? getDepositWeeks(visibleRequests, new Date().toISOString(), timeZone)?.weeks.find(row =>
     new Date(row.start).toISOString().slice(0, 10) === sharedWeek &&
     (!focusRequest || row.receipts.some(request => request.idempotencyKey === focusRequest))) : undefined;
   const displayRequests = week ? week.receipts : visibleRequests?.filter(request => !needsCheck(request));

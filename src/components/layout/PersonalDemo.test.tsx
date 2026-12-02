@@ -2024,14 +2024,15 @@ test.each([
 
 test.each([false, true])("an older presenter's weekly receipt opens on the matching screen (desktop %s)", async desktop => {
   const id = "22222222-2222-4222-8222-222222222222", key = "purchase_fund_" + id;
-  const url = "/account/wallet?transaction=" + id + "&view=history&weeklyDeposit=" + key + "#weekly-deposit-heading";
+  const shopping = "browse=%2Fbrowse%3Fq%3DSony&from=sony-wh-1000xm5-headphones";
+  const url = "/account/wallet?" + shopping + "&transaction=" + id + "&view=history&weeklyDeposit=" + key + "#weekly-deposit-heading";
   history.replaceState({}, "", "/browse");
   vi.stubGlobal("matchMedia", () => ({ matches: desktop }));
   const view: DemoView = { seq: 12, source: "friend", surface: "page", url, mark: "", x: 500, y: 500 };
   render(<SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={vi.fn()} view={view} />);
-  const destination = desktop ? "/account/wallet?view=history&weeklyDeposit=" + key + "#weekly-deposit-heading"
-    : "/account/wallet?depositRow=" + key + "&panel=deposits&view=history#payment-deposits";
-  await waitFor(() => expect(router.push).toHaveBeenCalledWith(destination));
+  const receipt = desktop ? "view=history&weeklyDeposit=" + key + "#weekly-deposit-heading"
+    : "depositRow=" + key + "&panel=deposits&view=history#payment-deposits";
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith(sharedDestination("/account/wallet?" + shopping + "&" + receipt)));
 });
 
 test("the owner reopening their own personal link follows the guest's current shopping page", async () => {

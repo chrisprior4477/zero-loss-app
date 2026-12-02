@@ -53,12 +53,13 @@ export function WeeklyDeposits(props: ChartProps) {
 
 function MobileReceiptReturn({ requestKey, week }: { requestKey?: string; week?: string }) {
   const router = useRouter();
-  const href = requestKey ? mobileWeeklyReceiptPath(requestKey, week) : null;
+  const href = requestKey ? mobileWeeklyReceiptPath(requestKey, week, window.location.href) : null;
   useEffect(() => {
     function restore() {
       if (location.pathname !== "/account/wallet") return;
       const stored = window.history.state?.weeklyDepositReceipt;
-      const destination = href ?? (typeof stored === "string" && location.hash === "#weekly-deposit-heading" ? mobileWeeklyReceiptPath(stored, week) : null);
+      const key = requestKey ?? (typeof stored === "string" && location.hash === "#weekly-deposit-heading" ? stored : null);
+      const destination = key ? mobileWeeklyReceiptPath(key, week, location.href) : null;
       if (destination) router.replace(destination, { scroll: false });
       else if (location.hash === "#weekly-deposit-heading") {
         // The mobile receipts are already mounted. Use their normal hash landing.
@@ -77,7 +78,7 @@ function MobileReceiptReturn({ requestKey, week }: { requestKey?: string; week?:
       window.removeEventListener("popstate", restore);
       window.removeEventListener("pageshow", restore);
     };
-  }, [href, router, week]);
+  }, [requestKey, router, week]);
   return href ? <p id="weekly-deposit-heading"><Link href={href}>Open this receipt in Payment deposits</Link></p> : null;
 }
 
