@@ -1965,6 +1965,61 @@ test.each(["saved ticket", "funding card"])("a private %s review can reopen and 
   } finally { vi.useRealTimers(); }
 });
 
+test.each(["tap", "Enter"])("closing a saved-ticket review opened by %s resumes the page held during entry edits", async gesture => {
+  const ticket = "/account/entries/ent_" + "1".repeat(32);
+  const overview = ticket + "?filter=active#entry-details-intro";
+  const review = ticket + "?filter=active&quantity=2&review=entry#additional-entry-checkout";
+  const first: DemoView = { seq: 8, source: "friend", surface: "page", url: overview, mark: "", x: 500, y: 500 };
+  const shopping = { ...first, seq: 9, url: "/browse?q=Ryobi#search-results" };
+  const send = vi.fn().mockResolvedValue(null);
+  const page = (view: DemoView, reviewing = false) => <>
+    <input aria-label="Number of additional entries" defaultValue="2" />
+    {reviewing
+      ? <div data-demo-review data-demo-private-entry-quote />
+      : <button type="button" data-demo-entry-review-trigger>Add 2 more entries</button>}
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={view} />
+  </>;
+  history.replaceState({}, "", overview);
+  vi.useFakeTimers();
+  const capture = vi.spyOn(document, "addEventListener");
+  function trusted(type: string, target: Element, values = {}) {
+    const listener = capture.mock.calls.find(([name, , options]) => name === type && options === true)?.[1];
+    if (typeof listener !== "function") throw Error("Expected document listener for " + type);
+    listener.call(document, { type, isTrusted: true, target, ...values } as unknown as Event);
+  }
+  try {
+    const tick = () => act(() => vi.advanceTimersByTimeAsync(350));
+    const mounted = render(page(first));
+    await tick();
+    const field = screen.getByRole("textbox", { name: "Number of additional entries" });
+    field.focus();
+    trusted("input", field);
+    mounted.rerender(page(shopping));
+    await tick();
+    expect(router.push).not.toHaveBeenCalled();
+
+    const open = screen.getByRole("button", { name: "Add 2 more entries" });
+    open.focus();
+    if (gesture === "Enter") trusted("keydown", open, { key: "Enter" });
+    trusted("click", open, { button: 0 });
+    history.pushState({}, "", review);
+    mounted.rerender(page(shopping, true));
+    await tick();
+    expect(router.push).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+
+    history.replaceState({}, "", overview);
+    fireEvent(window, new PopStateEvent("popstate"));
+    mounted.rerender(page(shopping));
+    await tick();
+    expect(router.push).toHaveBeenCalledWith(shopping.url);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    capture.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 test.each([false, true])("the wallet picker holds another page until the shopper leaves or commits an amount (commit %s)", async commit => {
   const url = "/account/wallet?view=history#add-funds";
   const prize = "/items/sony-headphones";

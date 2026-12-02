@@ -518,7 +518,7 @@ export function EntryPageActions({ itemTitle, itemImage, slug, entryId, ownerId,
             {invalidQuantity !== null ? <span id="additional-entry-quantity-error" role="status">Enter a whole number of tickets.</span> : null}
             {typedLimit === quantity && typedLimit === maxQuantity ? <span role="status">Only {typedLimit} more {typedLimit === 1 ? "entry is" : "entries are"} available. Your quantity was adjusted.</span> : null}
           </div> : null}
-          {!checkoutOpen && reviewing ? <button ref={reviewControl} type="button" className={styles.primaryLink} onClick={openReview} disabled={invalidQuantity !== null}>Add {quantity === 1 ? "more entries" : `${quantity} more entries`} to {shortPrizeName(slug, itemTitle)}</button> : null}
+          {!checkoutOpen && reviewing ? <button ref={reviewControl} type="button" data-demo-entry-review-trigger className={styles.primaryLink} onClick={openReview} disabled={invalidQuantity !== null}>Add {quantity === 1 ? "more entries" : `${quantity} more entries`} to {shortPrizeName(slug, itemTitle)}</button> : null}
           {checkoutOpen ? <div data-demo-review={(reviewing && localReview) || busy || uncertain || undefined}
             data-demo-private-entry-quote={reviewing && localReview && !busy && !uncertain || undefined}
             data-demo-local-undo={receipt?.status === "cancelled" && receipt.requestId === localUndoId || undefined}
