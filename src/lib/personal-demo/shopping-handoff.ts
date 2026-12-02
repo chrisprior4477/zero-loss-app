@@ -14,13 +14,17 @@ type ShoppingHandoff = {
 
 // Keep the first shared destination in this tab while the new wallet shell mounts.
 let pending: ShoppingHandoff | null = null;
-const authExitKey = "zl-private-demo-shopping-exit";
-type AuthShoppingExit = { walletId: string; destination: string; expires: number };
-let authExit: AuthShoppingExit | null = null;
-let checkedAuthArrival: PerformanceNavigationTiming | undefined;
+const privateExitKey = "zl-private-demo-shopping-exit";
+type PrivateShoppingExit = { walletId: string; destination: string; expires: number };
+let privateExit: PrivateShoppingExit | null = null;
+let checkedPrivateArrival: PerformanceNavigationTiming | undefined;
 
 export function isDemoAuthPage(path: string) {
   return /^\/(login|signup|auth|reset-password|forgot-password)(\/|$)/.test(path);
+}
+
+export function isPrivateShoppingPage(path: string) {
+  return isDemoAuthPage(path) || path === "/contact/product-request" || path === "/support";
 }
 
 function activeHandoff() {
@@ -28,60 +32,69 @@ function activeHandoff() {
   return pending;
 }
 
-export function chosenHeaderDestination(event: MouseEvent) {
+function chosenShoppingDestination(event: MouseEvent, selector: string) {
   if (!navigator.onLine || event.defaultPrevented || !event.isTrusted || event.button !== 0 ||
       event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !(event.target instanceof Element)) return null;
   const link = event.target.closest<HTMLAnchorElement>("a[href]");
-  if (!link?.matches(headerHandoffLinks) || link.origin !== location.origin || link.hasAttribute("download") ||
+  if (!link?.matches(selector) || link.origin !== location.origin || link.hasAttribute("download") ||
       (link.target && link.target.toLowerCase() !== "_self")) return null;
   return sharedDestination(link.pathname + link.search + link.hash);
+}
+
+export function chosenPrivateShoppingDestination(event: MouseEvent) {
+  let links = headerHandoffLinks;
+  if (location.pathname === "/contact/product-request") links += ", #product-request > a[href]";
+  if (location.pathname === "/support") links += ', #report-problem a[href], nav[aria-label="Support navigation"] a[href]';
+  return chosenShoppingDestination(event, links);
 }
 
 function recordHeaderChoice(event: MouseEvent) {
   const handoff = activeHandoff();
   if (!handoff) return;
-  const destination = chosenHeaderDestination(event);
+  const destination = chosenShoppingDestination(event, headerHandoffLinks);
   if (destination) handoff.destination = destination;
 }
 
-export function rememberAuthShoppingExit(walletId: string, href: string | null) {
-  if (!href || !navigator.onLine || !isDemoAuthPage(location.pathname)) return;
+export function rememberPrivateShoppingExit(walletId: string, href: string | null) {
+  if (!href || !navigator.onLine || !isPrivateShoppingPage(location.pathname)) return;
   const destination = sharedDestination(href);
   if (!destination) return;
-  authExit = { walletId, destination, expires: Date.now() + 15_000 };
+  privateExit = { walletId, destination, expires: Date.now() + 15_000 };
   // A native search submission can load a new document. Only its public destination travels.
-  try { sessionStorage.setItem(authExitKey, JSON.stringify(authExit)); } catch {}
+  try { sessionStorage.setItem(privateExitKey, JSON.stringify(privateExit)); } catch {}
 }
 
-export function clearAuthShoppingExit() {
-  authExit = null;
-  try { sessionStorage.removeItem(authExitKey); } catch {}
+export function clearPrivateShoppingExit() {
+  privateExit = null;
+  try { sessionStorage.removeItem(privateExitKey); } catch {}
 }
 
-export function takeAuthShoppingExit(walletId: string, url: string) {
-  const nativeExit = takeNativeAuthShoppingExit();
-  let saved = authExit;
-  if (!saved) try { saved = JSON.parse(sessionStorage.getItem(authExitKey) ?? "null"); } catch {}
+export function takePrivateShoppingExit(walletId: string, url: string) {
+  const nativeExit = takeNativePrivateShoppingExit();
+  let saved = privateExit;
+  if (!saved) try { saved = JSON.parse(sessionStorage.getItem(privateExitKey) ?? "null"); } catch {}
   if (!saved) return nativeExit;
-  clearAuthShoppingExit();
-  if (nativeExit) return true;
+  clearPrivateShoppingExit();
   if (saved.walletId !== walletId || typeof saved.destination !== "string" ||
       !Number.isFinite(saved.expires) || saved.expires < Date.now()) return false;
   return saved.destination === url ||
     (saved.destination.startsWith("/browse?q=") && url === saved.destination + "#search-results");
 }
 
-function takeNativeAuthShoppingExit() {
+function takeNativePrivateShoppingExit() {
   if (!document.referrer) return false;
   const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-  if (navigation?.type !== "navigate" || navigation.redirectCount > 0 || navigation === checkedAuthArrival) return false;
+  if (navigation?.type !== "navigate" || navigation.redirectCount > 0 || navigation === checkedPrivateArrival) return false;
   // Browser Back can remount the shared view in this same document.
-  checkedAuthArrival = navigation;
+  checkedPrivateArrival = navigation;
   const arrival = new URL(navigation.name);
-  if (arrival.pathname !== location.pathname || arrival.search !== location.search ||
-      !/^\/(?:|browse|account\/(?:wallet|entries))$/.test(arrival.pathname)) return false;
+  if (arrival.pathname !== location.pathname || arrival.search !== location.search) return false;
   const referrer = new URL(document.referrer);
-  return referrer.origin === location.origin && isDemoAuthPage(referrer.pathname);
+  if (referrer.origin !== location.origin || !isPrivateShoppingPage(referrer.pathname)) return false;
+  if (/^\/(?:|browse|account\/(?:wallet|entries))$/.test(arrival.pathname)) return true;
+  if (referrer.pathname === "/support") return arrival.pathname === "/faq" || arrival.pathname === "/account/orders";
+  return referrer.pathname === "/contact/product-request" &&
+    (arrival.pathname === "/faq" || arrival.pathname.startsWith("/rewards/"));
 }
 
 export function startShoppingHandoff(code: string, view: DemoView | null) {

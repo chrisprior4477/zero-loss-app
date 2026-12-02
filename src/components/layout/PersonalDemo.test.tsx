@@ -2395,16 +2395,21 @@ test.each([
   }
 });
 
-test.each(["Ending Soon", "search", "browser Back", "changed wallet"])("leaving a private account page preserves the right shared destination (%s)", async journey => {
+test.each(["Ending Soon", "search", "browser Back", "changed wallet", "request return", "request Back", "support return"])("leaving a private page preserves the right shared destination (%s)", async journey => {
   const ending = "/browse?sort=ending-soon#search-results";
   const search = "/browse?q=Sony#search-results";
+  const reward = "/account/orders?rewardId=342f4ee4-f69b-4e27-910d-d65fae418805&details=1#fulfillment-records";
   const companion: DemoView = { seq: 20, source: "friend", surface: "page", url: "/browse?q=Dunkin#search-results", mark: "", x: 500, y: 500 };
   const send = vi.fn().mockResolvedValue(null);
   const tree = (onStore: boolean, walletId = "original-demo-wallet") => <PersonalDemoSession active walletId={walletId}>
     <header data-menu-layout="compact"><Link href={ending}>Ending Soon</Link></header>
+    {!onStore && <div id="product-request"><Link href={search}>Back to search</Link></div>}
+    {!onStore && <section id="report-problem"><Link href={reward}>Back to this reward</Link></section>}
     {onStore && <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={companion} />}
   </PersonalDemoSession>;
-  history.replaceState({}, "", journey === "search" ? "/login" : "/signup");
+  const request = journey.startsWith("request");
+  const support = journey === "support return";
+  history.replaceState({}, "", support ? "/support" : request ? "/contact/product-request" : journey === "search" ? "/login" : "/signup");
   const listeners = vi.spyOn(window, "addEventListener");
   vi.useFakeTimers();
   try {
@@ -2413,20 +2418,22 @@ test.each(["Ending Soon", "search", "browser Back", "changed wallet"])("leaving 
     else {
       const click = listeners.mock.calls.find(([name, , options]) => name === "click" && options === true)?.[1];
       if (typeof click !== "function") throw Error("Expected a capture listener for storefront links");
-      click.call(window, { type: "click", isTrusted: true, target: screen.getByRole("link", { name: "Ending Soon" }), button: 0 } as unknown as Event);
+      const name = support ? "Back to this reward" : request ? "Back to search" : "Ending Soon";
+      click.call(window, { type: "click", isTrusted: true, target: screen.getByRole("link", { name }), button: 0 } as unknown as Event);
     }
     expect(send).not.toHaveBeenCalled();
-    const destination = journey === "search" ? search : ending;
+    const destination = support ? reward : journey === "search" || request ? search : ending;
     history.replaceState({}, "", destination);
-    if (journey === "browser Back") fireEvent(window, new PopStateEvent("popstate"));
+    const back = journey === "browser Back" || journey === "request Back";
+    if (back) fireEvent(window, new PopStateEvent("popstate"));
     mounted.rerender(tree(true, journey === "changed wallet" ? "different-demo-wallet" : undefined));
     await act(() => vi.advanceTimersByTimeAsync(500));
-    if (journey === "browser Back" || journey === "changed wallet") {
+    if (back || journey === "changed wallet") {
       expect(router.push).toHaveBeenCalledWith(companion.url);
       expect(send).not.toHaveBeenCalled();
     } else {
       expect(send).toHaveBeenCalledTimes(1);
-      expect(send).toHaveBeenCalledWith(expect.objectContaining({ url: destination, baseSeq: companion.seq }));
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ url: sharedDestination(destination), baseSeq: companion.seq }));
       expect(router.push).not.toHaveBeenCalled();
     }
   } finally {
@@ -2436,16 +2443,22 @@ test.each(["Ending Soon", "search", "browser Back", "changed wallet"])("leaving 
 });
 
 test.each([
-  ["/browse?q=Lowes", "navigate"],
-  ["/browse?sort=ending-soon#search-results", "navigate"],
-  ["/account/wallet?view=history#balance", "navigate"],
-  ["/browse?q=Lowes", "back_forward"],
-])("the browser's first navigation from a private account page to %s respects the shared room (%s)", async (result, type) => {
+  ["/browse?q=Lowes", "navigate", "/login"],
+  ["/browse?sort=ending-soon#search-results", "navigate", "/login"],
+  ["/account/wallet?view=history#balance", "navigate", "/login"],
+  ["/browse?q=Lowes", "back_forward", "/login"],
+  ["/browse?q=Film+scanner#search-results", "navigate", "/contact/product-request"],
+  ["/browse?q=Film+scanner#search-results", "back_forward", "/contact/product-request"],
+  ["/faq#faq-request-product", "navigate", "/contact/product-request"],
+  ["/rewards/amazon#reward-brand-title", "navigate", "/contact/product-request"],
+  ["/account/orders#fulfillment-records", "navigate", "/support"],
+  ["/account/orders#fulfillment-records", "back_forward", "/support"],
+])("the browser's first navigation to %s (%s from %s) respects the shared room", async (result, type, origin) => {
   const companion: DemoView = { seq: 21, source: "friend", surface: "page", url: "/browse?q=Xbox#search-results", mark: "", x: 500, y: 500 };
   const send = vi.fn().mockResolvedValue(null);
   history.replaceState({}, "", result);
   vi.useFakeTimers();
-  const from = vi.spyOn(document, "referrer", "get").mockReturnValue(new URL("/login", location.origin).href);
+  const from = vi.spyOn(document, "referrer", "get").mockReturnValue(new URL(origin, location.origin).href);
   const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: location.href, type } as PerformanceNavigationTiming]);
   try {
     const page = <PersonalDemoSession active walletId="demo-wallet">

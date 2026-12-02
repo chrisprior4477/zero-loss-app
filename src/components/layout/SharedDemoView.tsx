@@ -42,7 +42,7 @@ import { CARD_SAVE_CONFIRMED } from "@/lib/payments/card-save-review";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { followLedgerLink, transactionOriginHref } from "@/lib/wallet/ledger-return";
 import { isOrdersHandoff } from "@/lib/personal-demo/order-handoff";
-import { clearShoppingHandoff, headerShoppingLinks, isShoppingHandoffPending, takeAuthShoppingExit, takeShoppingHandoff } from "@/lib/personal-demo/shopping-handoff";
+import { clearShoppingHandoff, headerShoppingLinks, isShoppingHandoffPending, takePrivateShoppingExit, takeShoppingHandoff } from "@/lib/personal-demo/shopping-handoff";
 import styles from "./personal-demo.module.css";
 
 // Only these read-only disclosures can open on the other screen. Every
@@ -525,7 +525,7 @@ export function SharedDemoView({
     if (lastRoomView.current === undefined && !soloPage.current) soloPage.current = readSoloReload(reloadKey);
     if (standby) {
       const url = here();
-      if (walletId && url) takeAuthShoppingExit(walletId, url);
+      if (walletId && url) takePrivateShoppingExit(walletId, url);
       // Only remember a handoff for a tab that actually participated in this room.
       // While alone, there is no presenter loop and no outgoing activity.
       if (lastRoomView.current === undefined && !soloPage.current) return;
@@ -1064,7 +1064,7 @@ export function SharedDemoView({
       }
       const remote = conflict && conflict.seq > (state.view?.seq ?? 0) ? conflict : state.view;
       if (!initialized && walletId && !state.paused && !localReview() && !isAccountRefreshHeld() &&
-          takeAuthShoppingExit(walletId, url) && state.following && remote?.url !== url) {
+          takePrivateShoppingExit(walletId, url) && state.following && remote?.url !== url) {
         // The shopper chose this public page while the shared view was suspended.
         clearShoppingHandoff();
         initialized = true;

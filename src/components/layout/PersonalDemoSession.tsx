@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { clearAuthShoppingExit, chosenHeaderDestination, isDemoAuthPage, rememberAuthShoppingExit } from "@/lib/personal-demo/shopping-handoff";
+import { clearPrivateShoppingExit, chosenPrivateShoppingDestination, isPrivateShoppingPage, rememberPrivateShoppingExit } from "@/lib/personal-demo/shopping-handoff";
 import { SHARED_SHOPPING_DESTINATION } from "@/lib/personal-demo/shared-view";
 
 const Context = createContext<{ active: boolean; walletId?: string }>({ active: false });
@@ -24,7 +24,7 @@ export function PersonalDemoSession({ active, walletId, children }: { active: bo
   useEffect(() => {
     function keepDemoOpen(event: MouseEvent) {
       if (!isDemoOffline(active)) {
-        if (active && walletId && isDemoAuthPage(location.pathname)) rememberAuthShoppingExit(walletId, chosenHeaderDestination(event));
+        if (active && walletId && isPrivateShoppingPage(location.pathname)) rememberPrivateShoppingExit(walletId, chosenPrivateShoppingDestination(event));
         return;
       }
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
@@ -47,17 +47,17 @@ export function PersonalDemoSession({ active, walletId, children }: { active: bo
 
     function rememberShopping(event: Event) {
       const destination = (event as CustomEvent<unknown>).detail;
-      if (walletId && typeof destination === "string") rememberAuthShoppingExit(walletId, destination);
+      if (walletId && typeof destination === "string") rememberPrivateShoppingExit(walletId, destination);
     }
     window.addEventListener("click", keepDemoOpen, true);
     if (active && walletId) {
       window.addEventListener(SHARED_SHOPPING_DESTINATION, rememberShopping);
-      window.addEventListener("popstate", clearAuthShoppingExit);
+      window.addEventListener("popstate", clearPrivateShoppingExit);
     }
     return () => {
       window.removeEventListener("click", keepDemoOpen, true);
       window.removeEventListener(SHARED_SHOPPING_DESTINATION, rememberShopping);
-      window.removeEventListener("popstate", clearAuthShoppingExit);
+      window.removeEventListener("popstate", clearPrivateShoppingExit);
     };
   }, [active, walletId]);
   return <Context.Provider value={session}>
