@@ -462,6 +462,16 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         location.replace(location.pathname + location.search);
         return;
       }
+      if (walletChanged && (action === "leave" || action === "home")) {
+        // Loading the returned wallet and its controls together prevents a late
+        // refresh of the old page from canceling the next text the guest opens.
+        clearShoppingHandoff();
+        releaseDialogStepsForNavigation();
+        document.body.inert = true;
+        window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
+        location.reload();
+        return;
+      }
       current.current = data;
       setDemo(data);
       if ((data.guests > 0 || data.guest) && !(previous && (previous.guests > 0 || previous.guest))) {

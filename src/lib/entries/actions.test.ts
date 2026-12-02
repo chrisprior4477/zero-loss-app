@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), getUser: vi.fn(), from: vi.fn(), revalidate: vi.fn(), provision: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ auth: { getUser: mocks.getUser }, rpc: mocks.rpc, from: mocks.from }) }));
 vi.mock("@/lib/preview/provisioning", () => ({ ensurePreviewCustomer: mocks.provision }));
-vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate, refresh: vi.fn() }));
 import { acknowledgeExtraEntryExplainer, checkSavedPreviewEntry, confirmPendingEntryRequest, createPreviewEntry, listPendingEntryRequests, resetExtraEntryExplainer, resolvePendingEntryRequest } from "./actions";
 
 function entryForm(quantity = "3") {
@@ -87,6 +87,18 @@ test("explicit Crew sharing uses the atomic entry-and-share function", async () 
     p_share_with_crew: true,
     p_previous_request_id: null,
   });
+});
+
+test.each([true, false])("a rejected shared entry identifies the verified ledger when available (%s)", async available => {
+  mocks.getUser.mockResolvedValue({ data: { user: { id: "own-user", email_confirmed_at: "2026-09-18", app_metadata: { personal_demo: true } } } });
+  mocks.rpc.mockImplementation(async (name: string) => name === "get_wallet_snapshot"
+    ? { data: available ? { walletAccountId: "99999999-9999-4999-8999-999999999999", scope: "demo", currency: "USD",
+        balanceCents: "0", transactionCount: "0", fundingAvailable: true, entries: [] } : null }
+    : { error: { code: "P0001", message: "Add demo funds before entering this quantity." } });
+  const result = await createPreviewEntry({ status: "idle" }, entryForm());
+  expect(result).toMatchObject({ status: "error", code: "insufficient_balance" });
+  if (available) expect(result).toHaveProperty("checkedTransactions", 0);
+  else expect(result).not.toHaveProperty("checkedTransactions");
 });
 
 test("insufficient balance has an explicit UI code and never reports success", async () => {

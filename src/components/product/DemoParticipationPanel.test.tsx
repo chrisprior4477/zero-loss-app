@@ -810,6 +810,25 @@ test("a server-side balance change shows the funding toast without trusting stal
   expect(screen.queryByRole("dialog", { name: "Insufficient playable balance" })).toBeNull();
 });
 
+test.each([false, true])("a friend's refund clears a rejected entry when the guest sees the updated ledger (saw reservation %s)", async sawReservation => {
+  actionMocks.enter.mockResolvedValue({ status: "error", code: "insufficient_balance", message: "Add funds.", checkedTransactions: 2 });
+  const page = (balanceCents: number, transactionCount: number) => <PersonalDemoSession active>
+    <DemoParticipationPanel {...props} balanceCents={balanceCents} transactionCount={transactionCount} isSignedIn isDemoWallet />
+  </PersonalDemoSession>;
+  const view = render(page(300, 1));
+  fireEvent.click(screen.getByRole("button", { name: "Enter for $1.00" }));
+  expect(await screen.findByText(/Your balance no longer covers/)).toBeTruthy();
+  if (sawReservation) {
+    view.rerender(page(0, 2));
+    expect(screen.getByRole("dialog").textContent).toContain("add $1.00 more");
+  }
+  view.rerender(page(300, 3));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  view.rerender(page(0, 4));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(actionMocks.enter).toHaveBeenCalledTimes(1);
+});
+
 test("quantity can exceed ten up to actual availability, total uses cents, and reducing stops at one", () => {
   render(<DemoParticipationPanel {...props} entryPrice={0.1} isSignedIn extraEntryExplainerAcknowledged />);
   for (let i = 0; i < 12; i++) fireEvent.click(screen.getByRole("button", { name: "Add one entry" }));

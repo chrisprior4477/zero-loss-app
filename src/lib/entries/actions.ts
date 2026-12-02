@@ -1,16 +1,17 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { accountSession } from "@/lib/account/session";
 import { ensurePreviewCustomer } from "@/lib/preview/provisioning";
 import { isPreviewDataEnvironment } from "@/lib/preview/environment";
 import { parseWalletSnapshot } from "@/lib/wallet/snapshot";
+import { getWalletSnapshot } from "@/lib/wallet/balance";
 import { entryReceiptHref, parseEntryRequest, type EntryRequest } from "./request";
 import { isEntryQuantity } from "./quantity";
 
 export type PreviewEntryActionState =
   | { status: "idle" }
-  | { status: "error"; message: string; code?: "insufficient_balance" | "outcome_unknown" | "price_changed" | "sign_in" }
+  | { status: "error"; message: string; code?: "insufficient_balance" | "outcome_unknown" | "price_changed" | "sign_in"; checkedTransactions?: number }
   | { status: "request"; message: string; request: EntryRequest }
   | { status: "succeeded"; message: string; href: string; outcome: "active" | "winner" | "not_selected" };
 
@@ -114,7 +115,17 @@ export async function createPreviewEntry(
       p_share_with_crew: shareWithCrew,
       p_previous_request_id: previousRequestId || null,
     });
-    if (error) return entryError(error);
+    if (error) {
+      const rejection = entryError(error);
+      if (rejection.status === "error" && rejection.code === "insufficient_balance" && user.app_metadata?.personal_demo === true) {
+        const wallet = await getWalletSnapshot(user.id).catch(() => null);
+        if (wallet?.scope === "demo") {
+          refresh();
+          return { ...rejection, checkedTransactions: wallet.transactionCount };
+        }
+      }
+      return rejection;
+    }
     if (data?.requestId) {
       const request = parseEntryRequest(data);
       revalidatePath("/", "layout");

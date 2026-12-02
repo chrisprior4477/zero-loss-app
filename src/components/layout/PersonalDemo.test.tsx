@@ -82,17 +82,22 @@ test.each(["guest", "paired"])("an earlier departure leaves the newer %s visit a
       membershipChanged: departing && version === 2, guest: role === "guest" && version < 3,
       canReturnHome: role === "paired" && version < 3, guests: 0, balance: 0 });
   });
-  render(<PersonalDemo hasDemoAccount />);
+  const previous = render(<PersonalDemo hasDemoAccount />);
   fireEvent.click(await screen.findByRole("button", { name: /demo · 4827/i }));
   const label = role === "guest" ? "Start my own demo" : "Return to my original demo";
   fireEvent.click(screen.getByRole("button", { name: label }));
   await screen.findByText("This device is now using demo 4827.");
+  router.refresh.mockClear();
   fireEvent.click(screen.getByRole("button", { name: label }));
-  await screen.findByRole("button", { name: /Demo · 1111/ });
+  await waitFor(() => expect(document.body.inert).toBe(true));
+  expect(router.refresh).not.toHaveBeenCalled();
   expect(commands).toEqual(["4827:1", "4827:2"]);
-  const closed = nextHistoryReturn();
-  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
-  await act(() => closed);
+  expect(history.state?.["zeroLossDialog-personal-demo-tools"]).toBeUndefined();
+  previous.unmount();
+  document.body.inert = false;
+  render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("button", { name: "Demo · 1111" });
+  await screen.findByText(/back in your own demo · 1111/);
 });
 
 test.each(["review", "confirm", "clipboard"])("replacing an invitation in another tab keeps the new guest connected during %s", async journey => {

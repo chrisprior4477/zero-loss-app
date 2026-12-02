@@ -50,6 +50,7 @@ type Props = {
   availabilityConfirmed?: boolean;
   balanceLabel?: string;
   balanceCents?: number | null;
+  transactionCount?: number;
   isDemoWallet?: boolean;
   isPreviewExperience?: boolean;
   isSignedIn?: boolean;
@@ -78,6 +79,7 @@ export function DemoParticipationPanel({
   availabilityConfirmed = true,
   balanceLabel = "Unavailable",
   balanceCents = null,
+  transactionCount,
   isDemoWallet = false,
   isPreviewExperience = false,
   isSignedIn = false,
@@ -165,22 +167,30 @@ export function DemoParticipationPanel({
   }, [router, state]);
 
   const serverBalanceError = state.status === "error" && state.code === "insufficient_balance";
+  const pendingServerNotice = serverBalanceError && dismissedBalanceError !== state;
+  const staleBalance = serverBalanceError && (!personalDemo || state.checkedTransactions === undefined ||
+    transactionCount === undefined || transactionCount < state.checkedTransactions || knownBalance === null);
+  // Only replace a server rejection with figures from the same or a later ledger read.
+  if (pendingServerNotice && !staleBalance && knownBalance !== null) {
+    setDismissedBalanceError(state);
+    setBalanceNoticeOpen(knownBalance < totalCents);
+  }
   // Another shopper can fund the shared wallet while this local notice is open.
-  if (personalDemo && balanceNoticeOpen && !serverBalanceError && knownBalance !== null && knownBalance >= totalCents) {
+  if (personalDemo && balanceNoticeOpen && !staleBalance && knownBalance !== null && knownBalance >= totalCents) {
     setBalanceNoticeOpen(false);
   }
   const showBalanceNotice = canAdjustQuantity && remaining > 0 && !quantityReduced
-    && (balanceNoticeOpen || (serverBalanceError && dismissedBalanceError !== state));
+    && (balanceNoticeOpen || pendingServerNotice);
   useEffect(() => {
-    if (!isDemoWallet || !showBalanceNotice || serverBalanceError || knownBalance === null || totalCents <= knownBalance) return;
+    if (!isDemoWallet || !showBalanceNotice || staleBalance || knownBalance === null || totalCents <= knownBalance) return;
     window.dispatchEvent(new CustomEvent(SHARED_FUNDING_SHORTFALL, { detail: { kind: "entry", cents: totalCents - knownBalance } }));
-  }, [isDemoWallet, showBalanceNotice, serverBalanceError, knownBalance, totalCents]);
+  }, [isDemoWallet, showBalanceNotice, staleBalance, knownBalance, totalCents]);
   function closeBalanceNotice() {
     setBalanceNoticeOpen(false);
     setDismissedBalanceError(state);
   }
   useDialogBack(showBalanceNotice, closeBalanceNotice, false, true, false, "entry-balance-notice", () => {
-    if (canAdjustQuantity && remaining > 0 && (serverBalanceError || knownBalance !== null && totalCents > knownBalance)) setBalanceNoticeOpen(true);
+    if (canAdjustQuantity && remaining > 0 && (staleBalance || knownBalance !== null && totalCents > knownBalance)) setBalanceNoticeOpen(true);
   });
   const explanationQuantity = useRef<number | null>(null);
   const addEntryButton = useRef<HTMLButtonElement>(null);
@@ -686,7 +696,7 @@ export function DemoParticipationPanel({
         </div>
       ) : null}
 
-      {showBalanceNotice ? <InsufficientBalanceToast quantity={quantity} totalCents={totalCents} balanceCents={serverBalanceError ? null : knownBalance} fundingHref={addFundsHref} onAddFunds={rememberFundingEntry} onClose={closeBalanceNotice} /> : null}
+      {showBalanceNotice ? <InsufficientBalanceToast quantity={quantity} totalCents={totalCents} balanceCents={staleBalance ? null : knownBalance} fundingHref={addFundsHref} onAddFunds={rememberFundingEntry} onClose={closeBalanceNotice} /> : null}
 
       {additionalEntryNoticeOpen && !retryAccount ? <ExtraEntryExplanation
         productTitle={productTitle} productValue={productValue} retailer={retailer} entryPrice={entryPrice}
