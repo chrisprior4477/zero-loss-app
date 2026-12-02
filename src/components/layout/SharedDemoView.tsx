@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { replaceHistoryUrl } from "@/lib/navigation/replace-history-url";
 import { blockingDemoModal, isOfflineSharedSearchEditor, usePersonalDemoWalletId } from "./PersonalDemoSession";
 import { isDialogHistoryReturn, releaseDialogStepsForNavigation } from "@/components/account/useDialogBack";
+import { rememberAccountHistoryReturn } from "@/components/account/AccountHistoryReturn";
 import { isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/account/notification-events";
 import {
@@ -32,6 +33,7 @@ import {
 } from "@/lib/personal-demo/shared-view";
 import { rememberHomeCrewPick, rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import { popularRewardsReturnHref } from "@/lib/catalog/popular-rewards";
+import { homeRailReturns } from "@/lib/home/shopping-rail-return";
 import { productBrowseReturnHref } from "@/lib/catalog/product-return";
 import { PRODUCT_SHARE_EVENT } from "@/lib/sharing/product-share";
 import { savedShareHref } from "@/lib/sharing/saved-shares";
@@ -286,15 +288,35 @@ function receiptReturnOrigin(page: URL) {
   return receiptShoppingOrigin(page.searchParams.get(key));
 }
 
-function rememberFollowedProduct(product: URL) {
-  if (location.pathname === "/") {
-    const brand = /^\/rewards\/([a-z0-9-]+)$/.exec(product.pathname)?.[1];
-    if (brand && (!location.hash || location.hash === "#popular-rewards") &&
-        document.querySelector(`#popular-rewards a[href="/rewards/${brand}"]`)) {
+function rememberFollowedHomeCard(product: URL) {
+  const brand = /^\/rewards\/([a-z0-9-]+)$/.exec(product.pathname)?.[1];
+  if (brand) {
+    const link = document.querySelector<HTMLAnchorElement>(`#popular-rewards a[href="/rewards/${brand}"]`);
+    if (link && (!location.hash || location.hash === "#popular-rewards")) {
       replaceHistoryUrl(popularRewardsReturnHref(brand));
-    } else rememberHomeCrewPick(product);
+      rememberAccountHistoryReturn(link);
+    }
     return;
   }
+  if (!product.pathname.startsWith("/items/")) return;
+  const from = productBrowseReturnHref(product.searchParams.get("from"));
+  if (!from.startsWith("/?") || !Object.values(homeRailReturns).some(rail => rail && from.endsWith(rail.hash))) {
+    rememberHomeCrewPick(product);
+    return;
+  }
+  // The same prize can appear on several rails, with separate links to the
+  // product and its entry controls. Restore the one the presenter opened.
+  const links = document.querySelectorAll<HTMLAnchorElement>('main a[href^="/items/"]');
+  const link = Array.from(links).find(card => card.pathname === product.pathname && card.hash === product.hash &&
+    new URL(card.href).searchParams.get("from") === from);
+  if (link) {
+    replaceHistoryUrl(from);
+    rememberAccountHistoryReturn(link);
+  }
+}
+
+function rememberFollowedProduct(product: URL) {
+  if (location.pathname === "/") return rememberFollowedHomeCard(product);
   if (location.pathname !== "/browse" && !location.pathname.startsWith("/rewards/")) return;
   if (!product.pathname.startsWith("/items/")) return;
   const from = product.searchParams.get("from");

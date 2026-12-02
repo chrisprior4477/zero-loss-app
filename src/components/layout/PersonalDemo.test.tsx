@@ -2058,10 +2058,29 @@ test.each([
 test.each(["/", "/?reward-brand=amazon#popular-rewards"])("following a retailer from %s bookmarks the selected homepage brand", async home => {
   history.replaceState({}, "", home);
   const view: DemoView = { seq: 12, source: "friend", surface: "page", url: "/rewards/petsmart", mark: "", x: 500, y: 500 };
-  render(<><section id="popular-rewards"><Link href="/rewards/petsmart">PetSmart</Link></section>
+  render(<><main id="popular-rewards"><Link href="/rewards/petsmart">PetSmart</Link></main>
     <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={vi.fn()} view={view} /></>);
   await waitFor(() => expect(router.push).toHaveBeenCalledWith(view.url));
   expect(location.search + location.hash).toBe("?reward-brand=petsmart#popular-rewards");
+  expect(history.state.zeroLossAccountHistoryReturn).toMatchObject({ source: location.href, href: "/rewards/petsmart", index: 0 });
+});
+
+test.each([
+  ["ending-prize", "ending-soon", ""],
+  ["choice-prize", "dollar-choice-title", "#entry-action"],
+  ["upgrade-prize", "dollar-choice-light-title", "#entry-action"],
+  ["marketplace-prize", "marketplace-mosaic-title", ""],
+])("the follower's Back entry retains the exact homepage %s link", async (parameter, section, hash) => {
+  history.replaceState({}, "", "/");
+  const slug = "playstation-5-slim";
+  const from = "/?" + parameter + "=" + slug + "#" + section;
+  const href = "/items/" + slug + "?from=" + encodeURIComponent(from) + hash;
+  const view: DemoView = { seq: 12, source: "friend", surface: "page", url: sharedDestination(href)!, mark: "", x: 500, y: 500 };
+  render(<><main><a href={"/items/" + slug}>Another link to the same prize</a><a href={href}>Selected prize</a></main>
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={vi.fn()} view={view} /></>);
+  await waitFor(() => expect(router.push).toHaveBeenCalledWith(view.url));
+  expect(location.pathname + location.search + location.hash).toBe(from);
+  expect(history.state.zeroLossAccountHistoryReturn).toMatchObject({ href, source: location.href });
 });
 
 test("a rapid receipt selection uses the visible week while its navigation is still pending", () => {
