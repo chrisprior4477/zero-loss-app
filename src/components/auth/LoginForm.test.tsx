@@ -101,6 +101,50 @@ test("the password detour carries the selected prize and quantity back into the 
   expect(new FormData(form).get("returnTo")).toBe(destination);
 });
 
+test("a recovery email stays with its exact sign-in history entry through Forward and reload", () => {
+  const destination = "/support#report-problem";
+  const path = `/login?next=${encodeURIComponent(destination)}&focus=email#login-form`;
+  const email = "private-recovery@example.test";
+  const key = "zero-loss-login-email";
+  const expires = Date.now() + 300_000;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 1; });
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  window.history.replaceState({}, "", path);
+  sessionStorage.setItem(key, JSON.stringify({ email, destination, expires, href: location.href }));
+  try {
+    render(<LoginForm returnTo={destination} />);
+    expect(screen.getByLabelText("Email")).toHaveProperty("value", email);
+    const exactEntry = history.state;
+    expect(JSON.stringify(exactEntry)).not.toContain(email);
+    cleanup();
+
+    history.replaceState({}, "", path);
+    render(<LoginForm returnTo={destination} />);
+    expect(screen.getByLabelText("Email")).toHaveProperty("value", "");
+    cleanup();
+
+    history.replaceState(exactEntry, "", path);
+    render(<LoginForm returnTo={destination} />);
+    expect(screen.getByLabelText("Email")).toHaveProperty("value", email);
+    expect(screen.getByLabelText("Password")).toHaveProperty("value", "");
+    const editedEmail = "edited-private-recovery@example.test";
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: editedEmail } });
+    cleanup();
+
+    render(<LoginForm returnTo={destination} />);
+    expect(screen.getByLabelText("Email")).toHaveProperty("value", editedEmail);
+    cleanup();
+
+    vi.spyOn(Date, "now").mockReturnValue(expires + 1);
+    render(<LoginForm returnTo={destination} />);
+    expect(screen.getByLabelText("Email")).toHaveProperty("value", "");
+    expect(sessionStorage.getItem(key)).toBeNull();
+  } finally {
+    window.history.replaceState({}, "", "/");
+    sessionStorage.removeItem(key);
+  }
+});
+
 test.each([undefined, "https://outside.example", ["one", "two"]])("password help falls back to ordinary sign-in for a missing or invalid destination", async next => {
   render(await ForgotPasswordPage({ searchParams: Promise.resolve({ next }) }));
   expect(screen.getByRole("link", { name: /Back to sign in/ }).getAttribute("href")).toBe("/login?focus=email#login-form");

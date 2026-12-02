@@ -1,6 +1,6 @@
 "use client";
 
-import { rememberAuthForm, takeAuthForm } from "./form-history-handoff";
+import { rememberAuthForm, restoreLoginEmail, takeAuthForm, updateRecoverySignInEmail } from "./form-history-handoff";
 import { rememberEmailForSignup } from "./signup-email-handoff";
 import Link from "next/link";
 import { ResendVerificationForm } from "./ResendVerificationForm";
@@ -88,13 +88,8 @@ export function LoginForm({
     const frame = requestAnimationFrame(() => {
       const returned = takeAuthForm("login");
       if (returned) setEmail(current => current || returned.email);
-      try {
-        const saved = JSON.parse(sessionStorage.getItem("zero-loss-login-email") ?? "null");
-        sessionStorage.removeItem("zero-loss-login-email");
-        if (saved?.destination === destination && saved.expires >= Date.now() && typeof saved.email === "string" && saved.email.length <= 254) {
-          setEmail(current => current || saved.email);
-        }
-      } catch { /* The visitor can enter their email directly. */ }
+      const handedOffEmail = restoreLoginEmail(destination);
+      if (handedOffEmail !== undefined) setEmail(current => current || handedOffEmail);
     });
     return () => cancelAnimationFrame(frame);
   }, [destination]);
@@ -160,6 +155,7 @@ export function LoginForm({
       setInvalidField(null);
       restoreErrorFocus.current = true;
       setEmail(emailRef.current?.value ?? email);
+      updateRecoverySignInEmail(null);
     }} className="space-y-3 sm:space-y-5" noValidate>
       {destination ? <input type="hidden" name="returnTo" value={destination} /> : null}
       <div>
@@ -178,7 +174,11 @@ export function LoginForm({
           value={email}
           aria-invalid={invalidField === "email" || undefined}
           aria-describedby={invalidField === "email" ? "login-field-error" : undefined}
-          onChange={event => { setEmail(event.target.value); if (invalidField === "email") setInvalidField(null); }}
+          onChange={event => {
+            setEmail(event.target.value);
+            updateRecoverySignInEmail(event.target.value);
+            if (invalidField === "email") setInvalidField(null);
+          }}
           autoFocus={focusOnMount}
           required
           className="mt-1 min-h-10 w-full rounded-xl sm:mt-2 sm:min-h-12 border border-white/15 bg-[#00132e]/75 px-4 text-base text-white outline-none transition hover:border-white/25 focus:border-cyan-300 focus:ring-4 focus:ring-cyan-300/10"

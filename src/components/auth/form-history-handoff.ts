@@ -1,6 +1,9 @@
 const key = "zeroLossAuthFormReturn";
+const loginEmailKey = "zero-loss-login-email";
+const recoveryEntryKey = "zeroLossRecoverySignInEntry";
 type FormKind = "login" | "signup";
 type FormValues = { email: string; firstName?: string; lastName?: string };
+type LoginEmailDraft = { email: string; destination: string | null; expires: number; href?: string; entry?: string };
 const drafts = new Map<FormKind, { token: string; expires: number; values: FormValues }>();
 
 export function signupContactFields(form: HTMLFormElement): FormValues {
@@ -23,4 +26,51 @@ export function takeAuthForm(kind: FormKind) {
   if (marker?.kind !== kind || marker.href !== location.href || !draft || draft.token !== marker.token) return null;
   drafts.delete(kind);
   return draft.expires >= Date.now() ? draft.values : null;
+}
+
+export function rememberRecoverySignInEmail(email: string, destination: string | null, href: string) {
+  try {
+    sessionStorage.removeItem(loginEmailKey);
+    if (!email || email.length > 254) return;
+    const draft: LoginEmailDraft = { email, destination, expires: Date.now() + 300_000, href: new URL(href, location.href).href };
+    sessionStorage.setItem(loginEmailKey, JSON.stringify(draft));
+  } catch { /* The visitor can enter their email on the sign-in page. */ }
+}
+
+export function restoreLoginEmail(destination: string | null) {
+  try {
+    const draft = readLoginEmail();
+    if (!draft) return;
+    if (!Number.isFinite(draft.expires) || draft.expires < Date.now() || typeof draft.email !== "string" || draft.email.length > 254) {
+      sessionStorage.removeItem(loginEmailKey);
+      return;
+    }
+    if (!draft.href) {
+      // Signup and earlier releases supply a one-time handoff.
+      sessionStorage.removeItem(loginEmailKey);
+      return draft.destination === destination ? draft.email : undefined;
+    }
+    if (draft.destination !== destination || draft.href !== location.href) return;
+    if (draft.entry) return history.state?.[recoveryEntryKey] === draft.entry ? draft.email : undefined;
+    // Only an opaque marker goes into browser history. The email stays in this tab's draft storage.
+    const entry = crypto.randomUUID();
+    sessionStorage.setItem(loginEmailKey, JSON.stringify({ ...draft, entry }));
+    history.replaceState({ ...history.state, [recoveryEntryKey]: entry }, "");
+    return draft.email;
+  } catch { /* The visitor can enter their email directly. */ }
+}
+
+export function updateRecoverySignInEmail(email: string | null) {
+  try {
+    const entry = history.state?.[recoveryEntryKey];
+    if (!entry) return;
+    const draft = readLoginEmail();
+    if (!draft || draft.entry !== entry || draft.href !== location.href) return;
+    if (email === null || email.length > 254 || draft.expires < Date.now()) sessionStorage.removeItem(loginEmailKey);
+    else sessionStorage.setItem(loginEmailKey, JSON.stringify({ ...draft, email }));
+  } catch { /* Editing and submitting the form still work without storage. */ }
+}
+
+function readLoginEmail(): LoginEmailDraft | null {
+  return JSON.parse(sessionStorage.getItem(loginEmailKey) ?? "null");
 }

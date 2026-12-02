@@ -5,6 +5,7 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import { requestPasswordResetAction, type PasswordRecoveryState } from "@/lib/auth/actions";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { signInReturnPath } from "@/lib/auth/entry-return";
+import { rememberRecoverySignInEmail } from "./form-history-handoff";
 
 const initialState: PasswordRecoveryState = { status: "idle", message: null };
 
@@ -100,13 +101,7 @@ export function ForgotPasswordForm({ expired = false, signInHref, returnTo }: { 
       <p className="text-xs leading-5 text-white/55">You can request another link if it doesn&apos;t arrive. Please wait a minute between requests.</p>
       <Link href={signInHref} onNavigate={() => {
         rememberRecoveryEmail(email, destination);
-        try {
-          const expires = Date.now() + 300_000;
-          sessionStorage.removeItem("zero-loss-login-email");
-          if (email.length <= 254 && emailField.current?.validity.valid) {
-            sessionStorage.setItem("zero-loss-login-email", JSON.stringify({ email: email.trim(), destination, expires }));
-          }
-        } catch { /* The sign-in form also accepts manual entry. */ }
+        rememberRecoverySignInEmail(emailField.current?.validity.valid ? email.trim() : "", destination, signInHref);
       }} className="inline-flex min-h-8 items-center text-sm font-bold text-cyan-300 hover:underline sm:min-h-0">← Back to sign in</Link>
     </form>
   );
