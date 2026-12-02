@@ -232,7 +232,8 @@ export function sharedDestination(input: string): string | null {
     if (url.pathname === "/" && url.hash === "#popular-rewards" && key === "reward-brand" && getPopularRewardBrand(value))
       result.searchParams.set(key, value);
     if (url.pathname === "/" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) &&
-        ((key === "choice-prize" && url.hash === "#dollar-choice-title") ||
+        ((key === "recent-winner" && url.hash === "#recent-winners") ||
+         (key === "choice-prize" && url.hash === "#dollar-choice-title") ||
          (key === "marketplace-prize" && url.hash === "#marketplace-mosaic-title") ||
          (key === "upgrade-prize" && url.hash === "#dollar-choice-light-title")))
       result.searchParams.set(key, value);

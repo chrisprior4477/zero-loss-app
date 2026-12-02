@@ -86,6 +86,14 @@ describe("shopping views shared between demo devices", () => {
     expect(detachedProductPath(product)).toBe("/items/ps5");
     expect(detachedInstructionsPath(sheet)).toBe("/free-entry?offering=ps5#free-entry-intro");
   });
+  it("returns the group to the selected recent winner after product, instructions and wallet handoffs", () => {
+    const winner = "/?recent-winner=samsung-m70h-tv#recent-winners";
+    for (const [path, key] of [["/items/samsung-m70h-tv", "from"], ["/free-entry", "from"], ["/account/wallet", "browse"]]) {
+      const link = path + "?" + new URLSearchParams({ [key]: winner });
+      expect(sharedDestination(link)).toBe(link);
+    }
+    expect(sharedDestination("/?recent-winner=samsung-m70h-tv#ending-soon")).toBe("/#ending-soon");
+  });
   it("carries a recognized Popular Rewards brand only on its homepage row", () => {
     expect(sharedDestination("/?reward-brand=nintendo#popular-rewards")).toBe("/?reward-brand=nintendo#popular-rewards");
     expect(sharedDestination("/?reward-brand=not-in-directory#popular-rewards")).toBe("/#popular-rewards");
@@ -93,7 +101,7 @@ describe("shopping views shared between demo devices", () => {
   });
   it("keeps the chosen homepage product when a return repeats the same scrolling destination", () => {
     for (const [query, fragment] of [
-      ["marketplace-prize=ps5", "#marketplace-mosaic-title"],
+      ["marketplace-prize=ps5", "#marketplace-mosaic-title"], ["recent-winner=samsung-m70h-tv", "#recent-winners"],
       ["reward-brand=nintendo", "#popular-rewards"], ["ending-prize=ps5", "#ending-soon"],
       ["choice-prize=ps5", "#dollar-choice-title"], ["upgrade-prize=ps5", "#dollar-choice-light-title"],
     ]) {

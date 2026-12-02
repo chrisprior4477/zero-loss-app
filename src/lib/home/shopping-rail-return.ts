@@ -6,7 +6,7 @@ export const homeRailReturns: Record<string, { hash: string; param: string } | u
   "everyday-upgrade": { hash: "#dollar-choice-light-title", param: "upgrade-prize" },
 };
 
-const anchors = new Set(Object.values(homeRailReturns).map(row => row?.hash));
+const anchors = new Set(["#recent-winners", ...Object.values(homeRailReturns).map(row => row?.hash)]);
 
 export function homeShoppingReturnHash(hash: string) {
   const repeat = hash.indexOf("#", 1);
