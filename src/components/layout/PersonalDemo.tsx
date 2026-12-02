@@ -1012,6 +1012,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     tip: "Your demo code is " + demo?.code,
   }[panel || "menu"];
   const visibleError = panel === "approve" && pairingError && pairingError.request === demo?.pending ? pairingError.message : error;
+  const decisionPending = ["opening", "invite-ended", "join", "entry", "end", "ended", "approve", "wait"].includes(panel);
   return (
     <div className={styles.dock} data-personal-demo-tools data-demo-wallet-starting={!signedIn && !hasDemoAccount && !busy || undefined}>
       {demo && hasDemoAccount && !signedIn && (
@@ -1024,7 +1025,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           followExistingView={demo.guest || demo.paired || demo.notice?.kind === "connected" || resumedRoom === demo.code}
           onShortfall={(kind, cents) => showFunds("Your friend needs " + money(cents) + " more to " + (kind === "entry" ? "enter this prize." : "complete this purchase."))}
           view={demo.view}
-          paused={connectionPaused || ["opening", "invite-ended", "join", "entry", "end", "ended", "approve", "wait"].includes(panel)}
+          paused={connectionPaused || decisionPending}
+          blockHistoryHandoff={decisionPending}
           onFundingReview={amount => showFunds("Your friend selected " + money(amount) + " in demo funds.")}
           onEntrySelection={(quantity, totalCents) => showFunds("Your friend selected " + quantity + (quantity === 1 ? " entry" : " entries") + " · " + money(totalCents) + " total")}
           send={sendView}

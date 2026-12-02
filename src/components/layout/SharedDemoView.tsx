@@ -394,6 +394,7 @@ export function SharedDemoView({
   onEntrySelection,
   view,
   paused,
+  blockHistoryHandoff = paused,
   send,
   readRoomView,
 }: {
@@ -407,6 +408,7 @@ export function SharedDemoView({
   onEntrySelection?: (quantity: number, totalCents: number) => void;
   view: DemoView | null;
   paused: boolean;
+  blockHistoryHandoff?: boolean;
   send: (value: ViewMessage) => Promise<DemoView | null>;
   readRoomView?: (code: string) => Promise<DemoView | null>;
 }) {
@@ -414,10 +416,10 @@ export function SharedDemoView({
   const [catchingUp, setCatchingUp] = useState<"busy" | "settled" | null>(null);
   const lastRoomView = useRef<DemoView | null | undefined>(undefined);
   const soloPage = useRef<SoloPage | null>(null);
-  const latest = useRef({ canLeadInitially, followExistingView, following, view, paused, onFundingReview, onEntrySelection, onShortfall });
+  const latest = useRef({ canLeadInitially, followExistingView, following, view, paused, blockHistoryHandoff, onFundingReview, onEntrySelection, onShortfall });
   useEffect(() => {
-    latest.current = { canLeadInitially, followExistingView, following, view, paused, onFundingReview, onEntrySelection, onShortfall };
-  }, [canLeadInitially, followExistingView, following, view, paused, onFundingReview, onEntrySelection, onShortfall]);
+    latest.current = { canLeadInitially, followExistingView, following, view, paused, blockHistoryHandoff, onFundingReview, onEntrySelection, onShortfall };
+  }, [canLeadInitially, followExistingView, following, view, paused, blockHistoryHandoff, onFundingReview, onEntrySelection, onShortfall]);
   useEffect(() => {
     const reloadKey = "zl-paired-page-reload-" + code;
     if (lastRoomView.current === undefined && !soloPage.current) soloPage.current = readSoloReload(reloadKey);
@@ -830,12 +832,15 @@ export function SharedDemoView({
       const room = polled && confirmed && confirmed.seq > polled.seq ? confirmed : polled;
       const displayedLinks = displayedHandoffLinks();
       const tracksReturn = displayedLinks || location.pathname === "/browse" || location.pathname.startsWith("/items/") || isOrdersHandoff(new URL(location.href));
+      // WebKit can cancel an in-flight room read before delivering pagehide.
+      // Keep the last confirmed snapshot so the next document can validate it.
+      const canHandOff = latest.current.following && !latest.current.blockHistoryHandoff;
       const view = tracksReturn && room && room.url === currentUrl && room.surface === "page" &&
-        latest.current.following && !latest.current.paused && !localReview() ? { seq: room.seq, source: room.source } : undefined;
+        canHandOff && !localReview() ? { seq: room.seq, source: room.source } : undefined;
       try {
         sessionStorage.setItem(handoffKey, JSON.stringify({
           url: leavingFor !== currentUrl ? leavingFor : null,
-          previous: latest.current.following && !latest.current.paused ? currentUrl : null,
+          previous: canHandOff ? currentUrl : null,
           view,
           displayedLinks: view ? displayedLinks : undefined,
           missingPrize: view ? currentMissingPrize(currentUrl) : null,

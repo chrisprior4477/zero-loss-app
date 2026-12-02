@@ -2129,20 +2129,22 @@ test.each([
 });
 
 test.each([
-  ["host", "", false], ["guest", "", false], ["guest", "https://mail.example/", false],
-  ["guest", "", true], ["host", "", true],
-] as const)("a %s opening a copied prize in the same tab respects the room's latest choice (referrer %s, moved %s)", async (role, referrer, moved) => {
+  ["host", "", false, "none"], ["guest", "", false, "none"], ["guest", "https://mail.example/", false, "none"],
+  ["guest", "", true, "none"], ["host", "", true, "none"],
+  ["guest", "", false, "connection"], ["guest", "", false, "decision"], ["guest", "", true, "connection"],
+] as const)("a %s opening a copied prize in the same tab respects the room's latest choice (referrer %s, moved %s, pause %s)", async (role, referrer, moved, pause) => {
   const source = "/items/previous-prize", destination = "/items/copied-prize";
   const first: DemoView = { source: "friend", seq: 12, url: source, surface: "page", mark: "", x: 0, y: 0 };
   const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 14 }));
-  const view = (room: DemoView) => <SharedDemoView code="4827" canLeadInitially={role === "host"} followExistingView={role === "guest"}
-    following paused={false} view={room} send={send} onShortfall={() => {}} />;
+  const view = (room: DemoView, departure = false) => <SharedDemoView code="4827" canLeadInitially={role === "host"} followExistingView={role === "guest"}
+    following paused={departure && pause !== "none"} blockHistoryHandoff={departure && pause === "decision"}
+    view={room} send={send} onShortfall={() => {}} />;
   vi.useFakeTimers();
   const timing = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "navigate", name: location.origin + source }] as PerformanceNavigationTiming[]);
   const referring = vi.spyOn(document, "referrer", "get").mockReturnValue(referrer);
   try {
     history.replaceState({}, "", source);
-    const original = render(view(first));
+    const original = render(view(first, true));
     await act(() => vi.advanceTimersByTimeAsync(400));
     fireEvent(window, new Event("pagehide"));
     original.unmount();
@@ -2151,9 +2153,9 @@ test.each([
     timing.mockReturnValue([{ type: "navigate", name: location.href }] as PerformanceNavigationTiming[]);
     render(<><main><button data-product-share="copied-prize">Share</button></main>{view(moved ? { ...first, seq: 13, url: "/browse" } : first)}</>);
     await act(() => vi.advanceTimersByTimeAsync(400));
-    if (moved) {
+    if (moved || pause === "decision") {
       expect(send).not.toHaveBeenCalled();
-      expect(router.push).toHaveBeenCalledWith("/browse");
+      expect(router.push).toHaveBeenCalledWith(moved ? "/browse" : source);
     } else expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: destination, baseSeq: 12 }));
   } finally {
     sessionStorage.removeItem("zl-shared-navigation-4827");
@@ -2162,7 +2164,10 @@ test.each([
   }
 });
 
-test.each(["back", "forward", "newer turn", "different room"] as const)("history around a copied prize shares only the verified transition (%s)", async direction => {
+test.each([
+  ["back", false], ["forward", false], ["newer turn", false], ["different room", false],
+  ["back", true], ["forward", true],
+] as const)("history around a copied prize shares only the verified transition (%s, connection recovering %s)", async (direction, recovering) => {
   const origin = "/items/previous-prize?quantity=2#entry-action";
   const prize = "/items/copied-prize";
   const forward = direction === "forward";
@@ -2170,15 +2175,15 @@ test.each(["back", "forward", "newer turn", "different room"] as const)("history
   const first: DemoView = { source: "friend", seq: 13, url: before, surface: "page", mark: "", x: 0, y: 0 };
   const marker = "zl-shared-navigation-" + (direction === "different room" ? "1111" : "4827") + "-copied-prize";
   const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 15 }));
-  const view = (room: DemoView) => <SharedDemoView code="4827" canLeadInitially={false} followExistingView following
-    view={room} paused={false} send={send} onShortfall={() => {}} />;
+  const view = (room: DemoView, paused = false) => <SharedDemoView code="4827" canLeadInitially={false} followExistingView following
+    view={room} paused={paused} blockHistoryHandoff={false} send={send} onShortfall={() => {}} />;
   vi.useFakeTimers();
   const timing = vi.spyOn(performance, "getEntriesByType");
   try {
     sessionStorage.setItem(marker, JSON.stringify({ from: origin, prize, at: Date.now() }));
     history.replaceState({}, "", before);
     timing.mockReturnValue([{ type: "navigate", name: location.href }] as PerformanceNavigationTiming[]);
-    const old = render(view(first));
+    const old = render(view(first, recovering));
     await act(() => vi.advanceTimersByTimeAsync(400));
     fireEvent(window, new Event("pagehide"));
     old.unmount();
