@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { createContext, useContext, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 
 const Context = createContext(false);
 const GuestContext = createContext<{ guest: boolean | null; setGuest: Dispatch<SetStateAction<boolean | null>> }>({
@@ -13,6 +13,25 @@ export const OPEN_TRY_TOGETHER = "zl-open-try-together";
 
 export function PersonalDemoSession({ active, children }: { active: boolean; children: ReactNode }) {
   const [guest, setGuest] = useState<boolean | null>(null);
+  useEffect(() => {
+    function keepSharedDemoOpen(event: MouseEvent) {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+          !(event.target instanceof Element) || !isSharedDemoOffline()) return;
+
+      const link = event.target.closest<HTMLAnchorElement>("a[href]");
+      if (!link || link.origin !== location.origin || (link.target && link.target.toLowerCase() !== "_self") ||
+          link.hasAttribute("download") || (link.pathname === location.pathname && link.search === location.search)) return;
+
+      if (link.pathname === "/browse" || link.pathname.startsWith("/items/")) {
+        // Keep the room open and avoid broadcasting a link that never opens.
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }
+
+    window.addEventListener("click", keepSharedDemoOpen, true);
+    return () => window.removeEventListener("click", keepSharedDemoOpen, true);
+  }, []);
   return <Context.Provider value={active}>
     <GuestContext.Provider value={{ guest, setGuest }}>{children}</GuestContext.Provider>
   </Context.Provider>;
