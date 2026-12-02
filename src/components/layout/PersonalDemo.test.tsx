@@ -2082,6 +2082,55 @@ test.each(["pagehide", "confirmed page", "restored only", "newer filter", "newer
   }
 });
 
+test.each(["activity", "first activity selection", "reward history", "restored carousel", "newer selection", "newer destination"])(
+  "a shared gallery selection made before the room loads respects the current room (%s)", async scenario => {
+    const rewards = scenario === "reward history";
+    const wallet = "/account/wallet?rewardHistory=1&rewards=ready#reward-history";
+    const url = rewards ? wallet : "/account/entries";
+    const prefix = rewards ? "reward-history:" : "activity:";
+    const first = prefix + "ent_" + "1".repeat(32);
+    const picked = prefix + "ent_" + "2".repeat(32);
+    const newest = prefix + "ent_" + "3".repeat(32);
+    const changed = scenario === "newer selection" || scenario === "newer destination";
+    const restored = scenario === "restored carousel";
+    const detail = scenario === "first activity selection" ? undefined : scenario === "newer selection" ? newest : first;
+    const previous = { seq: 18, source: "friend" };
+    const room: DemoView = { ...previous, seq: changed ? 19 : 18, detail, surface: "page",
+      url: scenario === "newer destination" ? "/browse?q=Sony" : url, mark: "", x: 500, y: 500 };
+    const key = "zl-shared-navigation-4827-confirmed-page";
+    const send = vi.fn().mockResolvedValue(null);
+    const followed = vi.fn();
+    history.replaceState({}, "", url);
+    vi.useFakeTimers();
+    const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "reload", name: location.href }] as PerformanceNavigationTiming[]);
+    const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    sessionStorage.setItem(key, JSON.stringify({ previous: url, view: previous, at: Date.now() }));
+    window.addEventListener("zl-demo-follow-page-detail", followed);
+    try {
+      render(<>
+        <div data-activity-gallery={!rewards || undefined} data-reward-history-rail={rewards || undefined}
+          data-demo-page-detail={picked} data-demo-picked-gallery={restored ? undefined : picked} />
+        <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={room} />
+      </>);
+      await act(() => vi.advanceTimersByTimeAsync(400));
+      if (!restored && !changed) {
+        expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url, detail: picked, baseSeq: 18 }));
+        expect(followed).not.toHaveBeenCalled();
+      } else {
+        expect(send).not.toHaveBeenCalled();
+        if (scenario === "newer destination") expect(router.push).toHaveBeenCalledWith(room.url);
+        else expect(followed).toHaveBeenCalledWith(expect.objectContaining({ detail }));
+      }
+    } finally {
+      window.removeEventListener("zl-demo-follow-page-detail", followed);
+      sessionStorage.removeItem(key);
+      rects.mockRestore();
+      navigation.mockRestore();
+      vi.useRealTimers();
+    }
+  }
+);
+
 test.each(["tap", "Escape", "Enter"])("closing the wallet search with %s follows the companion’s latest page", async gesture => {
   const wallet = "/account/wallet?view=history#transactions";
   const first: DemoView = { seq: 8, source: "friend", surface: "page", url: wallet, mark: "", x: 500, y: 500 };

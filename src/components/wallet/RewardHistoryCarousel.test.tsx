@@ -156,11 +156,13 @@ test("friends can take turns browsing reward history without opening a reward", 
     fireEvent.scroll(rail);
     await vi.advanceTimersByTimeAsync(200);
     expect(rail.dataset.demoPageDetail).toBe("reward-history:" + second);
+    expect(rail.dataset.demoPickedGallery).toBe("reward-history:" + second);
     expect(edited).toHaveBeenCalledTimes(1);
     fireEvent(window, new CustomEvent("zl-demo-follow-page-detail", { detail: "reward-history:" + first }));
     fireEvent.scroll(rail);
     await vi.advanceTimersByTimeAsync(200);
     expect(rail.scrollLeft).toBe(0);
+    expect(rail.dataset.demoPickedGallery).toBeUndefined();
     expect(edited).toHaveBeenCalledTimes(1);
     expect(location.hash).not.toBe("#detail");
   } finally {

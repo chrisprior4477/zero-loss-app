@@ -23,7 +23,9 @@ export function followSharedAccountCarousel(rail: HTMLDivElement, gallery: Galle
     }
     const key = nearest && keyOf(nearest);
     if (!key || rail.dataset.demoPageDetail === prefix + key) return;
-    rail.dataset.demoPageDetail = prefix + key;
+    const detail = prefix + key;
+    rail.dataset.demoPageDetail = detail;
+    rail.dataset.demoPickedGallery = detail;
     window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
   }
   function scrolled() {
@@ -37,6 +39,7 @@ export function followSharedAccountCarousel(rail: HTMLDivElement, gallery: Galle
     if (!card) return;
     choosingCard.current = false;
     clearTimeout(timer);
+    delete rail.dataset.demoPickedGallery;
     rail.dataset.demoPageDetail = detail;
     rail.scrollLeft += card.getBoundingClientRect().left - rail.getBoundingClientRect().left;
     revealBelowHeader(card);
