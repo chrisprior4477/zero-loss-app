@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { rememberAuthForm, signupContactFields } from "./form-history-handoff";
+import { rememberAuthForm, rememberSignInEmail, signupContactFields } from "./form-history-handoff";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -108,11 +108,8 @@ export function SignUpExperience({ initialAccountPath = "pleasure", returnTo = n
             const form = setupRef.current?.querySelector("form");
             const contact = form ? signupContactFields(form) : { email: "" };
             const email = contact.email.trim();
-            rememberAuthForm("signup", { ...contact, email });
-            try {
-              sessionStorage.removeItem("zero-loss-login-email");
-              if (email) sessionStorage.setItem("zero-loss-login-email", JSON.stringify({ email, destination: returnTo, expires: Date.now() + 300_000 }));
-            } catch { /* The sign-in link still works. */ }
+            rememberAuthForm("signup", { ...contact, email }, { revisit: true });
+            rememberSignInEmail(email, returnTo, authNavigationHref("/login", returnTo));
           }} className="font-bold text-cyan-300 underline-offset-4 hover:underline">Sign in instead</Link></> : "Create the account, offer, creative plan, and campaign in one guided flow."}
         </p>
         <div className="mt-7">

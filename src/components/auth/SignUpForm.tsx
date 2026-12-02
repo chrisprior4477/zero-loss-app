@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { authNavigationHref, signInReturnPath } from "@/lib/auth/entry-return";
 import { useActionState, useEffect, useRef, useState } from "react";
-import { takeAuthForm, updateSignupPolicyDraft } from "./form-history-handoff";
+import { rememberAuthForm, takeAuthForm, updateSignupDraft } from "./form-history-handoff";
 import { policyHref } from "@/lib/auth/registration-policy";
 import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { takeSignupEmail } from "./signup-email-handoff";
@@ -63,7 +63,8 @@ export function SignUpForm({ idPrefix = "", compact = false, returnTo = null }: 
         if (first instanceof HTMLInputElement && !first.value) first.value = returned.firstName ?? "";
         if (last instanceof HTMLInputElement && !last.value) last.value = returned.lastName ?? "";
       }
-      const address = returned?.email || remembered;
+      if (!returned && remembered) rememberAuthForm("signup", { email: remembered }, { revisit: true });
+      const address = returned?.email ?? remembered;
       if (address) setEmail(current => current || address);
     });
     return () => cancelAnimationFrame(frame);
@@ -192,7 +193,7 @@ export function SignUpForm({ idPrefix = "", compact = false, returnTo = null }: 
       onChange={event => {
         const field = event.target;
         if (!compact && field instanceof HTMLInputElement && ["legal_first_name", "legal_last_name", "email"].includes(field.name)) {
-          updateSignupPolicyDraft(event.currentTarget);
+          updateSignupDraft(event.currentTarget);
         }
       }}
       onSubmit={(event) => {
@@ -213,7 +214,7 @@ export function SignUpForm({ idPrefix = "", compact = false, returnTo = null }: 
           return;
         }
 
-        if (!compact) updateSignupPolicyDraft(null);
+        if (!compact) updateSignupDraft(null);
         setClientConfirmError(null);
         if (confirm instanceof HTMLInputElement) {
           confirm.setCustomValidity("");

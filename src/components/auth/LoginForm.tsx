@@ -1,6 +1,6 @@
 "use client";
 
-import { rememberAuthForm, restoreLoginEmail, takeAuthForm, updateRecoverySignInEmail } from "./form-history-handoff";
+import { rememberAuthForm, restoreLoginEmail, takeAuthForm, updateSignInEmail } from "./form-history-handoff";
 import { rememberEmailForSignup } from "./signup-email-handoff";
 import Link from "next/link";
 import { ResendVerificationForm } from "./ResendVerificationForm";
@@ -160,7 +160,7 @@ export function LoginForm({
       setInvalidField(null);
       restoreErrorFocus.current = true;
       setEmail(emailRef.current?.value ?? email);
-      updateRecoverySignInEmail(null);
+      updateSignInEmail(null);
     }} className="space-y-3 sm:space-y-5" noValidate>
       {destination ? <input type="hidden" name="returnTo" value={destination} /> : null}
       <div>
@@ -181,7 +181,7 @@ export function LoginForm({
           aria-describedby={invalidField === "email" ? "login-field-error" : undefined}
           onChange={event => {
             setEmail(event.target.value);
-            updateRecoverySignInEmail(event.target.value);
+            updateSignInEmail(event.target.value);
             if (invalidField === "email") setInvalidField(null);
           }}
           autoFocus={focusOnMount}
@@ -241,7 +241,7 @@ export function LoginForm({
       <div className="flex flex-col items-center justify-between gap-3 text-sm sm:flex-row">
         <Link href={authNavigationHref("/forgot-password", destination)} onNavigate={() => {
           const address = emailRef.current?.value ?? email;
-          rememberAuthForm("login", { email: address });
+          rememberAuthForm("login", { email: address }, { revisit: true });
           try {
             sessionStorage.removeItem("zero-loss-recovery-email");
             if (address.trim()) sessionStorage.setItem("zero-loss-recovery-email", JSON.stringify({ email: address.trim(), destination, expires: Date.now() + 300_000 }));

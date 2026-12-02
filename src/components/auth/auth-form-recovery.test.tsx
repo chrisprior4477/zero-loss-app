@@ -8,6 +8,7 @@ import { ResetPasswordForm } from "./ResetPasswordForm";
 import { recoverAuthForm } from "./recover-auth-form";
 import { DemoAuthFormHandoff } from "./DemoAuthFormHandoff";
 import { rememberAuthForm, signupContactFields } from "./form-history-handoff";
+import { rememberEmailForSignup } from "./signup-email-handoff";
 
 const m = vi.hoisted(() => ({
   signInAction: vi.fn(), signUpAction: vi.fn(), updateRecoveredPasswordAction: vi.fn(),
@@ -87,6 +88,41 @@ test("the same demo signup entry keeps contact fields after a second return from
     expect(field("First name")).toHaveProperty("value", "");
   } finally {
     history.replaceState({}, "", "/");
+  }
+});
+
+test("a sign-in to signup handoff keeps edits on both history entries and leaves fresh visits empty", async () => {
+  const email = "handoff@example.test";
+  const address = () => screen.getByLabelText("Email", { exact: true });
+  const visit = (path: "login" | "signup", entry: unknown) => {
+    cleanup();
+    history.replaceState(entry, "", "/" + path);
+    render(path === "login" ? <LoginForm /> : <SignUpForm />);
+  };
+  try {
+    history.replaceState({}, "", "/login");
+    rememberEmailForSignup(email, null);
+    const loginEntry = history.state;
+    visit("signup", {});
+    await waitFor(() => expect(address()).toHaveProperty("value", email));
+    const signupEntry = history.state;
+    fireEvent.change(address(), { target: { value: "edited@example.test" } });
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Reviewer" } });
+    visit("login", loginEntry);
+    await waitFor(() => expect(address()).toHaveProperty("value", email));
+    fireEvent.change(address(), { target: { value: "" } });
+    visit("signup", signupEntry);
+    await waitFor(() => expect(address()).toHaveProperty("value", "edited@example.test"));
+    expect(screen.getByLabelText("First name")).toHaveProperty("value", "Reviewer");
+    visit("login", loginEntry);
+    expect(address()).toHaveProperty("value", "");
+    visit("signup", {});
+    expect(address()).toHaveProperty("value", "");
+    expect(screen.getByLabelText("First name")).toHaveProperty("value", "");
+    expect(JSON.stringify([loginEntry, signupEntry])).not.toContain(email);
+  } finally {
+    history.replaceState({}, "", "/");
+    sessionStorage.removeItem("zero-loss-login-email");
   }
 });
 

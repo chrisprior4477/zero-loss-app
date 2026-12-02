@@ -15,9 +15,11 @@ export function signupContactFields(form: HTMLFormElement): FormValues {
 }
 
 export function rememberAuthForm(kind: FormKind, values: FormValues, { revisit = false } = {}) {
-  const token = crypto.randomUUID();
-  drafts.set(kind, { token, values, expires: Date.now() + 300_000, revisit });
-  history.replaceState({ ...history.state, [key]: { kind, token, href: location.href } }, "");
+  try {
+    const token = crypto.randomUUID();
+    history.replaceState({ ...history.state, [key]: { kind, token, href: location.href } }, "");
+    drafts.set(kind, { token, values, expires: Date.now() + 300_000, revisit });
+  } catch { /* The form and its navigation also work without a history marker. */ }
 }
 
 function currentAuthDraft(kind: FormKind) {
@@ -35,18 +37,22 @@ export function takeAuthForm(kind: FormKind) {
   return draft?.values ?? null;
 }
 
-export function updateSignupPolicyDraft(form: HTMLFormElement | null) {
+export function updateSignupDraft(form: HTMLFormElement | null) {
   const draft = currentAuthDraft("signup");
   if (!draft?.revisit) return;
   if (!form) drafts.delete("signup");
   else draft.values = signupContactFields(form);
 }
 
-export function rememberRecoverySignInEmail(email: string, destination: string | null, href: string) {
+export function rememberSignInEmail(email: string, destination: string | null, href: string, currentEntry = false) {
   try {
     sessionStorage.removeItem(loginEmailKey);
     if (!email || email.length > 254) return;
     const draft: LoginEmailDraft = { email, destination, expires: Date.now() + 300_000, href: new URL(href, location.href).href };
+    if (currentEntry) {
+      draft.entry = crypto.randomUUID();
+      history.replaceState({ ...history.state, [recoveryEntryKey]: draft.entry }, "");
+    }
     sessionStorage.setItem(loginEmailKey, JSON.stringify(draft));
   } catch { /* The visitor can enter their email on the sign-in page. */ }
 }
@@ -60,7 +66,7 @@ export function restoreLoginEmail(destination: string | null) {
       return;
     }
     if (!draft.href) {
-      // Signup and earlier releases supply a one-time handoff.
+      // Earlier releases supply a one-time handoff.
       sessionStorage.removeItem(loginEmailKey);
       return draft.destination === destination ? draft.email : undefined;
     }
@@ -74,7 +80,12 @@ export function restoreLoginEmail(destination: string | null) {
   } catch { /* The visitor can enter their email directly. */ }
 }
 
-export function updateRecoverySignInEmail(email: string | null) {
+export function updateSignInEmail(email: string | null) {
+  const current = currentAuthDraft("login");
+  if (current?.revisit) {
+    if (email === null) drafts.delete("login");
+    else current.values = { email };
+  }
   try {
     const entry = history.state?.[recoveryEntryKey];
     if (!entry) return;

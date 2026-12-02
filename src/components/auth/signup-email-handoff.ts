@@ -1,13 +1,14 @@
+import { rememberSignInEmail } from "./form-history-handoff";
+
 const signupEmailKey = "zero-loss-signup-email";
 
 export function rememberEmailForSignup(email: string, destination: string | null) {
   try {
     sessionStorage.removeItem(signupEmailKey);
-    sessionStorage.removeItem("zero-loss-login-email");
+    rememberSignInEmail(email.trim(), destination, location.href, true);
     if (!email.trim()) return;
     const saved = JSON.stringify({ email: email.trim(), destination, expires: Date.now() + 300_000 });
     sessionStorage.setItem(signupEmailKey, saved);
-    sessionStorage.setItem("zero-loss-login-email", saved);
   } catch { /* Both forms still accept an email directly. */ }
 }
 
