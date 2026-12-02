@@ -7,6 +7,7 @@ import { useVoiceSearch } from "@/components/search/useVoiceSearch";
 import { catalogSearchTooLong, catalogSearchLimitMessage, invalidCatalogSearch, invalidCatalogSearchMessage, maxCatalogSearchLength } from "@/lib/catalog/search-text";
 import { scrollToCurrentSearch } from "@/lib/navigation/search-examples";
 import { requestBrowseResultsFocus } from "./SearchResultsAutoScroll";
+import { isSharedDemoOffline } from "@/components/layout/PersonalDemoSession";
 import styles from "./browse-discovery.module.css";
 
 type Position = "top" | "bottom";
@@ -99,6 +100,7 @@ export function BrowseResultsSearchSession({ browseHref, searchTerm, endingSoon 
   }, [browseHref, searchTerm, setDraft]);
   const voice = useVoiceSearch(setDraft);
   function search(value: string, anchor = "search-results", restoreTop = false, sourceInput?: string) {
+    if (isSharedDemoOffline()) return;
     const term = value.trim();
     if (catalogSearchTooLong(term) || invalidCatalogSearch(term)) return;
     voice.cancel();

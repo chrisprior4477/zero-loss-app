@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { BrowseDiscoveryBar, BrowseDiscoveryFooterControls } from "./BrowseDiscoveryBar";
+import { BrowseResultsSearch, BrowseResultsSearchSession } from "./BrowseResultsSearch";
 import type { BrowseFilterProps } from "./BrowseFilters";
 import { SearchResultsAutoScroll } from "./SearchResultsAutoScroll";
 import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
@@ -21,6 +22,46 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const searchForm = () => screen.getByRole("search", { name: "Search marketplace" });
+
+test.each(["Search marketplace", "Search browse results at the bottom"])("%s leaves the shared demo open offline and can submit after reconnecting", label => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  try {
+    render(<><div data-shared-demo /><BrowseResultsSearchSession browseHref={props.browseHref} searchTerm="">
+      <BrowseDiscoveryBar {...props}><BrowseResultsSearch position="bottom" /></BrowseDiscoveryBar>
+    </BrowseResultsSearchSession></>);
+    const form = screen.getByRole("search", { name: label });
+    const field = within(form).getByRole("searchbox");
+    field.focus();
+    fireEvent.change(field, { target: { value: "Coffee" } });
+    fireEvent.submit(form);
+    expect(navigation.push).not.toHaveBeenCalled();
+    expect(field).toHaveProperty("value", "Coffee");
+    expect(document.activeElement).not.toBe(field);
+
+    online.mockReturnValue(true);
+    fireEvent.submit(form);
+    expect(navigation.push).toHaveBeenCalledExactlyOnceWith("/browse?partnerCategory=gas&q=Coffee#search-results", { scroll: false });
+  } finally { online.mockRestore(); }
+});
+
+test("the category picker keeps its search open offline in a shared demo", () => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  try {
+    render(<><div data-shared-demo /><BrowseDiscoveryBar {...props} selectedRetailerGroup={null} /></>);
+    fireEvent.click(screen.getByRole("button", { name: "Categories" }));
+    const form = screen.getByRole("search", { name: "Find a category or retailer" });
+    const field = within(form).getByRole("searchbox");
+    fireEvent.change(field, { target: { value: "Sony" } });
+    fireEvent.submit(form);
+    expect(navigation.replace).not.toHaveBeenCalled();
+    expect(field).toHaveProperty("value", "Sony");
+    expect(screen.getByRole("dialog")).toHaveProperty("open", true);
+
+    online.mockReturnValue(true);
+    fireEvent.submit(form);
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith("/browse?q=Sony#search-results", { scroll: false });
+  } finally { online.mockRestore(); }
+});
 
 test.each(["categories", "filters"])("the first demo wallet preserves an open %s picker and its draft", async kind => {
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));

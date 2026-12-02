@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFirstDemoSearch } from "./useFirstDemoSearch";
+import { isSharedDemoOffline } from "./PersonalDemoSession";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { scrollToCurrentSearch, searchExamples, searchResultsHref } from "@/lib/navigation/search-examples";
 import { useVoiceSearch } from "@/components/search/useVoiceSearch";
@@ -150,6 +151,10 @@ function HeaderSearchForm({ inputId, initialQuery, active, onActivate, onSubmitt
         voice.cancel();
         inputRef.current?.blur();
         onSubmitted?.();
+        if (isSharedDemoOffline()) {
+          event.preventDefault();
+          return;
+        }
         const href = searchResultsHref(query);
         if (!navigate || !deferPairedSearch(href))
           window.dispatchEvent(new CustomEvent(SHARED_SHOPPING_DESTINATION, { detail: navigate ? href : href.split("#")[0] }));

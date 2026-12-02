@@ -8,6 +8,26 @@ vi.mock("next/navigation", () => ({ usePathname: () => navigation.path, useSearc
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+test("header search keeps the draft and allows a new submit when a shared demo reconnects", () => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const navigate = vi.fn();
+  try {
+    render(<><div data-shared-demo /><DesktopHeaderSearchFallback navigate={navigate} /></>);
+    const search = screen.getByRole("search");
+    const field = screen.getByRole("searchbox");
+    field.focus();
+    fireEvent.change(field, { target: { value: "Coffee" } });
+    fireEvent.submit(search);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(field).toHaveProperty("value", "Coffee");
+    expect(document.activeElement).not.toBe(field);
+
+    online.mockReturnValue(true);
+    fireEvent.submit(search);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith("/browse?q=Coffee#search-results");
+  } finally { online.mockRestore(); }
+});
+
 test("shared drafts reset for a new committed search or page, but survive unrelated filter changes", () => {
   const header = () => <SharedHeaderSearchDraft><header data-testid="header-shell"><DesktopHeaderSearch inputId="desktop" /><DesktopHeaderSearch inputId="mobile" /></header></SharedHeaderSearchDraft>;
   const view = render(header());

@@ -984,7 +984,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   // The first wallet replaces the public account shell. Only offer the controls
   // once a tap or partially entered device code can survive that handoff.
   if (demo && !registered && !hasDemoAccount && switchingRoom && (!panel || panel === "menu")) {
-    return <div data-demo-wallet-starting />;
+    return <div data-demo-wallet-starting data-shared-demo={watchingSharedDemo || undefined} />;
   }
   const openMenu = () => {
     if (panel) dismissPanel();
@@ -1018,7 +1018,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const visibleError = panel === "approve" && pairingError && pairingError.request === demo?.pending ? pairingError.message : error;
   const decisionPending = ["opening", "invite-ended", "join", "entry", "end", "ended", "approve", "wait"].includes(panel);
   return (
-    <div className={styles.dock} data-personal-demo-tools data-demo-wallet-starting={!signedIn && !hasDemoAccount && !busy || undefined}>
+    <div className={styles.dock} data-personal-demo-tools data-shared-demo={watchingSharedDemo || undefined}
+      data-demo-wallet-starting={!signedIn && !hasDemoAccount && !busy || undefined}>
       {demo && hasDemoAccount && !signedIn && (
         <SharedDemoView
           key={demo.code + (resumedRoom === demo.code ? ":resume" : "")}

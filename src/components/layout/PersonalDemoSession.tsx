@@ -23,3 +23,7 @@ export function usePersonalDemoSession() {
 export function usePersonalDemoGuest() {
   return useContext(GuestContext);
 }
+
+export function isSharedDemoOffline() {
+  return !navigator.onLine && document.querySelector("[data-shared-demo]") !== null;
+}
