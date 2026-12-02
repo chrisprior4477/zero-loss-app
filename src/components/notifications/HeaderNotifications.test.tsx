@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { HeaderNotifications, ReturnToUpdates } from "./HeaderNotifications";
 import type { AccountNotification } from "@/lib/account/notifications";
+import { SHARED_SHOPPING_DESTINATION } from "@/lib/personal-demo/shared-view";
 import Link from "next/link";
 const mock = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn(), setOpen: vi.fn(), markRead: vi.fn(), direct: vi.fn(), save: vi.fn(), enabled: true, preview: false, unread: [] as AccountNotification[], notifications: [] as AccountNotification[] }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mock.push, replace: mock.replace, prefetch: mock.prefetch }), useSearchParams: () => new URLSearchParams(location.search) }));
@@ -25,6 +26,56 @@ test("shared items open individually with a return path after their read status 
 
   await waitFor(() => expect(mock.replace).toHaveBeenCalledWith(expect.stringContaining("&fromUpdates=1")));
   expect(mock.markRead).toHaveBeenCalledWith(["shared-1"]);
+});
+test("a shared item's action keeps the preview open offline and opens its exact record on retry", () => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const publish = vi.fn();
+  window.addEventListener(SHARED_SHOPPING_DESTINATION, publish);
+  try {
+    const item = mock.unread[0];
+    render(<div data-shared-demo><HeaderNotifications>{metrics}</HeaderNotifications></div>);
+    const dialog = screen.getByRole("dialog", { name: "Shared with You" });
+    const openItem = within(dialog).getByRole("button", { name: "View →" });
+
+    fireEvent.click(openItem);
+    expect(dialog.hasAttribute("open")).toBe(true);
+    expect(mock.setOpen).not.toHaveBeenCalled();
+    expect(mock.replace).not.toHaveBeenCalled();
+    expect(mock.markRead).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+
+    online.mockReturnValue(true);
+    fireEvent.click(openItem);
+    const destination = `${item.href}&fromUpdates=1`;
+    expect(mock.replace).toHaveBeenCalledExactlyOnceWith(destination);
+    expect(mock.markRead).toHaveBeenCalledExactlyOnceWith([item.id]);
+    expect(publish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detail: destination }));
+  } finally {
+    window.removeEventListener(SHARED_SHOPPING_DESTINATION, publish);
+    online.mockRestore();
+  }
+});
+test("a direct win alert falls back to the preview during a shared demo outage", () => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  try {
+    const win = make("reward-1", "reward");
+    mock.unread = [win];
+    mock.notifications = [win];
+    mock.direct.mockReturnValue(true);
+    render(<div data-shared-demo><HeaderNotifications>{metrics}</HeaderNotifications></div>);
+
+    fireEvent.click(screen.getByRole("button", { name: /unread updates/ }));
+    expect(mock.setOpen).toHaveBeenCalledExactlyOnceWith(true);
+    expect(mock.replace).not.toHaveBeenCalled();
+    expect(mock.markRead).not.toHaveBeenCalled();
+
+    online.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Claim your prize →" }));
+    expect(mock.replace).toHaveBeenCalledExactlyOnceWith(`${win.href}?fromUpdates=1&updateCategory=wins`);
+    expect(mock.markRead).toHaveBeenCalledExactlyOnceWith([win.id]);
+  } finally {
+    online.mockRestore();
+  }
 });
 test("a failed read save never blocks navigation and shows recovery feedback", async () => {
   mock.markRead.mockRejectedValue(new Error("Could not save")); render(<HeaderNotifications>{metrics}</HeaderNotifications>); choose("Shared with You");
