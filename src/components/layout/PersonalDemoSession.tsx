@@ -52,10 +52,6 @@ export function usePersonalDemoGuest() {
   return useContext(GuestContext);
 }
 
-export function isSharedDemoOffline() {
-  return isDemoOffline(false);
-}
-
 export function isDemoOffline(personalDemo: boolean) {
   return !navigator.onLine && (personalDemo || document.querySelector("[data-shared-demo]") !== null);
 }

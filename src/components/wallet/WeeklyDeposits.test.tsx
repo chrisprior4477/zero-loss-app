@@ -48,13 +48,13 @@ test("opening a week from a specific transaction leaves a Back step to that tran
   } finally { history.replaceState(state, "", previous); }
 });
 
-test("a shared demo can expand a loaded deposit week offline and navigate again after reconnecting", () => {
+test.each(["shared", "standalone"])("a %s demo can expand a loaded deposit week offline and navigate again after reconnecting", mode => {
   const previous = location.href, state = history.state;
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   router.replace.mockClear();
   try {
     history.replaceState({}, "", "/account/wallet?view=history");
-    render(<div data-shared-demo>
+    render(<div data-shared-demo={mode === "shared" || undefined}>
       <WeeklyDeposits personalDemo requests={[request("current", 2400)]} asOf="2026-11-20T12:00:00Z" />
     </div>);
     const week = screen.getByRole("button", { name: /\$24.*in posted deposits/ });

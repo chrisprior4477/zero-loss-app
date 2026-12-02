@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { HeaderNotifications, ReturnToUpdates } from "./HeaderNotifications";
+import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import type { AccountNotification } from "@/lib/account/notifications";
 import { SHARED_SHOPPING_DESTINATION } from "@/lib/personal-demo/shared-view";
 import Link from "next/link";
@@ -27,19 +28,23 @@ test("shared items open individually with a return path after their read status 
   await waitFor(() => expect(mock.replace).toHaveBeenCalledWith(expect.stringContaining("&fromUpdates=1")));
   expect(mock.markRead).toHaveBeenCalledWith(["shared-1"]);
 });
-test("a shared item's action keeps the preview open offline and opens its exact record on retry", () => {
+test.each(["shared", "standalone"])("a shared item's action in a %s demo keeps the preview open offline and opens its exact record on retry", mode => {
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   const publish = vi.fn();
   window.addEventListener(SHARED_SHOPPING_DESTINATION, publish);
   try {
     const item = mock.unread[0];
-    render(<div data-shared-demo><HeaderNotifications>{metrics}</HeaderNotifications></div>);
+    render(<PersonalDemoSession active={mode === "standalone"}>
+      {mode === "shared" && <div data-shared-demo />}
+      <HeaderNotifications>{metrics}</HeaderNotifications>
+    </PersonalDemoSession>);
+    fireEvent.click(screen.getByRole("button", { name: /unread updates/ }));
     const dialog = screen.getByRole("dialog", { name: "Shared with You" });
     const openItem = within(dialog).getByRole("button", { name: "View →" });
 
     fireEvent.click(openItem);
     expect(dialog.hasAttribute("open")).toBe(true);
-    expect(mock.setOpen).not.toHaveBeenCalled();
+    expect(mock.setOpen).toHaveBeenCalledExactlyOnceWith(true);
     expect(mock.replace).not.toHaveBeenCalled();
     expect(mock.markRead).not.toHaveBeenCalled();
     expect(publish).not.toHaveBeenCalled();

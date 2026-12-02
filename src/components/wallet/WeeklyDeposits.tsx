@@ -6,7 +6,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { mobileWeeklyReceiptPath, walletDepositSelection } from "@/lib/personal-demo/shared-view";
 import { AccountSettingsLandingScroll } from "@/components/account/AccountSettingsLandingScroll";
 import { useAccountLocale } from "@/components/account/TimeZoneProvider";
-import { isSharedDemoOffline } from "@/components/layout/PersonalDemoSession";
 import { useMenuViewport } from "@/components/layout/useMenuViewport";
 import { formatOfferDeadline } from "@/lib/account/timezone";
 import { demoCardFixture } from "@/lib/payments/demo-card";
@@ -94,7 +93,7 @@ function DepositChart({ requests, hiddenIds, hideArchived, asOf, timeZone, resto
   function selectWeek(start: number) {
     const next = start === openWeek ? null : start;
     setOpenWeek(next);
-    if (!personalDemo || isSharedDemoOffline()) return;
+    if (!personalDemo || !navigator.onLine) return;
     const current = new URL(location.href);
     const url = walletDepositSelection(current.href, "weekly");
     if (next === null) url.searchParams.delete("depositWeek");

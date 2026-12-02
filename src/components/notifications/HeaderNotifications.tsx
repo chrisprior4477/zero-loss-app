@@ -14,13 +14,14 @@ import { headerCategories, headerCategory, headerCounts, isResultCategory, resul
 import { containDialogTab } from "@/components/account/dialog-keyboard";
 import { AccountIcon } from "@/components/account/AccountIcon";
 import { useDialogBack } from "@/components/account/useDialogBack";
-import { isSharedDemoOffline } from "@/components/layout/PersonalDemoSession";
+import { isDemoOffline, usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { SHARED_SHOPPING_DESTINATION } from "@/lib/personal-demo/shared-view";
 import styles from "./notifications.module.css";
 type Panel = { kind: "result"; item?: AccountNotification } | { kind: "remaining" } | { kind: "list"; category: HeaderCategory };
 
 export function HeaderNotifications({ children }: { children: ReactNode }) {
   const value = useNotifications();
+  const personalDemo = usePersonalDemoSession();
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -132,7 +133,7 @@ export function HeaderNotifications({ children }: { children: ReactNode }) {
   const counts = headerCounts(unread);
   const alertCount = Object.values(counts).reduce((sum, count) => sum + count, 0);
   async function act(ids: string[], href?: string, category?: HeaderCategory) {
-    if (!value || busy || (href && isSharedDemoOffline())) return;
+    if (!value || busy || (href && isDemoOffline(personalDemo))) return;
     if (!href) setBusy(true);
     setError("");
     // Navigation must not wait for the read receipt or a second page render.
@@ -204,7 +205,7 @@ export function HeaderNotifications({ children }: { children: ReactNode }) {
     if (!item) return;
     setQuiet({ ids: new Set(unread.map(n => n.id)), revision: value.bannerRevision });
     const category = headerCategory(item)!;
-    const offline = isSharedDemoOffline();
+    const offline = isDemoOffline(personalDemo);
     if (!currentBanner && alertCount > 1) {
       setView({ kind: "remaining" });
     } else if (!offline && isResultCategory(category) && value.directSetting?.(resultTypes[category].pref)) {
