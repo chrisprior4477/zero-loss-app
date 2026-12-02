@@ -10,7 +10,7 @@ import { SharedDemoView } from "./SharedDemoView";
 import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
 import { blockingDemoModal, OPEN_PRIVATE_DEMO, OPEN_TRY_TOGETHER, usePersonalDemoGuest } from "./PersonalDemoSession";
 import { detachedInstructionsPath, detachedProductPath, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
-import { clearPairedSearch, startPairedSearchHandoff } from "@/lib/personal-demo/paired-search";
+import { clearShoppingHandoff, startShoppingHandoff } from "@/lib/personal-demo/shopping-handoff";
 import { hasInvitationInAddress, linkInAddress, rememberIncoming, restoreIncomingAddress, resumeIncoming } from "@/lib/personal-demo/incoming-invite";
 import { clearViewedProduct, rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import styles from "./personal-demo.module.css";
@@ -311,7 +311,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   }, [panel, hasDemoAccount, signedIn, error]);
   useEffect(() => {
     if (!signedIn || authPage) return;
-    clearPairedSearch();
+    clearShoppingHandoff();
     rememberIncoming("");
     function checkInvitation() {
       copyContext.current++;
@@ -328,6 +328,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       const previous = current.current;
       const ended = data.notice?.kind === "ended" && previous?.notice?.kind !== "ended";
       const walletChanged = previous != null && previous.code !== data.code;
+      const joiningRoom = action === "join" && data.guest && previous?.code !== data.code;
+      const needsWalletRefresh = walletChanged || joiningRoom;
       const request = data.waiting ? "wait:" + (data.waitingId ?? data.code) : data.pending;
       const promptKey = request || (data.notice?.kind === "declined" ? "declined:" + data.code : null);
       const presented = shownPairingPrompt.current;
@@ -456,12 +458,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           }
         } catch {}
       }
-      if (walletChanged) {
+      if (needsWalletRefresh) {
         setCopied(null);
         if (returning) showFunds("You’re back in your own demo · " + data.code + ".");
         else setFundsNotice("");
-        if (data.paired && data.notice?.kind === "connected") startPairedSearchHandoff(data.code, data.view);
-        else clearPairedSearch();
+        if (joiningRoom || data.paired && data.notice?.kind === "connected") startShoppingHandoff(data.code, data.view);
+        else clearShoppingHandoff();
         // The account shell remounts for the new wallet. Let it finish before
         // a guest opens the sharing controls and copies their friend's link.
         startRoomSwitch(() => router.refresh());
@@ -479,11 +481,11 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       // account read. Retry that read once, without replaying any action.
       const failedPage = (data.guest || data.paired || data.guests > 0) && document.querySelector("[data-account-session-retry]")
         ? data.code + location.pathname + location.search : null;
-      if (failedPage && failedPage !== retriedAccountPage.current && !walletChanged) pendingRefresh.current = true;
+      if (failedPage && failedPage !== retriedAccountPage.current && !needsWalletRefresh) pendingRefresh.current = true;
       retriedAccountPage.current = failedPage;
-      if (refreshAfterNextRead.current && (walletChanged || failedPage || (previous && action === "state" && navigator.onLine))) {
+      if (refreshAfterNextRead.current && (needsWalletRefresh || failedPage || (previous && action === "state" && navigator.onLine))) {
         refreshAfterNextRead.current = false;
-        if (!walletChanged) pendingRefresh.current = true;
+        if (!needsWalletRefresh) pendingRefresh.current = true;
       }
       if (pendingRefresh.current && navigator.onLine && !isAccountRefreshHeld()) {
         pendingRefresh.current = false;
@@ -1031,7 +1033,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           followExistingView={demo.guest || demo.paired || demo.notice?.kind === "connected" || resumedRoom === demo.code}
           onShortfall={(kind, cents) => showFunds("Your friend needs " + money(cents) + " more to " + (kind === "entry" ? "enter this prize." : "complete this purchase."))}
           view={demo.view}
-          paused={connectionPaused || decisionPending || switchingRoom && demo.paired}
+          paused={connectionPaused || decisionPending || switchingRoom && (demo.paired || demo.guest)}
           blockHistoryHandoff={decisionPending}
           onFundingReview={amount => showFunds("Your friend selected " + money(amount) + " in demo funds.")}
           onEntrySelection={(quantity, totalCents) => showFunds("Your friend selected " + quantity + (quantity === 1 ? " entry" : " entries") + " · " + money(totalCents) + " total")}

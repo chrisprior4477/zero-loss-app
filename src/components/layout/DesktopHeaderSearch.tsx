@@ -8,7 +8,7 @@ import { scrollToCurrentSearch, searchExamples, searchResultsHref } from "@/lib/
 import { useVoiceSearch } from "@/components/search/useVoiceSearch";
 import { requestBrowseResultsFocus } from "@/components/catalog/SearchResultsAutoScroll";
 import { SHARED_SHOPPING_DESTINATION } from "@/lib/personal-demo/shared-view";
-import { deferPairedSearch } from "@/lib/personal-demo/paired-search";
+import { deferShoppingSearch } from "@/lib/personal-demo/shopping-handoff";
 import { catalogSearchLimitMessage, catalogSearchTooLong, invalidCatalogSearch, invalidCatalogSearchMessage, maxCatalogSearchLength } from "@/lib/catalog/search-text";
 
 function HeaderMicrophoneIcon() {
@@ -157,7 +157,7 @@ function HeaderSearchForm({ inputId, initialQuery, active, onActivate, onSubmitt
           return;
         }
         const href = searchResultsHref(query);
-        if (!navigate || !deferPairedSearch(href))
+        if (!navigate || !deferShoppingSearch(href))
           window.dispatchEvent(new CustomEvent(SHARED_SHOPPING_DESTINATION, { detail: navigate ? href : href.split("#")[0] }));
         if (navigate) {
           event.preventDefault();

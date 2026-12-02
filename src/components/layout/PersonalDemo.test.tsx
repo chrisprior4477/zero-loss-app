@@ -343,6 +343,51 @@ test.each([
   } finally { vi.useRealTimers(); }
 });
 
+test.each([
+  { landed: true, moved: false }, { landed: false, moved: false }, { landed: true, moved: true },
+])("the first desktop category choice survives joining by invitation (landed: $landed, room moved: $moved)", async ({ landed, moved }) => {
+  const category = "/browse?category=electronics";
+  const home: DemoView = { seq: 7, source: "host", url: "/", surface: "page", mark: "", x: 500, y: 500 };
+  const room = moved ? { ...home, seq: 8, url: "/browse?sort=ending-soon" } : home;
+  const token = "a".repeat(64) + "." + "b".repeat(64);
+  history.replaceState({}, "", "/#demo-invite=" + token);
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn(async (_: string, init: RequestInit) => {
+    const { action } = JSON.parse(String(init.body));
+    if (action === "inspect") return Response.json({ sharedCode: "4827" });
+    if (action === "join") return Response.json({ code: "4827", guest: true, paired: true, balance: 0, view: home });
+    return Response.json({ code: "1234", guest: false, paired: false, guests: 0, balance: 0 });
+  }));
+  const capture = vi.spyOn(window, "addEventListener");
+  const header = <header data-menu-layout="classic"><a href={category}>Electronics</a></header>;
+  const previous = render(<>{header}<PersonalDemo hasDemoAccount /></>);
+  const join = await screen.findByRole("button", { name: "Join your friend’s demo" });
+  vi.useFakeTimers();
+  try {
+    await act(async () => fireEvent.click(join));
+    expect(router.refresh).toHaveBeenCalled();
+    // The public header is usable before the new wallet shell has settled.
+    const click = capture.mock.calls.find(([type, , options]) => type === "click" && options === true)?.[1];
+    if (typeof click === "function") click.call(window, {
+      isTrusted: true, button: 0, target: screen.getByRole("link", { name: "Electronics" }),
+    } as unknown as MouseEvent);
+    previous.unmount();
+    if (landed) history.replaceState({}, "", category);
+    const send = vi.fn().mockResolvedValue(null);
+    render(<SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false}
+      send={send} view={room} onShortfall={() => {}} />);
+    await act(() => vi.advanceTimersByTimeAsync(450));
+    if (moved) {
+      expect(send).not.toHaveBeenCalled();
+      expect(router.push).toHaveBeenCalledExactlyOnceWith(room.url);
+    } else {
+      expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: "4827", url: category, baseSeq: home.seq }));
+      if (landed) expect(router.push).not.toHaveBeenCalled();
+      else expect(router.push).toHaveBeenCalledExactlyOnceWith(category);
+    }
+  } finally { capture.mockRestore(); vi.useRealTimers(); }
+});
+
 test("desktop Forward returns to the code form without submitting a previous code", async () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const actions: string[] = [];

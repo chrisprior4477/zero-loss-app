@@ -38,7 +38,7 @@ import { CARD_SAVE_CONFIRMED } from "@/lib/payments/card-save-review";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { followLedgerLink, transactionOriginHref } from "@/lib/wallet/ledger-return";
 import { isOrdersHandoff } from "@/lib/personal-demo/order-handoff";
-import { isPairedSearchPending, takePairedSearch } from "@/lib/personal-demo/paired-search";
+import { headerShoppingLinks, isShoppingHandoffPending, takeShoppingHandoff } from "@/lib/personal-demo/shopping-handoff";
 import styles from "./personal-demo.module.css";
 
 // Only these read-only disclosures can open on the other screen. Every
@@ -51,7 +51,6 @@ const disclosures = {
   info: ["button[data-demo-product-info]", "dialog[open] button[data-demo-close-info]"],
 } as const;
 const targets = 'a[href],button,summary,[role="button"],[role="tab"]';
-const headerShopping = 'header[data-menu-layout]:not([data-menu-preview]) :is(a[href="/"], a[href="/browse"], a[href^="/browse?"])';
 let tabId: string;
 function visible(selector: string) {
   return Array.from(document.querySelectorAll<HTMLElement>(selector)).find(
@@ -323,7 +322,7 @@ function displayedHandoffLinks() {
       if (destination) links.add(destination);
     }
   }
-  for (const link of document.querySelectorAll<HTMLAnchorElement>(headerShopping + ", #footer a[href], a[data-demo-journey-link][href], a[data-demo-shopping-return][href]")) {
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(headerShoppingLinks + ", #footer a[href], a[data-demo-journey-link][href], a[data-demo-shopping-return][href]")) {
     const url = new URL(link.href);
     if (url.origin !== location.origin || link.closest("[data-menu-preview]")) continue;
     if (link.closest("#footer") && !link.hasAttribute("data-demo-journey-link") && !["/faq", "/about", "/browse"].includes(url.pathname)) continue;
@@ -596,9 +595,8 @@ export function SharedDemoView({
       if (queued) void flush();
     }
     function publish(url: string, panel: Surface, pulse: typeof pendingTap, detail = url === here() ? surfaceDetail(panel) : undefined, retryOnConflict: boolean | string = false) {
-      // Closing the pairing panel can restore the old address while the new
-      // account starts. That history event does not speak for the new room.
-      if (isPairedSearchPending(code)) return;
+      // A wallet switch can briefly restore the old address.
+      if (isShoppingHandoffPending(code)) return;
       const productSelection = panel === "info" && url === here() && url.startsWith("/items/") ? surfaceDetail("page") : undefined;
       queued = { source, code, url, baseSeq: seen, surface: panel, detail, productSelection, ...(pulse ?? { mark: "", x: 500, y: 500 }) };
       if (retryOnConflict) {
@@ -692,7 +690,7 @@ export function SharedDemoView({
         x: Math.round(Math.max(0, Math.min(1, event.clientX / innerWidth)) * 1000),
         y: Math.round(Math.max(0, Math.min(1, event.clientY / innerHeight)) * 1000),
       };
-      if (href && latest.current.following && !latest.current.paused && el.matches(headerShopping) && !el.hasAttribute("download")) {
+      if (href && latest.current.following && !latest.current.paused && el.matches(headerShoppingLinks) && !el.hasAttribute("download")) {
         // A room update can arrive before the header link finishes navigating.
         // Publish the site shortcut itself while the visitor is taking their turn.
         announceShoppingDestination(href, true, pulse);
@@ -915,19 +913,19 @@ export function SharedDemoView({
         return;
       }
       const remote = conflict && conflict.seq > (state.view?.seq ?? 0) ? conflict : state.view;
-      if (state.following && !state.paused && isPairedSearchPending(code) && !localReview() && !isAccountRefreshHeld()) {
-        const pairing = takePairedSearch(code, url, remote);
-        if (pairing) {
+      if (state.following && !state.paused && isShoppingHandoffPending(code) && !localReview() && !isAccountRefreshHeld()) {
+        const handoff = takeShoppingHandoff(code, url, remote);
+        if (handoff) {
           initialized = true;
           target = pendingTap = lastPulse = null;
           localIntent = false;
         }
-        const search = pairing?.destination;
+        const destination = handoff?.destination;
         // If the room advanced during the switch, its newer navigation wins.
-        if (search && search !== remote?.url) {
-          announceShoppingDestination(search, false);
+        if (destination && destination !== remote?.url) {
+          announceShoppingDestination(destination, false);
           // Refresh can interrupt the local navigation while the new wallet opens.
-          if (url !== search) router.push(search);
+          if (url !== destination) router.push(destination);
         }
       }
       if (remote && (location.pathname === "/account/favorites" || location.pathname === "/account/notifications")) {
