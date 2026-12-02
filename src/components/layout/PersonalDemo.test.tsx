@@ -344,9 +344,12 @@ test.each([
 });
 
 test.each([
-  { landed: true, moved: false }, { landed: false, moved: false }, { landed: true, moved: true },
-])("the first desktop category choice survives joining by invitation (landed: $landed, room moved: $moved)", async ({ landed, moved }) => {
-  const category = "/browse?category=electronics";
+  { href: "/browse?category=electronics", landed: true, moved: false },
+  { href: "/browse?category=electronics", landed: false, moved: false },
+  { href: "/browse?category=electronics", landed: true, moved: true },
+  { href: "/account/wallet?view=history#balance", landed: true, moved: false },
+  { href: "/account/entries?filter=active#my-activity-filters", landed: false, moved: false },
+])("the first desktop header choice $href survives joining by invitation (landed: $landed, room moved: $moved)", async ({ href, landed, moved }) => {
   const home: DemoView = { seq: 7, source: "host", url: "/", surface: "page", mark: "", x: 500, y: 500 };
   const room = moved ? { ...home, seq: 8, url: "/browse?sort=ending-soon" } : home;
   const token = "a".repeat(64) + "." + "b".repeat(64);
@@ -359,7 +362,7 @@ test.each([
     return Response.json({ code: "1234", guest: false, paired: false, guests: 0, balance: 0 });
   }));
   const capture = vi.spyOn(window, "addEventListener");
-  const header = <header data-menu-layout="classic"><a href={category}>Electronics</a></header>;
+  const header = <header data-menu-layout="classic"><a href={href} data-demo-journey-link={href.startsWith("/account/") || undefined}>Choose page</a></header>;
   const previous = render(<>{header}<PersonalDemo hasDemoAccount /></>);
   const join = await screen.findByRole("button", { name: "Join your friend’s demo" });
   vi.useFakeTimers();
@@ -369,10 +372,10 @@ test.each([
     // The public header is usable before the new wallet shell has settled.
     const click = capture.mock.calls.find(([type, , options]) => type === "click" && options === true)?.[1];
     if (typeof click === "function") click.call(window, {
-      isTrusted: true, button: 0, target: screen.getByRole("link", { name: "Electronics" }),
+      isTrusted: true, button: 0, target: screen.getByRole("link", { name: "Choose page" }),
     } as unknown as MouseEvent);
     previous.unmount();
-    if (landed) history.replaceState({}, "", category);
+    if (landed) history.replaceState({}, "", href);
     const send = vi.fn().mockResolvedValue(null);
     render(<SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false}
       send={send} view={room} onShortfall={() => {}} />);
@@ -381,9 +384,9 @@ test.each([
       expect(send).not.toHaveBeenCalled();
       expect(router.push).toHaveBeenCalledExactlyOnceWith(room.url);
     } else {
-      expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: "4827", url: category, baseSeq: home.seq }));
+      expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: "4827", url: href, baseSeq: home.seq }));
       if (landed) expect(router.push).not.toHaveBeenCalled();
-      else expect(router.push).toHaveBeenCalledExactlyOnceWith(category);
+      else expect(router.push).toHaveBeenCalledExactlyOnceWith(href);
     }
   } finally { capture.mockRestore(); vi.useRealTimers(); }
 });

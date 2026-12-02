@@ -1,6 +1,8 @@
 import { sharedDestination, type DemoView } from "./shared-view";
 
-export const headerShoppingLinks = 'header[data-menu-layout]:not([data-menu-preview]) :is(a[href="/"], a[href="/browse"], a[href^="/browse?"])';
+const siteHeader = "header[data-menu-layout]:not([data-menu-preview])";
+export const headerShoppingLinks = `${siteHeader} :is(a[href="/"], a[href="/browse"], a[href^="/browse?"])`;
+const headerHandoffLinks = `${headerShoppingLinks}, ${siteHeader} a[data-demo-journey-link]:is([href^="/account/wallet"], [href^="/account/entries"])`;
 
 type ShoppingHandoff = {
   code: string;
@@ -10,7 +12,7 @@ type ShoppingHandoff = {
   destination?: string;
 };
 
-// Keep the first public shopping choice in this tab while the new wallet shell mounts.
+// Keep the first shared destination in this tab while the new wallet shell mounts.
 let pending: ShoppingHandoff | null = null;
 
 function activeHandoff() {
@@ -23,7 +25,7 @@ function recordHeaderChoice(event: MouseEvent) {
   if (!handoff || !navigator.onLine || event.defaultPrevented || !event.isTrusted || event.button !== 0 ||
       event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !(event.target instanceof Element)) return;
   const link = event.target.closest<HTMLAnchorElement>("a[href]");
-  if (!link?.matches(headerShoppingLinks) || link.origin !== location.origin || link.hasAttribute("download") ||
+  if (!link?.matches(headerHandoffLinks) || link.origin !== location.origin || link.hasAttribute("download") ||
       (link.target && link.target.toLowerCase() !== "_self")) return;
   const destination = sharedDestination(link.pathname + link.search + link.hash);
   if (destination) handoff.destination = destination;
