@@ -2187,6 +2187,38 @@ test.each([
 });
 
 test.each([
+  ["/browse?sort=ending-soon", "/"],
+  ["/browse?sort=ending-soon", "/browse?sort=ending-soon"],
+  ["/browse?q=Sony", "/browse?category=electronics"],
+])("a shared header click from %s keeps the chosen destination %s while a guest's wallet update arrives", async (origin, href) => {
+  history.replaceState({}, "", origin);
+  vi.useFakeTimers();
+  const capture = vi.spyOn(document, "addEventListener");
+  const first: DemoView = { source: "guest", seq: 12, url: origin, surface: "page", mark: "", x: 0, y: 0 };
+  const funding: DemoView = { ...first, seq: 13, url: "/account/wallet?view=history#add-funds" };
+  const send = vi.fn(async (message: ViewMessage): Promise<DemoView> => message.baseSeq === 12 ? funding : { ...message, seq: 14 });
+  const tree = (view: DemoView) => <>
+    <header data-menu-layout="home-ending-search"><a href={href}>Choose page</a></header>
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} view={view}
+      send={send} onShortfall={() => {}} />
+  </>;
+  try {
+    const mounted = render(tree(first));
+    await act(() => vi.advanceTimersByTimeAsync(350));
+    const click = capture.mock.calls.find(([type, , options]) => type === "click" && options === true)?.[1];
+    if (typeof click !== "function") throw new Error("Shared click listener did not mount");
+    click.call(document, { isTrusted: true, button: 0, target: screen.getByRole("link", { name: "Choose page" }), clientX: 10, clientY: 10 } as unknown as MouseEvent);
+    await act(() => vi.advanceTimersByTimeAsync(350));
+    mounted.rerender(tree(funding));
+    await act(() => vi.advanceTimersByTimeAsync(350));
+    expect(send.mock.calls.map(([message]) => [message.url, message.baseSeq])).toEqual([[href, 12], [href, 13]]);
+    expect(send.mock.calls.every(([message]) => Boolean(message.mark))).toBe(true);
+    expect(router.push).not.toHaveBeenCalledWith(funding.url);
+    expect(router.replace).not.toHaveBeenCalledWith(funding.url);
+  } finally { capture.mockRestore(); vi.useRealTimers(); }
+});
+
+test.each([
   ["host", "", false, "none", true], ["guest", "", false, "none", true], ["guest", "https://mail.example/", false, "none", true],
   ["guest", "", true, "none", true], ["host", "", true, "none", true],
   ["guest", "", false, "connection", true], ["guest", "", false, "decision", true], ["guest", "", true, "connection", true],

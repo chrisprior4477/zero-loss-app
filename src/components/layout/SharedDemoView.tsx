@@ -51,6 +51,7 @@ const disclosures = {
   info: ["button[data-demo-product-info]", "dialog[open] button[data-demo-close-info]"],
 } as const;
 const targets = 'a[href],button,summary,[role="button"],[role="tab"]';
+const headerShopping = 'header[data-menu-layout]:not([data-menu-preview]) :is(a[href="/"], a[href="/browse"], a[href^="/browse?"])';
 let tabId: string;
 function visible(selector: string) {
   return Array.from(document.querySelectorAll<HTMLElement>(selector)).find(
@@ -322,7 +323,6 @@ function displayedHandoffLinks() {
       if (destination) links.add(destination);
     }
   }
-  const headerShopping = 'header[data-menu-layout]:not([data-menu-preview]) :is(a[href="/"], a[href="/browse"], a[href^="/browse?"])';
   for (const link of document.querySelectorAll<HTMLAnchorElement>(headerShopping + ", #footer a[href], a[data-demo-journey-link][href], a[data-demo-shopping-return][href]")) {
     const url = new URL(link.href);
     if (url.origin !== location.origin || link.closest("[data-menu-preview]")) continue;
@@ -685,16 +685,23 @@ export function SharedDemoView({
       }
       mirroredClose = null;
       reviewPage = null;
-      leavingFor = href;
-      localIntent = true;
-      target = null;
       stopWaiting();
       navigating = "";
-      pendingTap = {
+      const pulse = {
         mark: el.closest("form") ? "tap" : markerId(el),
         x: Math.round(Math.max(0, Math.min(1, event.clientX / innerWidth)) * 1000),
         y: Math.round(Math.max(0, Math.min(1, event.clientY / innerHeight)) * 1000),
       };
+      if (href && latest.current.following && !latest.current.paused && el.matches(headerShopping) && !el.hasAttribute("download")) {
+        // A room update can arrive before the header link finishes navigating.
+        // Publish the site shortcut itself while the visitor is taking their turn.
+        announceShoppingDestination(href, true, pulse);
+        return;
+      }
+      leavingFor = href;
+      localIntent = true;
+      target = null;
+      pendingTap = pulse;
     }
     function fundingReview(event: Event) {
       const amount = (event as CustomEvent<number>).detail;
@@ -748,7 +755,7 @@ export function SharedDemoView({
       accountReturn = { from, to };
       leavingFor = to;
     }
-    function announceShoppingDestination(url: string, retryOnConflict: boolean | string = true) {
+    function announceShoppingDestination(url: string, retryOnConflict: boolean | string = true, pulse: typeof pendingTap = null) {
       // Both the form and the notification dialog can unmount before the
       // next poll. Share the chosen destination as soon as navigation starts.
       leavingFor = url;
@@ -759,7 +766,7 @@ export function SharedDemoView({
       lastDetail = surfaceDetail(lastSurface);
       lastUrl = here();
       seen = Math.max(seen, latest.current.view?.seq ?? 0, conflict?.seq ?? 0);
-      publish(url, "page", null, undefined, retryOnConflict);
+      publish(url, "page", pulse, undefined, retryOnConflict);
     }
     function committedPurchaseResult(event: Event) {
       const destination = (event as CustomEvent<string>).detail;
