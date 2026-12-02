@@ -24,7 +24,7 @@ function DemoPolicyLinks(props: Props) {
   function rememberSignup() {
     const form = document.querySelector<HTMLInputElement>('main input[name="legal_first_name"]')?.form;
     if (!form) return;
-    try { rememberAuthForm("signup", signupContactFields(form)); } catch { /* The policy remains available without browser history. */ }
+    try { rememberAuthForm("signup", signupContactFields(form), { revisit: true }); } catch { /* The policy remains available without browser history. */ }
   }
   return <PolicyLinks {...props} privateReading={privateReading} onNavigate={path === "/signup" ? rememberSignup : undefined} />;
 }

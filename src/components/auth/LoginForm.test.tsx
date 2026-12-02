@@ -101,7 +101,7 @@ test("the password detour carries the selected prize and quantity back into the 
   expect(new FormData(form).get("returnTo")).toBe(destination);
 });
 
-test("a recovery email stays with its exact sign-in history entry through Forward and reload", () => {
+test.each(["", "#login-form#login-form"])("a recovery email stays with its exact sign-in history entry through Forward and reload (%s)", extraAnchors => {
   const destination = "/support#report-problem";
   const path = `/login?next=${encodeURIComponent(destination)}&focus=email#login-form`;
   const email = "private-recovery@example.test";
@@ -111,10 +111,13 @@ test("a recovery email stays with its exact sign-in history entry through Forwar
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   window.history.replaceState({}, "", path);
   sessionStorage.setItem(key, JSON.stringify({ email, destination, expires, href: location.href }));
+  history.replaceState({ preserve: true }, "", path + extraAnchors);
   try {
     render(<LoginForm returnTo={destination} />);
     expect(screen.getByLabelText("Email")).toHaveProperty("value", email);
+    expect(location.hash).toBe("#login-form");
     const exactEntry = history.state;
+    expect(exactEntry.preserve).toBe(true);
     expect(JSON.stringify(exactEntry)).not.toContain(email);
     cleanup();
 

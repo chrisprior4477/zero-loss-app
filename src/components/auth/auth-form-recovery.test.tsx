@@ -7,6 +7,7 @@ import { SignUpForm } from "./SignUpForm";
 import { ResetPasswordForm } from "./ResetPasswordForm";
 import { recoverAuthForm } from "./recover-auth-form";
 import { DemoAuthFormHandoff } from "./DemoAuthFormHandoff";
+import { rememberAuthForm, signupContactFields } from "./form-history-handoff";
 
 const m = vi.hoisted(() => ({
   signInAction: vi.fn(), signUpAction: vi.fn(), updateRecoveredPasswordAction: vi.fn(),
@@ -50,6 +51,43 @@ test("a successful redirect still propagates through auth form recovery", async 
   const action = recoverAuthForm(async () => redirect(destination), interrupted);
   await expect(action(undefined, new FormData())).rejects.toThrow("NEXT_REDIRECT");
   expect(interrupted).not.toHaveBeenCalled();
+});
+
+test("the same demo signup entry keeps contact fields after a second return from Terms", async () => {
+  history.replaceState({}, "", "/signup");
+  const visit = () => render(<SignUpForm />);
+  const field = (name: string) => screen.getByLabelText(name, { exact: true });
+  const change = (name: string, value: string) => fireEvent.change(field(name), { target: { value } });
+  try {
+    visit();
+    change("First name", "Sample");
+    change("Last name", "Visitor");
+    change("Email", "signup-draft@example.test");
+    change("Password", "fictional-password-123");
+    const form = screen.getByRole("button", { name: "Create account" }).closest("form")!;
+    rememberAuthForm("signup", signupContactFields(form), { revisit: true });
+    const signupEntry = history.state;
+    expect(JSON.stringify(signupEntry)).not.toContain("signup-draft");
+    expect(JSON.stringify(signupEntry)).not.toContain("Sample");
+    for (const firstReturn of [true, false]) {
+      cleanup();
+      history.replaceState({}, "", "/terms?from=signup");
+      history.replaceState(signupEntry, "", "/signup");
+      visit();
+      await waitFor(() => expect(field("Email")).toHaveProperty("value", "signup-draft@example.test"));
+      expect(field("First name")).toHaveProperty("value", firstReturn ? "Sample" : "Updated");
+      expect(field("Last name")).toHaveProperty("value", "Visitor");
+      expect(field("Password")).toHaveProperty("value", "");
+      if (firstReturn) change("First name", "Updated");
+    }
+    cleanup();
+    history.replaceState({}, "", "/signup");
+    visit();
+    expect(field("Email")).toHaveProperty("value", "");
+    expect(field("First name")).toHaveProperty("value", "");
+  } finally {
+    history.replaceState({}, "", "/");
+  }
 });
 
 test.each(["login", "signup"])("ending a shared demo preserves the private %s draft only within this tab and form", async kind => {

@@ -4,7 +4,7 @@ const recoveryEntryKey = "zeroLossRecoverySignInEntry";
 type FormKind = "login" | "signup";
 type FormValues = { email: string; firstName?: string; lastName?: string };
 type LoginEmailDraft = { email: string; destination: string | null; expires: number; href?: string; entry?: string };
-const drafts = new Map<FormKind, { token: string; expires: number; values: FormValues }>();
+const drafts = new Map<FormKind, { token: string; expires: number; values: FormValues; revisit: boolean }>();
 
 export function signupContactFields(form: HTMLFormElement): FormValues {
   const read = (name: string) => {
@@ -14,18 +14,32 @@ export function signupContactFields(form: HTMLFormElement): FormValues {
   return { email: read("email"), firstName: read("legal_first_name"), lastName: read("legal_last_name") };
 }
 
-export function rememberAuthForm(kind: FormKind, values: FormValues) {
+export function rememberAuthForm(kind: FormKind, values: FormValues, { revisit = false } = {}) {
   const token = crypto.randomUUID();
-  drafts.set(kind, { token, values, expires: Date.now() + 300_000 });
+  drafts.set(kind, { token, values, expires: Date.now() + 300_000, revisit });
   history.replaceState({ ...history.state, [key]: { kind, token, href: location.href } }, "");
 }
 
-export function takeAuthForm(kind: FormKind) {
+function currentAuthDraft(kind: FormKind) {
   const marker = history.state?.[key];
   const draft = drafts.get(kind);
   if (marker?.kind !== kind || marker.href !== location.href || !draft || draft.token !== marker.token) return null;
+  if (draft.expires >= Date.now()) return draft;
   drafts.delete(kind);
-  return draft.expires >= Date.now() ? draft.values : null;
+  return null;
+}
+
+export function takeAuthForm(kind: FormKind) {
+  const draft = currentAuthDraft(kind);
+  if (draft && !draft.revisit) drafts.delete(kind);
+  return draft?.values ?? null;
+}
+
+export function updateSignupPolicyDraft(form: HTMLFormElement | null) {
+  const draft = currentAuthDraft("signup");
+  if (!draft?.revisit) return;
+  if (!form) drafts.delete("signup");
+  else draft.values = signupContactFields(form);
 }
 
 export function rememberRecoverySignInEmail(email: string, destination: string | null, href: string) {

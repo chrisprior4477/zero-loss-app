@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { authNavigationHref, signInReturnPath } from "@/lib/auth/entry-return";
 import { useActionState, useEffect, useRef, useState } from "react";
-import { takeAuthForm } from "./form-history-handoff";
+import { takeAuthForm, updateSignupPolicyDraft } from "./form-history-handoff";
 import { policyHref } from "@/lib/auth/registration-policy";
 import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { takeSignupEmail } from "./signup-email-handoff";
@@ -189,6 +189,12 @@ export function SignUpForm({ idPrefix = "", compact = false, returnTo = null }: 
         }));
       }}
       className={compact ? "space-y-4" : "space-y-5"}
+      onChange={event => {
+        const field = event.target;
+        if (!compact && field instanceof HTMLInputElement && ["legal_first_name", "legal_last_name", "email"].includes(field.name)) {
+          updateSignupPolicyDraft(event.currentTarget);
+        }
+      }}
       onSubmit={(event) => {
         const form = event.currentTarget;
         const password = form.elements.namedItem("password");
@@ -207,6 +213,7 @@ export function SignUpForm({ idPrefix = "", compact = false, returnTo = null }: 
           return;
         }
 
+        if (!compact) updateSignupPolicyDraft(null);
         setClientConfirmError(null);
         if (confirm instanceof HTMLInputElement) {
           confirm.setCustomValidity("");

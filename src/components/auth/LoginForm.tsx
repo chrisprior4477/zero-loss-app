@@ -86,6 +86,11 @@ export function LoginForm({
   const destination = useLoginDestination(returnTo);
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
+      // Client navigation can repeat this anchor when revisiting a cached sign-in route.
+      if (/^(?:#login-form){2,}$/.test(location.hash)) {
+        try { history.replaceState(history.state, "", "#login-form"); }
+        catch { /* Sign-in remains available when the browser disallows a history update. */ }
+      }
       const returned = takeAuthForm("login");
       if (returned) setEmail(current => current || returned.email);
       const handedOffEmail = restoreLoginEmail(destination);
