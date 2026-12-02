@@ -13,6 +13,7 @@ import { ClearAllEntriesButton } from "./ClearAllEntriesButton";
 import { RECENT_ENTRY_STORAGE_KEY } from "@/lib/entries/request";
 import { PurchaseOptionSummary } from "./PurchaseOptionSummary";
 import { RepeatPurchaseStamp } from "./RepeatPurchaseStamp";
+import type { ActivityCheckout } from "@/lib/account/checkout-cards";
 import type { PurchaseStamp } from "@/lib/account/repeat-purchase";
 import { activityViewReturnKey, readActivityViewReturn, type ActivityViewReturn } from "@/lib/account/activity-view-return";
 import { followSharedAccountCarousel } from "./shared-account-carousel";
@@ -54,7 +55,7 @@ function action(item: ActivityItem) {
   return { active: "See My Entry", completion: "Continue with Purchase", completed: "View details" }[item.status];
 }
 
-export function MyZeroLossGallery({ ownerId, items, purchaseStamps, filter, metricsBySlug, canClearDemoEntries = false, viewedEntryId, viewedRewardId, checkout }: { ownerId?: string; items: ActivityItem[]; purchaseStamps?: Record<string, PurchaseStamp>; filter: ActivityFilter; metricsBySlug: Record<string, ActivityOfferMetrics>; canClearDemoEntries?: boolean; viewedEntryId?: string; viewedRewardId?: string; checkout?: { receipt: string; rewardIds: string[] } }) {
+export function MyZeroLossGallery({ ownerId, items, purchaseStamps, filter, metricsBySlug, canClearDemoEntries = false, viewedEntryId, viewedRewardId, checkout }: { ownerId?: string; items: ActivityItem[]; purchaseStamps?: Record<string, PurchaseStamp>; filter: ActivityFilter; metricsBySlug: Record<string, ActivityOfferMetrics>; canClearDemoEntries?: boolean; viewedEntryId?: string; viewedRewardId?: string; checkout?: ActivityCheckout }) {
   const groups = groupGalleryEntries(items);
   const track = useRef<HTMLDivElement>(null);
   const personalDemo = usePersonalDemoSession();
@@ -292,7 +293,7 @@ export function MyZeroLossGallery({ ownerId, items, purchaseStamps, filter, metr
         const activityCardHref = activityHref(item, "/account/entries", filter);
         const completedPurchase = filter === "completed" && purchasedReward && item.rewardId;
         const checkoutCardHref = completedPurchase && item.rewardId && checkout?.rewardIds.includes(item.rewardId)
-          ? purchasedRewardHref(item.rewardId, item.slug, checkout.receipt) : undefined;
+          ? purchasedRewardHref(item.rewardId, item.slug, checkout.receipt, checkout.shoppingOrigin) : undefined;
         const offerOrigin = purchaseOption && item.entryId && /^ent_[a-f0-9]{32}$/.test(item.entryId) && (filter === "all" || filter === "completion")
           ? `?activityEntry=${encodeURIComponent(item.entryId)}${filter === "completion" ? "&activityFilter=completion" : ""}` : "";
         const cardHref = purchaseOption ? `/account/purchase-options/${encodeURIComponent(item.slug)}${offerOrigin}`

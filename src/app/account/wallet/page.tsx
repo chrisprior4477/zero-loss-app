@@ -188,7 +188,7 @@ export default async function WalletPage({ searchParams }: { searchParams: Promi
             <p role="status">We couldn’t load this checkout.</p>
             <AccountReadRetryLink href={accountPageReturnPath("/account/wallet", query, "#checkout-gift-cards")} className={`${cardStyles.secondary} ${cardStyles.returnButton}`}>Check this checkout again</AccountReadRetryLink>
           </>}
-        <Link href={completedActivityHref(focused?.item.entryId ?? purchasedCards[0]?.item.entryId, receipt?.status === "succeeded" ? { slug: checkoutSlug, receipt: receiptId } : undefined)} className={`${cardStyles.secondary} ${cardStyles.returnButton}`}>← Back to My Activity</Link>
+        <Link href={completedActivityHref(focused?.item.entryId ?? purchasedCards[0]?.item.entryId, receipt?.status === "succeeded" ? { slug: checkoutSlug, receipt: receiptId, shoppingOrigin: shoppingOrigin ?? undefined } : undefined)} className={`${cardStyles.secondary} ${cardStyles.returnButton}`}>← Back to My Activity</Link>
         <Link data-demo-journey-link href="/account/wallet#ready-rewards" className={`${cardStyles.secondary} ${cardStyles.returnButton}`}>See all gift cards &amp; rewards</Link>
       </section>
     </div></div>;

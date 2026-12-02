@@ -21,6 +21,8 @@ import { createClient } from "@/lib/personal-demo/shopper";
 import { isPreviewDataEnvironment } from "@/lib/preview/environment";
 import { accountPageReturnPath } from "@/lib/auth/account-return";
 import { notificationHref, notificationFilter, validNotice } from "@/lib/account/notification-return";
+import { withOfferShoppingOrigin } from "@/lib/account/offer-shopping-origin";
+import { receiptShoppingOrigin } from "@/lib/personal-demo/shared-view";
 import { ticketAlertDestination } from "@/lib/account/header-notifications";
 import { transactionOriginHref } from "@/lib/wallet/ledger-return";
 import styles from "@/components/account/my-activity.module.css";
@@ -28,16 +30,17 @@ import styles from "@/components/account/my-activity.module.css";
 export const metadata: Metadata = { title: "Declined Offers" };
 type DeclinedOffer = ActivityItem & { completionOptionId: string };
 
-export default async function DeclinedOffersPage({ searchParams }: { searchParams?: Promise<{ from?: string | string[]; offer?: string | string[]; prize?: string | string[]; rewardPrize?: string | string[]; filter?: string | string[]; transaction?: string | string[]; walletView?: string | string[]; fromOrders?: string | string[]; orderFilter?: string | string[]; notice?: string | string[]; alerts?: string | string[]; fromUpdates?: string | string[]; updateCategory?: string | string[] }> }) {
+export default async function DeclinedOffersPage({ searchParams }: { searchParams?: Promise<{ browse?: string | string[]; from?: string | string[]; offer?: string | string[]; prize?: string | string[]; rewardPrize?: string | string[]; filter?: string | string[]; transaction?: string | string[]; walletView?: string | string[]; fromOrders?: string | string[]; orderFilter?: string | string[]; notice?: string | string[]; alerts?: string | string[]; fromUpdates?: string | string[]; updateCategory?: string | string[] }> }) {
   const query = await searchParams;
-  const fromHeader = (href: string) => ticketAlertDestination(href, query?.fromUpdates, query?.updateCategory);
   const requested = query?.offer;
   const prize = typeof query?.prize === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(query.prize) ? query.prize : undefined;
   const offerId = typeof requested === "string" && crewUuid.test(requested) ? requested : undefined;
+  const shoppingOrigin = offerId || prize ? receiptShoppingOrigin(query?.browse) : null;
+  const fromHeader = (href: string) => ticketAlertDestination(withOfferShoppingOrigin(href, shoppingOrigin), query?.fromUpdates, query?.updateCategory);
   const filter = activityFilter(query?.filter);
   const obsoleteFilter = query?.filter !== undefined && query.filter !== filter;
   const transactionReturn = transactionOriginHref(query ?? {});
-  const selectedHref = accountPageReturnPath("/account/declined-offers", { ...query, offer: offerId, filter: filter === "all" ? undefined : filter }, offerId ? `#declined-offer-${offerId}` : "");
+  const selectedHref = accountPageReturnPath("/account/declined-offers", { ...query, offer: offerId, browse: shoppingOrigin ?? undefined, filter: filter === "all" ? undefined : filter }, offerId ? `#declined-offer-${offerId}` : "");
   const noticeReturn = validNotice(query?.notice) ? notificationHref(notificationFilter(query?.alerts), query.notice) : undefined;
   const fromActivityTools = query?.from === "activity-tools";
   const activityReturn = accountPageReturnPath("/account/entries", {
@@ -99,9 +102,9 @@ export default async function DeclinedOffersPage({ searchParams }: { searchParam
       <nav className={styles.declinedActions} aria-label="Declined offers navigation">
         {transactionReturn ? <Link href={transactionReturn} scroll={false}>Back to this transaction</Link> : null}
         {noticeReturn ? <Link href={noticeReturn}>Back to this notification</Link> : null}
-        {prize && !offerId && <Link href={accountPageReturnPath("/account/declined-offers", { ...query, prize: undefined, filter: filter === "all" ? undefined : filter })}>View all declined offers</Link>}
+        {prize && !offerId && <Link href={accountPageReturnPath("/account/declined-offers", { ...query, prize: undefined, browse: undefined, filter: filter === "all" ? undefined : filter })}>View all declined offers</Link>}
         <Link href={backHref} scroll={false}>Return to {backLabel}</Link>
-        <Link href="/">Continue shopping</Link>
+        <Link href={shoppingOrigin ?? "/"} data-demo-shopping-return={shoppingOrigin ? true : undefined}>Continue shopping</Link>
       </nav>
     </div>
     {obsoleteFilter && <DeclinedOfferFilterNotice />}

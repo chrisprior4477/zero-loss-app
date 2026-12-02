@@ -111,12 +111,13 @@ export function checkoutRewardsHref(slug: string, receipt: string, rewardId?: st
   return `/account/wallet?${params}#checkout-gift-cards`;
 }
 
-export function completedActivityHref(entryId?: string | null, checkout?: { slug: string; receipt: string }) {
+export function completedActivityHref(entryId?: string | null, checkout?: { slug: string; receipt: string; shoppingOrigin?: string }) {
   const params = new URLSearchParams({ filter: "completed" });
   if (entryId) params.set("viewed", entryId);
   if (checkout) {
     params.set("checkout", checkout.slug);
     params.set("receipt", checkout.receipt);
+    if (entryId && checkout.shoppingOrigin) params.set("browse", checkout.shoppingOrigin);
   }
   return `/account/entries?${params}#${openEntriesAnchorId}`;
 }

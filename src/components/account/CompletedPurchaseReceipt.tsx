@@ -48,7 +48,7 @@ export function CompletedPurchaseReceipt({ title, totalCents, count, cards, slug
       <p>{title} · {count} {count === 1 ? "gift card" : "gift cards"}</p>
       {showCards ? <CheckoutGiftCardList cards={cards} count={count} slug={slug} receipt={receipt} shoppingOrigin={shoppingOrigin} /> : null}
       {!cards.length ? <Link className={checkout.primary} href={cardsHref}>View completed purchases</Link> : null}
-      <Link className={`${styles.secondary} ${styles.returnButton}`} href={completedActivityHref(first?.item.entryId, { slug, receipt })}>← Back to My Activity</Link>
+      <Link className={`${styles.secondary} ${styles.returnButton}`} href={completedActivityHref(first?.item.entryId, { slug, receipt, shoppingOrigin })}>← Back to My Activity</Link>
     </section>
   </div></div>;
 }

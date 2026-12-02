@@ -1,3 +1,4 @@
+import { withOfferShoppingOrigin } from "../account/offer-shopping-origin";
 import { receiptShoppingOrigin } from "../personal-demo/shared-view";
 import { fulfillmentFilter } from "../account/fulfillment";
 import { notificationFilter, validNotice } from "../account/notification-return";
@@ -27,15 +28,13 @@ export function resolvedEntryHref(item: ActivityItem, query: EntryReviewContext 
   if (item.rewardId) {
     target.pathname = "/account/wallet";
     target.search = new URLSearchParams({ reward: item.slug, rewardId: item.rewardId }).toString();
-    if (shoppingOrigin) target.searchParams.set("rewardBrowse", shoppingOrigin);
     target.hash = "reward-pass";
   } else if (item.entryId && openPrizeOptions([item], item.slug).length) {
     target.pathname = "/account/purchase-options/" + item.slug;
     target.search = new URLSearchParams({ option: item.entryId }).toString();
-    if (shoppingOrigin) target.searchParams.set("browse", shoppingOrigin);
     target.hash = "";
   }
   for (const [key, value] of Object.entries(context)) if (value) target.searchParams.set(key, value);
   const href = target.pathname + target.search + target.hash;
-  return ticketAlertDestination(href, query.fromUpdates, query.updateCategory);
+  return ticketAlertDestination(withOfferShoppingOrigin(href, shoppingOrigin), query.fromUpdates, query.updateCategory);
 }

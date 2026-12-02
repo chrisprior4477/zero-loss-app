@@ -23,6 +23,7 @@ import { repeatPurchaseStamps } from "@/lib/account/repeat-purchase";
 import { checkDemoPurchaseReceipt } from "@/lib/account/bulk-purchase-actions";
 import { notificationHref, notificationFilter, validNotice } from "@/lib/account/notification-return";
 import { transactionOriginHref } from "@/lib/wallet/ledger-return";
+import { receiptShoppingOrigin } from "@/lib/personal-demo/shared-view";
 import { checkoutReceiptId } from "@/lib/account/checkout-cards";
 
 export const metadata: Metadata = { title: "My Activity" };
@@ -75,7 +76,7 @@ export default async function MyZeroLossPage({ searchParams }: { searchParams: P
   const receiptId = checkoutItem && typeof query.receipt === "string" && checkoutReceiptId.test(query.receipt) ? query.receipt : undefined;
   const receipt = checkoutItem && receiptId ? await checkDemoPurchaseReceipt(receiptId, checkoutItem.slug) : null;
   const checkout = receiptId && receipt?.status === "succeeded" && checkoutItem?.rewardId && receipt.rewardIds.includes(checkoutItem.rewardId)
-    ? { receipt: receiptId, rewardIds: receipt.rewardIds } : undefined;
+    ? { receipt: receiptId, rewardIds: receipt.rewardIds, shoppingOrigin: receiptShoppingOrigin(query.browse) ?? undefined } : undefined;
   const availabilityPromise = getOfferingAvailability();
   let pendingEntries: EntryRequest[] | null = [];
   if (isPreviewDataEnvironment() && account.activity.source !== "unavailable") {

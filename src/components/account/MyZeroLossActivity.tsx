@@ -13,6 +13,7 @@ import { buildAccountNotifications } from "@/lib/account/notifications";
 import styles from "./my-activity.module.css";
 import type { ActivityOfferMetrics } from "@/lib/account/activity-progress";
 import type { EntryRequest } from "@/lib/entries/request";
+import type { ActivityCheckout } from "@/lib/account/checkout-cards";
 import type { PurchaseStamp } from "@/lib/account/repeat-purchase";
 
 const galleryStatusOrder = { prize: 0, active: 1, completion: 2, completed: 3 } as const;
@@ -35,7 +36,7 @@ function winnerFirst(items: AccountActivity["activity"]) {
   return [...items].sort((left, right) => galleryStatusOrder[left.status] - galleryStatusOrder[right.status]);
 }
 
-export function MyZeroLossActivity({ ownerId, state, purchaseStamps, filter, metricsBySlug = {}, pendingEntries: pendingEntriesResult = [], outcomeEmailPreference = null, completedPrize, selectedSlug, selectedEntryId, viewedEntryId, missingViewedEntry, viewedRewardId, selectionMessage, filterReset = false, checkout, returnToOptions = false, resumePurchase = false, skipFilterLanding = false, canClearDemoEntries = false }: { ownerId?: string; state: AccountActivity; purchaseStamps?: Record<string, PurchaseStamp>; filter: ActivityFilter; metricsBySlug?: Record<string, ActivityOfferMetrics>; pendingEntries?: EntryRequest[] | null; outcomeEmailPreference?: boolean | null; completedPrize?: string; selectedSlug?: string; selectedEntryId?: string; viewedEntryId?: string; missingViewedEntry?: boolean; viewedRewardId?: string; selectionMessage?: string; filterReset?: boolean; checkout?: { receipt: string; rewardIds: string[] }; returnToOptions?: boolean; resumePurchase?: boolean; skipFilterLanding?: boolean; canClearDemoEntries?: boolean }) {
+export function MyZeroLossActivity({ ownerId, state, purchaseStamps, filter, metricsBySlug = {}, pendingEntries: pendingEntriesResult = [], outcomeEmailPreference = null, completedPrize, selectedSlug, selectedEntryId, viewedEntryId, missingViewedEntry, viewedRewardId, selectionMessage, filterReset = false, checkout, returnToOptions = false, resumePurchase = false, skipFilterLanding = false, canClearDemoEntries = false }: { ownerId?: string; state: AccountActivity; purchaseStamps?: Record<string, PurchaseStamp>; filter: ActivityFilter; metricsBySlug?: Record<string, ActivityOfferMetrics>; pendingEntries?: EntryRequest[] | null; outcomeEmailPreference?: boolean | null; completedPrize?: string; selectedSlug?: string; selectedEntryId?: string; viewedEntryId?: string; missingViewedEntry?: boolean; viewedRewardId?: string; selectionMessage?: string; filterReset?: boolean; checkout?: ActivityCheckout; returnToOptions?: boolean; resumePurchase?: boolean; skipFilterLanding?: boolean; canClearDemoEntries?: boolean }) {
   const verifiedState = state.source === "unavailable" ? { ...state, activity: [] } : state;
   const allItems = filterActivity(verifiedState.activity, "all");
   const filtered = filterActivity(verifiedState.activity, filter);

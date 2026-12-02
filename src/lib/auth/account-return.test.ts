@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { checkoutRewardsHref, purchasedRewardHref } from "../account/activity";
+import { checkoutRewardsHref, completedActivityHref, purchasedRewardHref } from "../account/activity";
 import { accountPageReturnPath, accountReturnPath } from "./account-return";
 import { authNavigationHref, signInReturnPath, signupVerificationPath } from "./entry-return";
 const id = "11111111-1111-4111-8111-111111111111";
@@ -24,6 +24,13 @@ test("checkout cards keep the original public search when sign-in interrupts a p
     expect(accountReturnPath(href)).toBe(href);
     expect(accountReturnPath(href.replace(encodeURIComponent(shopping), encodeURIComponent("/account/wallet")))).toBeNull();
   }
+});
+test("only a selected purchase in completed activity retains the receipt’s search", () => {
+  const origin = "/browse?q=Hydro+Flask#prize-hydro-flask";
+  const href = completedActivityHref("ent_" + "1".repeat(32), { slug: "hydro-flask", receipt: id, shoppingOrigin: origin });
+  expect(accountReturnPath(href)).toBe(href);
+  expect(new URL(href, "https://example.test").searchParams.get("browse")).toBe(origin);
+  expect(accountReturnPath(href.replace("filter=completed", "filter=all"))).toBeNull();
 });
 const destinations = [
   "/account/entries/ent_11111111111111111111111111111111?fromUpdates=1&updateCategory=entries",

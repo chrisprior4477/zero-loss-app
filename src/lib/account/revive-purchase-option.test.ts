@@ -24,6 +24,18 @@ beforeEach(() => {
   ] : { status: "available" }, error: null }));
 });
 
+test.each([
+  ["/browse?q=Hydro+Flask#prize-hydro-flask", true],
+  ["/account/wallet", false],
+])("a revived ticket carries only its public shopping return (%s)", async (browse, allowed) => {
+  const data = form();
+  data.set("browse", browse);
+  await expect(revivePurchaseOption({ status: "idle" }, data)).rejects.toThrow("redirect:");
+  const path = new URL(mocks.redirect.mock.calls[0][0], "https://example.test");
+  expect(path.searchParams.get("option")).toBe(entryId);
+  expect(path.searchParams.get("browse")).toBe(allowed ? browse : null);
+});
+
 test("revival redirects from the server to the exact owned option after revalidation", async () => {
   const data = form(); data.set("slug", "unrelated"); data.set("entryId", "unrelated"); data.set("href", "https://example.test");
   await expect(revivePurchaseOption({ status: "idle" }, data)).rejects.toThrow(`redirect:/account/purchase-options/${slug}?option=${entryId}`);

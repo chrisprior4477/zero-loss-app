@@ -4,6 +4,16 @@ import { purchaseDetail, matchingPurchaseChoice, purchaseReviewDetail } from "./
 import { readLedgerView } from "./ledger-view";
 import { retailerView } from "./retailer-view";
 
+it("a friend follows the same shopping return through a selected declined offer", () => {
+  const offer = "11111111-1111-4111-8111-111111111111";
+  const browse = "/browse?q=Hydro+Flask#prize-hydro-flask";
+  const target = "/account/declined-offers?" + new URLSearchParams({ offer, browse }) + "#declined-offer-" + offer;
+  const arrival = new URL(sharedDestination(target)!, "https://example.test");
+  expect(arrival.searchParams.get("browse")).toBe(browse);
+  expect(arrival.hash).toBe("#declined-offer-" + offer);
+  expect(sharedDestination("/account/declined-offers?browse=" + encodeURIComponent(browse))).toBe("/account/declined-offers");
+});
+
 describe("shopping views shared between demo devices", () => {
   it("carries a public search only on the selected fulfillment record", () => {
     const selected = "/account/orders?rewardId=11111111-1111-4111-8111-111111111111";

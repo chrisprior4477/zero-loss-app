@@ -22,6 +22,7 @@ import { transactionOriginHref, transactionOriginParams } from "@/lib/wallet/led
 import styles from "@/components/account/purchase-options.module.css";
 import { DeclinePurchaseOffersDialog } from "@/components/account/DeclinePurchaseOffersDialog";
 import { PurchaseCheckout } from "@/components/account/PurchaseCheckout";
+import { withOfferShoppingOrigin } from "@/lib/account/offer-shopping-origin";
 import { CompletedPurchaseReceipt } from "@/components/account/CompletedPurchaseReceipt";
 import { ReviewCurrentPurchaseOffers } from "@/components/account/ReviewCurrentPurchaseOffers";
 import { checkDemoPurchaseReceipt } from "@/lib/account/bulk-purchase-actions";
@@ -93,8 +94,7 @@ export default async function PurchaseOptionsPage({ params, searchParams }: { pa
     </section>;
   }
   function keepOrigin(href: string) {
-    const destination = new URL(href, "https://navigation.invalid");
-    if (shoppingOrigin && destination.pathname === prizePath) destination.searchParams.set("browse", shoppingOrigin);
+    const destination = new URL(withOfferShoppingOrigin(href, shoppingOrigin), "https://navigation.invalid");
     const origin = transactionOriginParams(query);
     for (const [name, value] of Object.entries(origin ?? {})) destination.searchParams.set(name, value);
     if (activityEntry && destination.pathname === prizePath) destination.searchParams.set("activityEntry", activityEntry);

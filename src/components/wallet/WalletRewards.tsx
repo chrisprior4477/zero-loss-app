@@ -353,7 +353,7 @@ export function WalletRewardDetail({ firstWin = false, shoppingOrigin, item, isP
               </div></div> : null}
               {canClaim ? <RewardClaimControl rewardId={item.rewardId!} previewShown={unclaimedDemoPreview} checkHref={claimCheckHref} expiresAt={item.rewardClaimExpiresAt} /> : (
                 <RewardRedemptionActions displayCode={rewardReady ? displayCode : null} isPreview={isPreview} shoppingSlug={item.slug} shoppingOrigin={shoppingOrigin}
-                  afterShopping={checkoutContext ? <Link className={`${checkoutStyles.secondary} ${checkoutStyles.returnButton}`} href={completedActivityHref(item.entryId, { slug: item.slug, receipt: checkoutContext.receipt })}>← Back to My Activity</Link> : undefined}
+                  afterShopping={checkoutContext ? <Link className={`${checkoutStyles.secondary} ${checkoutStyles.returnButton}`} href={completedActivityHref(item.entryId, { slug: item.slug, receipt: checkoutContext.receipt, shoppingOrigin })}>← Back to My Activity</Link> : undefined}
                   remainingOffers={rewardReady && remainingCount > 0 ? { count: remainingCount, retailer: item.retailer, slug: item.slug } : undefined} />
               )}
               {isPreview && available && repeatableDemoOutcome && item.rewardId && (item.status === "prize" || item.status === "completed") ? <DemoRewardRestartControl key={item.rewardId} rewardId={item.rewardId} checkHref={supportRewardContext(claimCheckHref ?? walletRewardHref(item), item.rewardId) ?? `${walletRewardHref(item)}#reward-pass`} /> : null}

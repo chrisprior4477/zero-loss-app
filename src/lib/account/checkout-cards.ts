@@ -11,4 +11,6 @@ export function checkoutCards(activity: AccountActivity, slug: string, rewardIds
   });
 }
 
+export type ActivityCheckout = { receipt: string; rewardIds: string[]; shoppingOrigin?: string };
+
 export type CheckoutCard = ReturnType<typeof checkoutCards>[number];

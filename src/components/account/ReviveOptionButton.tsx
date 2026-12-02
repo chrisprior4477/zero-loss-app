@@ -101,6 +101,7 @@ export function ReviveOptionButton({ optionId, ticketLabel, productTitle, expire
       <form action={action} className={dialogStyles.actions}>
         <input type="hidden" name="completionOptionId" value={optionId} />
         <input type="hidden" name="declineEventId" value={declineEventId ?? ""} />
+        {origin.has("browse") && <input type="hidden" name="browse" value={origin.get("browse") ?? ""} />}
         {origin.get("fromUpdates") === "1" && <>
           <input type="hidden" name="fromUpdates" value="1" />
           <input type="hidden" name="updateCategory" value={origin.get("updateCategory") ?? ""} />

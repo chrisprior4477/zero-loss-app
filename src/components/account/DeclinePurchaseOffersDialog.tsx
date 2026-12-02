@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { declinedOfferHref, type ActivityItem } from "@/lib/account/activity";
+import { withOfferShoppingOrigin } from "@/lib/account/offer-shopping-origin";
 import { ticketAlertDestination } from "@/lib/account/header-notifications";
 import { checkDeclinedOfferStatuses, declineAllDemoPurchaseOptions, undoBulkDemoPurchaseOptions, type DeclineReceipt } from "@/lib/account/bulk-decline-actions";
 import { formatUsdFromCents } from "@/lib/wallet/money";
@@ -23,7 +24,7 @@ function declineDeadline() {
 
 function fromCurrentTicket(href: string) {
   const query = new URLSearchParams(window.location.search);
-  return ticketAlertDestination(href, query.get("fromUpdates"), query.get("updateCategory"));
+  return ticketAlertDestination(withOfferShoppingOrigin(href, query.get("browse")), query.get("fromUpdates"), query.get("updateCategory"));
 }
 
 type Phase = "recover" | "confirm" | "working" | "undo" | "undoing" | "error" | "leaving";

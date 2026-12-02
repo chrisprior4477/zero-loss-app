@@ -202,7 +202,9 @@ export function sharedDestination(input: string): string | null {
     if (url.pathname === "/account/orders" && key === "details" && value === "1" &&
         (shareUuid.test(url.searchParams.get("rewardId") ?? "") || /^[a-zA-Z0-9_-]{1,90}$/.test(url.searchParams.get("order") ?? "")))
       result.searchParams.set(key, value);
-    if (key === "browse" && (/^\/account\/entries\/ent_[a-f0-9]{32}$/.test(url.pathname) || url.pathname.startsWith("/account/purchase-options/"))) {
+    if (key === "browse" && (url.pathname === "/account/entries" && hasViewedCheckout(url.searchParams) ||
+        /^\/account\/entries\/ent_[a-f0-9]{32}$/.test(url.pathname) || url.pathname.startsWith("/account/purchase-options/") ||
+        url.pathname === "/account/declined-offers" && (shareUuid.test(url.searchParams.get("offer") ?? "") || /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(url.searchParams.get("prize") ?? "")))) {
       const browse = receiptShoppingOrigin(value);
       if (browse && browse !== "/") result.searchParams.set(key, browse);
     }
@@ -275,6 +277,11 @@ export function sharedDestination(input: string): string | null {
   }
   const path = result.pathname + result.search + result.hash;
   return path.length <= 600 ? path : null;
+}
+
+export function hasViewedCheckout(query: URLSearchParams) {
+  return query.get("filter") === "completed" && /^ent_[a-f0-9]{32}$/.test(query.get("viewed") ?? "") &&
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(query.get("checkout") ?? "") && shareUuid.test(query.get("receipt") ?? "");
 }
 
 /** Only a public shopping page can travel with a receipt to another device. */
