@@ -61,6 +61,7 @@ test("offline navigation keeps the shared demo open and preserves local controls
         <DemoAccountLinks onNavigate={() => {}} />
         <Link href="/browse?q=Coffee#search-results">On this page</Link>
         <Link href="/account/wallet?view=history#transactions">View transactions</Link>
+        <Link href="/#ending-soon">In-page home section</Link>
         <Link href="/items/coffee-maker" target="_blank">New tab</Link>
         <Link href="/items/coffee-maker" download>Download</Link>
         <a href="https://example.com/browse">External</a>
@@ -82,12 +83,14 @@ test("offline navigation keeps the shared demo open and preserves local controls
     click("Open prize", { ctrlKey: true });
     history.replaceState(null, "", "/account/wallet?view=history#balance");
     click("View transactions");
+    history.replaceState(null, "", "/");
+    click("In-page home section");
     online.mockReturnValue(true);
     for (const label of routes) click(label);
     online.mockReturnValue(false);
     mounted.rerender(page(false, false));
     click("Open prize");
-    expect(observed).toHaveBeenCalledTimes(16);
+    expect(observed).toHaveBeenCalledTimes(17);
     expect(observed.mock.calls.every(([prevented]) => !prevented)).toBe(true);
   } finally {
     online.mockRestore();
@@ -98,7 +101,8 @@ test("offline navigation keeps the shared demo open and preserves local controls
 test("offline shopping and account links keep a standalone demo open without affecting regular visitors", () => {
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   const reachedLink = vi.fn();
-  const routes = ["Sign in", "Sign up", "Ending Soon", "Wallet", "Request a product", "Amazon", "Back to Popular Rewards", "Reset your password"];
+  const routes = ["Sign in", "Sign up", "Ending Soon", "Wallet", "Request a product", "Amazon", "Back to Popular Rewards", "Reset your password",
+    "Browse the marketplace", "Back to Ending Soon", "Back to Dollar Choices", "Back to Upgrades"];
   const page = (active: boolean) => <PersonalDemoSession active={active}>
     <div onClick={event => { reachedLink(); event.preventDefault(); }}>
       <DemoAccountLinks onNavigate={() => {}} />
@@ -107,6 +111,10 @@ test("offline shopping and account links keep a standalone demo open without aff
       <Link href="/contact/product-request?product=Sony#product-request">Request a product</Link>
       <Link href="/rewards/amazon">Amazon</Link>
       <Link href={popularRewardsReturnHref("amazon")}>Back to Popular Rewards</Link>
+      <Link href="/?marketplace-prize=coffee-maker#marketplace-mosaic-title">Browse the marketplace</Link>
+      <Link href="/?ending-prize=coffee-maker#ending-soon">Back to Ending Soon</Link>
+      <Link href="/?choice-prize=coffee-maker#dollar-choice-title">Back to Dollar Choices</Link>
+      <Link href="/?upgrade-prize=coffee-maker#dollar-choice-light-title">Back to Upgrades</Link>
       <Link href={authNavigationHref("/forgot-password", "/contact#message")}>Reset your password</Link>
     </div>
   </PersonalDemoSession>;

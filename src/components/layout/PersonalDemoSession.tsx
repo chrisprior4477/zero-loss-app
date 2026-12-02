@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 
 const Context = createContext(false);
+const offlineSearchEditors = new WeakSet<Element>();
 const GuestContext = createContext<{ guest: boolean | null; setGuest: Dispatch<SetStateAction<boolean | null>> }>({
   guest: null,
   setGuest: () => {},
@@ -27,9 +28,7 @@ export function PersonalDemoSession({ active, children }: { active: boolean; chi
           link.hasAttribute("download") || (link.pathname === location.pathname && link.search === location.search)) return;
 
       const path = link.pathname;
-      const home = path === "/" && !link.search && !link.hash;
-      const popularRewards = path.startsWith("/rewards/") || (path === "/" && link.hash === "#popular-rewards");
-      const storefront = home || popularRewards || path === "/browse" || path.startsWith("/items/");
+      const storefront = path === "/" || path === "/browse" || path.startsWith("/items/") || path.startsWith("/rewards/");
       const auth = path === "/login" || path === "/signup" || path === "/forgot-password";
       const account = path === "/account" || path.startsWith("/account/");
       if (storefront || auth || account || informationPaths.has(path)) {
@@ -59,7 +58,15 @@ export function isDemoOffline(personalDemo: boolean) {
 
 export function keepSharedSearchFocusOffline(field: HTMLInputElement | null) {
   if (navigator.onLine || !document.querySelector("[data-shared-demo]")) return false;
-  // The shared page waits for a focused editor. A failed submit is still an edit.
   field?.focus({ preventScroll: true });
+  if (field && document.activeElement === field && !offlineSearchEditors.has(field)) {
+    // The submit button may have blurred the editor before focus was returned.
+    offlineSearchEditors.add(field);
+    field.addEventListener("blur", () => offlineSearchEditors.delete(field), { once: true });
+  }
   return true;
+}
+
+export function isOfflineSharedSearchEditor(field: Element | null) {
+  return field !== null && offlineSearchEditors.has(field);
 }

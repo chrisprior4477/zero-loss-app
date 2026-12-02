@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FOLLOW_PURCHASE_CHOICE, PURCHASE_CHOICE_EDITED, READ_PURCHASE_CHOICE } from "@/lib/personal-demo/purchase-view";
 import { useRouter } from "next/navigation";
-import { blockingDemoModal } from "./PersonalDemoSession";
+import { blockingDemoModal, isOfflineSharedSearchEditor } from "./PersonalDemoSession";
 import { isDialogHistoryReturn, releaseDialogStepsForNavigation } from "@/components/account/useDialogBack";
 import { isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/account/notification-events";
@@ -1185,7 +1185,8 @@ export function SharedDemoView({
       const purchaseSnapshot = target?.surface === "page" && target.url.startsWith("/account/purchase-options/") && target.detail?.startsWith("pc1:");
       const sameCheckout = purchaseSnapshot && target?.url === url;
       const reviewing = localReview();
-      const editing = editingField === document.activeElement ? editingField : null;
+      const focused = document.activeElement;
+      const editing = editingField === focused || isOfflineSharedSearchEditor(focused) ? focused : null;
       // A checked deposit box is a completed choice. Let the checkout receive
       // revised prices so it can immediately clear approval for the old amount.
       const holdingInput = editing && !(sameCheckout && editing.matches('input[type="checkbox"]'));

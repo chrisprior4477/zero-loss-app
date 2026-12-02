@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import Link from "next/link";
 import { DesktopHeaderSearchFallback } from "./DesktopHeaderSearch";
 import { PersonalDemo } from "./PersonalDemo";
+import { keepSharedSearchFocusOffline } from "./PersonalDemoSession";
 import { SharedDemoView } from "./SharedDemoView";
 import { DEMO_FUNDING_CONTINUATION, entrySelectionMark, SHARED_ENTRY_SELECTION, SHARED_SHOPPING_DESTINATION, sharedDestination, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
 import { resumeIncoming, watchIncomingInvitations } from "@/lib/personal-demo/incoming-invite";
@@ -2221,6 +2222,43 @@ test.each([true, false])("a lost tap reply is retried only when its room update 
     await act(() => vi.advanceTimersByTimeAsync(2000));
     expect(send).toHaveBeenCalledTimes(confirmed ? 1 : 2);
   } finally { vi.useRealTimers(); }
+});
+
+test("a refused offline search click holds the editor until the shopper leaves it", async () => {
+  const local = "/browse?q=Sony";
+  const remote = "/browse?q=Nintendo#search-results";
+  const first: DemoView = { seq: 1, source: "friend", url: local, surface: "page", mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockResolvedValue(null);
+  const tree = (view: DemoView) => <div data-shared-demo>
+    <input type="search" aria-label="Search prizes" defaultValue="Dunkin" />
+    <button type="button">Search</button>
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following
+      onShortfall={() => {}} paused={false} send={send} view={view} />
+  </div>;
+  history.replaceState({}, "", local);
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  vi.useFakeTimers();
+  try {
+    const tick = () => act(() => vi.advanceTimersByTimeAsync(300));
+    const app = render(tree(first));
+    await tick();
+    const field = screen.getByRole<HTMLInputElement>("searchbox");
+    screen.getByRole("button", { name: "Search" }).focus();
+    expect(keepSharedSearchFocusOffline(field)).toBe(true);
+    online.mockReturnValue(true);
+    app.rerender(tree({ ...first, seq: 2, url: remote }));
+    await tick();
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe("Dunkin");
+    expect(router.push).not.toHaveBeenCalled();
+
+    field.blur();
+    await tick();
+    expect(router.push).toHaveBeenCalledWith(remote);
+  } finally {
+    online.mockRestore();
+    vi.useRealTimers();
+  }
 });
 
 test.each(["landed", "in flight", "newer remote", "private review"])("the remaining device reconnects after shopping alone (%s)", async scenario => {
