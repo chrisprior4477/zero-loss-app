@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import Link from "next/link";
 import { DesktopHeaderSearchFallback } from "./DesktopHeaderSearch";
 import { PersonalDemo } from "./PersonalDemo";
-import { keepSharedSearchFocusOffline } from "./PersonalDemoSession";
+import { keepSharedSearchFocusOffline, PersonalDemoSession } from "./PersonalDemoSession";
 import { SharedDemoView } from "./SharedDemoView";
 import { DEMO_FUNDING_CONTINUATION, entrySelectionMark, SHARED_ENTRY_SELECTION, SHARED_SHOPPING_DESTINATION, sharedDestination, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
 import { resumeIncoming, watchIncomingInvitations } from "@/lib/personal-demo/incoming-invite";
@@ -1929,6 +1929,46 @@ test.each([
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ detail: open, baseSeq: 9 }));
   } finally {
     window.removeEventListener("zl-demo-follow-page-detail", follow);
+    vi.useRealTimers();
+  }
+});
+
+test.each(["Ending Soon", "search", "browser Back", "changed wallet"])("leaving a private account page preserves the right shared destination (%s)", async journey => {
+  const ending = "/browse?sort=ending-soon#search-results";
+  const search = "/browse?q=Sony#search-results";
+  const companion: DemoView = { seq: 20, source: "friend", surface: "page", url: "/browse?q=Dunkin#search-results", mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockResolvedValue(null);
+  const tree = (onStore: boolean, walletId = "original-demo-wallet") => <PersonalDemoSession active walletId={walletId}>
+    <header data-menu-layout="compact"><Link href={ending}>Ending Soon</Link></header>
+    {onStore && <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={companion} />}
+  </PersonalDemoSession>;
+  history.replaceState({}, "", journey === "search" ? "/login" : "/signup");
+  const listeners = vi.spyOn(window, "addEventListener");
+  vi.useFakeTimers();
+  try {
+    const mounted = render(tree(false));
+    if (journey === "search") fireEvent(window, new CustomEvent(SHARED_SHOPPING_DESTINATION, { detail: search }));
+    else {
+      const click = listeners.mock.calls.find(([name, , options]) => name === "click" && options === true)?.[1];
+      if (typeof click !== "function") throw Error("Expected a capture listener for storefront links");
+      click.call(window, { type: "click", isTrusted: true, target: screen.getByRole("link", { name: "Ending Soon" }), button: 0 } as unknown as Event);
+    }
+    expect(send).not.toHaveBeenCalled();
+    const destination = journey === "search" ? search : ending;
+    history.replaceState({}, "", destination);
+    if (journey === "browser Back") fireEvent(window, new PopStateEvent("popstate"));
+    mounted.rerender(tree(true, journey === "changed wallet" ? "different-demo-wallet" : undefined));
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    if (journey === "browser Back" || journey === "changed wallet") {
+      expect(router.push).toHaveBeenCalledWith(companion.url);
+      expect(send).not.toHaveBeenCalled();
+    } else {
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ url: destination, baseSeq: companion.seq }));
+      expect(router.push).not.toHaveBeenCalled();
+    }
+  } finally {
+    listeners.mockRestore();
     vi.useRealTimers();
   }
 });

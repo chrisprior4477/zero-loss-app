@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FOLLOW_PURCHASE_CHOICE, PURCHASE_CHOICE_EDITED, READ_PURCHASE_CHOICE } from "@/lib/personal-demo/purchase-view";
 import { useRouter } from "next/navigation";
-import { blockingDemoModal, isOfflineSharedSearchEditor } from "./PersonalDemoSession";
+import { blockingDemoModal, isOfflineSharedSearchEditor, usePersonalDemoWalletId } from "./PersonalDemoSession";
 import { isDialogHistoryReturn, releaseDialogStepsForNavigation } from "@/components/account/useDialogBack";
 import { isAccountRefreshHeld } from "@/lib/account/account-state-events";
 import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/account/notification-events";
@@ -38,7 +38,7 @@ import { CARD_SAVE_CONFIRMED } from "@/lib/payments/card-save-review";
 import { revealBelowHeader } from "@/lib/account/landing-position";
 import { followLedgerLink, transactionOriginHref } from "@/lib/wallet/ledger-return";
 import { isOrdersHandoff } from "@/lib/personal-demo/order-handoff";
-import { headerShoppingLinks, isShoppingHandoffPending, takeShoppingHandoff } from "@/lib/personal-demo/shopping-handoff";
+import { clearShoppingHandoff, headerShoppingLinks, isShoppingHandoffPending, takeAuthShoppingExit, takeShoppingHandoff } from "@/lib/personal-demo/shopping-handoff";
 import styles from "./personal-demo.module.css";
 
 // Only these read-only disclosures can open on the other screen. Every
@@ -420,6 +420,7 @@ export function SharedDemoView({
   readRoomView?: (code: string) => Promise<DemoView | null>;
 }) {
   const router = useRouter();
+  const walletId = usePersonalDemoWalletId();
   const [catchingUp, setCatchingUp] = useState<"busy" | "settled" | null>(null);
   const lastRoomView = useRef<DemoView | null | undefined>(undefined);
   const soloPage = useRef<SoloPage | null>(null);
@@ -431,6 +432,8 @@ export function SharedDemoView({
     const reloadKey = "zl-paired-page-reload-" + code;
     if (lastRoomView.current === undefined && !soloPage.current) soloPage.current = readSoloReload(reloadKey);
     if (standby) {
+      const url = here();
+      if (walletId && url) takeAuthShoppingExit(walletId, url);
       // Only remember a handoff for a tab that actually participated in this room.
       // While alone, there is no presenter loop and no outgoing activity.
       if (lastRoomView.current === undefined && !soloPage.current) return;
@@ -934,6 +937,13 @@ export function SharedDemoView({
         return;
       }
       const remote = conflict && conflict.seq > (state.view?.seq ?? 0) ? conflict : state.view;
+      if (!initialized && walletId && !state.paused && !localReview() && !isAccountRefreshHeld() &&
+          takeAuthShoppingExit(walletId, url) && state.following && remote?.url !== url) {
+        // The shopper chose this public page while the shared view was suspended.
+        clearShoppingHandoff();
+        initialized = true;
+        announceShoppingDestination(url);
+      }
       if (state.following && !state.paused && isShoppingHandoffPending(code) && !localReview() && !isAccountRefreshHeld()) {
         const handoff = takeShoppingHandoff(code, url, remote);
         if (handoff) {
@@ -1488,7 +1498,7 @@ export function SharedDemoView({
       window.removeEventListener("popstate", back);
       window.removeEventListener("pagehide", pagehide);
     };
-  }, [code, router, send, readRoomView, standby]);
+  }, [code, router, send, readRoomView, standby, walletId]);
   return catchingUp && following && !paused ? createPortal(
     <div role="status" data-state={catchingUp} className={styles.catchUp}><span aria-hidden="true">↻</span>Catching up to your friend’s screen…</div>,
     document.body,

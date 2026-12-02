@@ -10,7 +10,7 @@ import { SharedDemoView } from "./SharedDemoView";
 import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
 import { blockingDemoModal, OPEN_PRIVATE_DEMO, OPEN_TRY_TOGETHER, usePersonalDemoGuest } from "./PersonalDemoSession";
 import { detachedInstructionsPath, detachedProductPath, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
-import { clearShoppingHandoff, startShoppingHandoff } from "@/lib/personal-demo/shopping-handoff";
+import { clearShoppingHandoff, isDemoAuthPage, startShoppingHandoff } from "@/lib/personal-demo/shopping-handoff";
 import { hasInvitationInAddress, linkInAddress, rememberIncoming, restoreIncomingAddress, resumeIncoming } from "@/lib/personal-demo/incoming-invite";
 import { clearViewedProduct, rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import styles from "./personal-demo.module.css";
@@ -251,7 +251,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     pendingRefresh = useRef(false);
   const refreshAfterNextRead = useRef(false);
   const retriedAccountPage = useRef<string | null>(null);
-  const authPage = /^\/(login|signup|auth|reset-password|forgot-password)(\/|$)/.test(pathname);
+  const authPage = isDemoAuthPage(pathname);
   // A sibling tab can finish signing in before this tab receives its new account shell.
   const showRegisteredAccount = useCallback(() => {
     restoreIncomingAddress(incomingToken.current);

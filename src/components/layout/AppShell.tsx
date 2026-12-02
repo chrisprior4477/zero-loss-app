@@ -45,7 +45,7 @@ export async function AppShell({ children }: AppShellProps) {
   const demoOutcomeMarks = getDemoOutcomeMarks(availability);
   for (const slug of resolvedCatalogSlugs(account?.activity)) delete demoOutcomeMarks[slug];
   return (
-    <PersonalDemoSession active={Boolean(account?.personalDemo)}>
+    <PersonalDemoSession active={Boolean(account?.personalDemo)} walletId={account?.personalDemo ? account.userId : undefined}>
     {account?.personalDemo && <DemoAuthFormHandoff walletId={account.userId} />}
     <DemoOutcomeMarksProvider value={demoOutcomeMarks}>
     <TimeZoneProvider value={account?.timezone ?? "America/New_York"} locale={account?.preferredLocale}>

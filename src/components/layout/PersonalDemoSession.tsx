@@ -1,8 +1,10 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { clearAuthShoppingExit, chosenHeaderDestination, isDemoAuthPage, rememberAuthShoppingExit } from "@/lib/personal-demo/shopping-handoff";
+import { SHARED_SHOPPING_DESTINATION } from "@/lib/personal-demo/shared-view";
 
-const Context = createContext(false);
+const Context = createContext<{ active: boolean; walletId?: string }>({ active: false });
 const offlineSearchEditors = new WeakSet<Element>();
 const GuestContext = createContext<{ guest: boolean | null; setGuest: Dispatch<SetStateAction<boolean | null>> }>({
   guest: null,
@@ -16,12 +18,17 @@ const informationPaths = new Set([
   "/about", "/support", "/contact", "/contact/product-request", "/faq", "/legal", "/terms", "/privacy", "/responsible-participation", "/free-entry",
 ]);
 
-export function PersonalDemoSession({ active, children }: { active: boolean; children: ReactNode }) {
+export function PersonalDemoSession({ active, walletId, children }: { active: boolean; walletId?: string; children: ReactNode }) {
   const [guest, setGuest] = useState<boolean | null>(null);
+  const session = useMemo(() => ({ active, walletId }), [active, walletId]);
   useEffect(() => {
     function keepDemoOpen(event: MouseEvent) {
+      if (!isDemoOffline(active)) {
+        if (active && walletId && isDemoAuthPage(location.pathname)) rememberAuthShoppingExit(walletId, chosenHeaderDestination(event));
+        return;
+      }
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
-          !(event.target instanceof Element) || !isDemoOffline(active)) return;
+          !(event.target instanceof Element)) return;
 
       const link = event.target.closest<HTMLAnchorElement>("a[href]");
       if (!link || link.origin !== location.origin || (link.target && link.target.toLowerCase() !== "_self") ||
@@ -38,15 +45,31 @@ export function PersonalDemoSession({ active, children }: { active: boolean; chi
       }
     }
 
+    function rememberShopping(event: Event) {
+      const destination = (event as CustomEvent<unknown>).detail;
+      if (walletId && typeof destination === "string") rememberAuthShoppingExit(walletId, destination);
+    }
     window.addEventListener("click", keepDemoOpen, true);
-    return () => window.removeEventListener("click", keepDemoOpen, true);
-  }, [active]);
-  return <Context.Provider value={active}>
+    if (active && walletId) {
+      window.addEventListener(SHARED_SHOPPING_DESTINATION, rememberShopping);
+      window.addEventListener("popstate", clearAuthShoppingExit);
+    }
+    return () => {
+      window.removeEventListener("click", keepDemoOpen, true);
+      window.removeEventListener(SHARED_SHOPPING_DESTINATION, rememberShopping);
+      window.removeEventListener("popstate", clearAuthShoppingExit);
+    };
+  }, [active, walletId]);
+  return <Context.Provider value={session}>
     <GuestContext.Provider value={{ guest, setGuest }}>{children}</GuestContext.Provider>
   </Context.Provider>;
 }
 export function usePersonalDemoSession() {
-  return useContext(Context);
+  return useContext(Context).active;
+}
+
+export function usePersonalDemoWalletId() {
+  return useContext(Context).walletId;
 }
 export function usePersonalDemoGuest() {
   return useContext(GuestContext);

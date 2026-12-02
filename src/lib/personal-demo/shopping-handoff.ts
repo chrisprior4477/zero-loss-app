@@ -14,21 +14,58 @@ type ShoppingHandoff = {
 
 // Keep the first shared destination in this tab while the new wallet shell mounts.
 let pending: ShoppingHandoff | null = null;
+const authExitKey = "zl-private-demo-shopping-exit";
+type AuthShoppingExit = { walletId: string; destination: string; expires: number };
+let authExit: AuthShoppingExit | null = null;
+
+export function isDemoAuthPage(path: string) {
+  return /^\/(login|signup|auth|reset-password|forgot-password)(\/|$)/.test(path);
+}
 
 function activeHandoff() {
   if (pending && pending.expires < Date.now()) clearShoppingHandoff();
   return pending;
 }
 
-function recordHeaderChoice(event: MouseEvent) {
-  const handoff = activeHandoff();
-  if (!handoff || !navigator.onLine || event.defaultPrevented || !event.isTrusted || event.button !== 0 ||
-      event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !(event.target instanceof Element)) return;
+export function chosenHeaderDestination(event: MouseEvent) {
+  if (!navigator.onLine || event.defaultPrevented || !event.isTrusted || event.button !== 0 ||
+      event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !(event.target instanceof Element)) return null;
   const link = event.target.closest<HTMLAnchorElement>("a[href]");
   if (!link?.matches(headerHandoffLinks) || link.origin !== location.origin || link.hasAttribute("download") ||
-      (link.target && link.target.toLowerCase() !== "_self")) return;
-  const destination = sharedDestination(link.pathname + link.search + link.hash);
+      (link.target && link.target.toLowerCase() !== "_self")) return null;
+  return sharedDestination(link.pathname + link.search + link.hash);
+}
+
+function recordHeaderChoice(event: MouseEvent) {
+  const handoff = activeHandoff();
+  if (!handoff) return;
+  const destination = chosenHeaderDestination(event);
   if (destination) handoff.destination = destination;
+}
+
+export function rememberAuthShoppingExit(walletId: string, href: string | null) {
+  if (!href || !navigator.onLine || !isDemoAuthPage(location.pathname)) return;
+  const destination = sharedDestination(href);
+  if (!destination) return;
+  authExit = { walletId, destination, expires: Date.now() + 15_000 };
+  // A native search submission can load a new document. Only its public destination travels.
+  try { sessionStorage.setItem(authExitKey, JSON.stringify(authExit)); } catch {}
+}
+
+export function clearAuthShoppingExit() {
+  authExit = null;
+  try { sessionStorage.removeItem(authExitKey); } catch {}
+}
+
+export function takeAuthShoppingExit(walletId: string, url: string) {
+  let saved = authExit;
+  if (!saved) try { saved = JSON.parse(sessionStorage.getItem(authExitKey) ?? "null"); } catch {}
+  if (!saved) return false;
+  clearAuthShoppingExit();
+  if (saved.walletId !== walletId || typeof saved.destination !== "string" ||
+      !Number.isFinite(saved.expires) || saved.expires < Date.now()) return false;
+  return saved.destination === url ||
+    (saved.destination.startsWith("/browse?q=") && url === saved.destination + "#search-results");
 }
 
 export function startShoppingHandoff(code: string, view: DemoView | null) {
