@@ -3,6 +3,7 @@ import Link from "next/link";
 import { afterEach, expect, test, vi } from "vitest";
 import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
 import { FreeEntryLink } from "@/components/product/ProductEntrySelection";
+import { authNavigationHref } from "@/lib/auth/entry-return";
 import { popularRewardsReturnHref } from "@/lib/catalog/popular-rewards";
 import { footerLinkGroups } from "@/lib/navigation";
 import { FooterHelpLink } from "./FooterHelpLink";
@@ -15,7 +16,7 @@ test("offline information links keep the shared demo open until connectivity ret
   const reachedLink = vi.fn();
   const labels = ["About Us", "Support", "Contact Us", "FAQ", "Legal Center", "Terms of Service", "Privacy Policy", "Responsible Play"];
   const links = footerLinkGroups.flatMap(group => group.links).filter(link => labels.includes(link.label));
-  const routes = [...labels, "Help Center", "free-entry page", "Prefer to enter without a purchase?", "Suggest a product"];
+  const routes = [...labels, "Help Center", "free-entry page", "Prefer to enter without a purchase?", "Suggest a product", "Forgot your password?"];
   try {
     render(<PersonalDemoSession active>
       <div data-shared-demo onClick={event => { reachedLink(); event.preventDefault(); }}>
@@ -24,6 +25,7 @@ test("offline information links keep the shared demo open until connectivity ret
         <Link href="/free-entry">free-entry page</Link>
         <FreeEntryLink slug="coffee-maker" className="">Prefer to enter without a purchase?</FreeEntryLink>
         <Link href="/contact/product-request?origin=faq#requested-item">Suggest a product</Link>
+        <Link href={authNavigationHref("/forgot-password", "/browse?q=Sony#search-results")}>Forgot your password?</Link>
       </div>
     </PersonalDemoSession>);
 
@@ -96,7 +98,7 @@ test("offline navigation keeps the shared demo open and preserves local controls
 test("offline shopping and account links keep a standalone demo open without affecting regular visitors", () => {
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   const reachedLink = vi.fn();
-  const routes = ["Sign in", "Sign up", "Ending Soon", "Wallet", "Request a product", "Amazon", "Back to Popular Rewards"];
+  const routes = ["Sign in", "Sign up", "Ending Soon", "Wallet", "Request a product", "Amazon", "Back to Popular Rewards", "Reset your password"];
   const page = (active: boolean) => <PersonalDemoSession active={active}>
     <div onClick={event => { reachedLink(); event.preventDefault(); }}>
       <DemoAccountLinks onNavigate={() => {}} />
@@ -105,6 +107,7 @@ test("offline shopping and account links keep a standalone demo open without aff
       <Link href="/contact/product-request?product=Sony#product-request">Request a product</Link>
       <Link href="/rewards/amazon">Amazon</Link>
       <Link href={popularRewardsReturnHref("amazon")}>Back to Popular Rewards</Link>
+      <Link href={authNavigationHref("/forgot-password", "/contact#message")}>Reset your password</Link>
     </div>
   </PersonalDemoSession>;
   const clickLinks = () => routes.forEach(name => fireEvent.click(screen.getByRole("link", { name })));

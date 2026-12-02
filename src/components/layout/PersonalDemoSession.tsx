@@ -30,7 +30,7 @@ export function PersonalDemoSession({ active, children }: { active: boolean; chi
       const home = path === "/" && !link.search && !link.hash;
       const popularRewards = path.startsWith("/rewards/") || (path === "/" && link.hash === "#popular-rewards");
       const storefront = home || popularRewards || path === "/browse" || path.startsWith("/items/");
-      const auth = path === "/login" || path === "/signup";
+      const auth = path === "/login" || path === "/signup" || path === "/forgot-password";
       const account = path === "/account" || path.startsWith("/account/");
       if (storefront || auth || account || informationPaths.has(path)) {
         // Leave the current demo open until its destination can load.
