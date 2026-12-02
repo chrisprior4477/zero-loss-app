@@ -283,7 +283,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     setPanel("tip");
   }, []);
   const close = useCallback(() => {
-    if (panel === "join" || panel === "opening" || panel === "invite-ended" || panel === "registered-invite") {
+    const closingInvitation = panel === "join" || panel === "opening" || panel === "invite-ended" || panel === "registered-invite";
+    if (closingInvitation) {
       version.current++;
       inspection.current?.abort();
       if (panel === "opening" && !current.current && !signedIn) {
@@ -301,7 +302,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         return;
       }
     }
-    if (current.current?.notice) void command("ack").catch(() => {});
+    const notice = current.current?.notice;
+    if (notice && !(closingInvitation && notice.kind === "declined")) void command("ack").catch(() => {});
     setPanel("");
     if (panel === "menu" && !current.current && error) setupErrorDismissed.current = true;
     else setError("");
@@ -330,6 +332,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       const walletChanged = previous != null && previous.code !== data.code;
       const joiningRoom = action === "join" && data.guest && previous?.code !== data.code;
       const needsWalletRefresh = walletChanged || joiningRoom;
+      const showingInvitation = Boolean(incomingToken.current);
       const request = data.waiting ? "wait:" + (data.waitingId ?? data.code) : data.pending;
       const promptKey = request || (data.notice?.kind === "declined" ? "declined:" + data.code : null);
       const presented = shownPairingPrompt.current;
@@ -404,9 +407,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       )
         setPanel("ended");
       else if (promptKey && promptKey !== presented) {
-        // The active dialog owns Back. Check again after it closes in case
-        // the other device withdrew the request or already dismissed the reply.
-        if (!document.querySelector(blockingDemoModal)) {
+        // Leave the requester's wait or declined reply behind the invitation.
+        // The owner can still decide whether to approve a device request.
+        if ((!showingInvitation || data.pending) && !document.querySelector(blockingDemoModal)) {
           shownPairingPrompt.current = promptKey;
           cancelAttempt.current = undefined;
           setCopied(null);
@@ -420,11 +423,11 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           }
         }
       }
-      else if (data.notice?.kind === "connected" && (previous?.notice?.kind !== "connected" || previous?.code !== data.code || previous?.waiting)) {
+      else if (!showingInvitation && data.notice?.kind === "connected" && (previous?.notice?.kind !== "connected" || previous?.code !== data.code || previous?.waiting)) {
         setPanel("menu");
         setError("");
         setMessage(sharedDeviceMessage(data.code));
-      } else if (action === "state" && previous?.waiting && presented?.startsWith("wait:") && !data.waiting && !data.notice) {
+      } else if (!showingInvitation && action === "state" && previous?.waiting && presented?.startsWith("wait:") && !data.waiting && !data.notice) {
         setPanel("entry");
         const canceledHere = Boolean(previous.waitingId && cancelAttempt.current === previous.waitingId);
         setError(canceledHere ? "" : "This connection request is no longer active. You can enter the code again.");

@@ -594,6 +594,46 @@ test.each([false, true])("a confirmed pairing request survives a lost reply and 
   else expect(screen.getByRole("alert").textContent).toContain("request is no longer active");
 });
 
+test.each(["declined", "expired", "connected"] as const)("an open friend's invitation survives a %s desktop request", async outcome => {
+  const token = "b".repeat(64) + "." + "e".repeat(64);
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let settled = false;
+  let joined = false;
+  const fetchDemo = vi.fn(async (_url: string, init: RequestInit) => {
+    const { action } = JSON.parse(String(init.body));
+    if (action === "inspect") return Response.json({ sharedCode: "2222" });
+    if (action === "join") joined = true;
+    const paired = settled && outcome === "connected";
+    return Response.json({
+      code: joined ? "2222" : paired ? "3333" : "1111", guest: joined, guests: 0, balance: 0,
+      waiting: !settled, waitingId: settled ? null : "d1b18c8d-4cca-4cc1-9872-0375e5cde881",
+      notice: settled && !joined && outcome !== "expired" ? { kind: outcome } : null,
+    });
+  });
+  vi.stubGlobal("fetch", fetchDemo);
+  render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("heading", { name: "Waiting for your other device" });
+  history.pushState({}, "", "/#demo-invite=" + token);
+  fireEvent(window, new HashChangeEvent("hashchange"));
+  await screen.findByRole("heading", { name: "Join demo 2222?" });
+
+  settled = true;
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  expect(screen.getByRole("heading", { name: "Join demo 2222?" })).toBeTruthy();
+  expect(location.hash).toBe("#demo-invite=" + token);
+  expect(joined).toBe(false);
+
+  if (outcome === "declined") {
+    fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(screen.getByRole("alert").textContent).toContain("The connection was declined.");
+    expect(fetchDemo.mock.calls.some(([, init]) => JSON.parse(String(init.body)).action === "ack")).toBe(false);
+  } else {
+    fireEvent.click(screen.getByRole("button", { name: "Join your friend’s demo" }));
+    await screen.findByRole("button", { name: /Shared demo · 2222/ });
+  }
+});
+
 test.each(["browsing", "entering", "sharing"])("a withdrawn device request restores the visitor who was %s", async place => {
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   let pending: string | null = null;
