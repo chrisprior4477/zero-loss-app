@@ -47,3 +47,29 @@ test("opening a week from a specific transaction leaves a Back step to that tran
     expect(router.push).toHaveBeenCalledWith("/account/wallet?view=history&depositWeek=2026-11-16#weekly-deposit-heading", { scroll: false });
   } finally { history.replaceState(state, "", previous); }
 });
+
+test("a shared demo can expand a loaded deposit week offline and navigate again after reconnecting", () => {
+  const previous = location.href, state = history.state;
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  router.replace.mockClear();
+  try {
+    history.replaceState({}, "", "/account/wallet?view=history");
+    render(<div data-shared-demo>
+      <WeeklyDeposits personalDemo requests={[request("current", 2400)]} asOf="2026-11-20T12:00:00Z" />
+    </div>);
+    const week = screen.getByRole("button", { name: /\$24.*in posted deposits/ });
+
+    fireEvent.click(week);
+    expect(week.getAttribute("aria-expanded")).toBe("true");
+    expect(router.replace).not.toHaveBeenCalled();
+    fireEvent.click(week);
+    expect(week.getAttribute("aria-expanded")).toBe("false");
+
+    online.mockReturnValue(true);
+    fireEvent.click(week);
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith("/account/wallet?view=history&depositWeek=2026-11-16#weekly-deposit-heading", { scroll: false });
+  } finally {
+    online.mockRestore();
+    history.replaceState(state, "", previous);
+  }
+});
