@@ -680,6 +680,17 @@ export function SharedDemoView({
         return;
       const el = event.target.closest<HTMLElement>(targets);
       if (!el) return;
+      if (el.matches("button[data-product-share]")) {
+        const room = latest.current.view;
+        // A visitor can open Share on a newly reached prize before the next
+        // room tick. Send the public page before the private composer opens.
+        if (localIntent && leavingFor && leavingFor === here() && lastUrl && lastUrl !== leavingFor &&
+            latest.current.following && !latest.current.paused && !localReview() && room?.url === lastUrl &&
+            room.surface === "page" && (conflict?.seq ?? 0) <= room.seq) {
+          announceShoppingDestination(leavingFor, lastUrl);
+        }
+        return;
+      }
       if (el.matches(ledgerSearchClose)) {
         // Closing the local editor leaves the companion's destination queued.
         editingField = null;

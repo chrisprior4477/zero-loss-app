@@ -2623,6 +2623,31 @@ test.each([false, true])("a private return retries a missed presenter change onc
   }
 });
 
+test.each(["arrived", "still on list", "companion moved"])("opening Share before the next poll preserves the reached public prize (%s)", async scenario => {
+  const list = "/account/entries?filter=prize";
+  const reward = "/account/wallet?reward=ace-hardware&rewardId=342f4ee4-f69b-4e27-910d-d65fae418805&via=won";
+  history.replaceState({}, "", list);
+  const room: DemoView = { seq: 5, source: "other-browser", surface: "page", url: list, mark: "", x: 500, y: 500 };
+  const capture = vi.spyOn(document, "addEventListener");
+  const send = vi.fn().mockResolvedValue(null);
+  const page = (view: DemoView) => <><Link href={reward}>My winning card</Link><button data-product-share="ace-hardware">Share</button>
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={view} /></>;
+  vi.useFakeTimers();
+  try {
+    const mounted = render(page(room));
+    await act(() => vi.advanceTimersByTimeAsync(350));
+    const click = capture.mock.calls.find(([type, , options]) => type === "click" && options === true)?.[1];
+    if (typeof click !== "function") throw new Error("Missing shared navigation listener");
+    click.call(document, { target: screen.getByRole("link"), isTrusted: true, button: 0 } as unknown as MouseEvent);
+    if (scenario !== "still on list") history.replaceState({}, "", reward);
+    if (scenario === "companion moved") mounted.rerender(page({ ...room, seq: 6, url: "/browse?q=Sony" }));
+    click.call(document, { target: screen.getByRole("button", { name: "Share" }), isTrusted: true, button: 0 } as unknown as MouseEvent);
+    window.dispatchEvent(new Event("zero-loss-open-product-share"));
+    if (scenario === "arrived") expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: reward, surface: "page", mark: "", baseSeq: 5 }));
+    else expect(send).not.toHaveBeenCalled();
+  } finally { capture.mockRestore(); vi.useRealTimers(); }
+});
+
 test.each([false, true])("opening an extra-entry explanation preserves a friend's choice, including immediately on arrival (%s)", async justArrived => {
   history.replaceState({}, "", justArrived ? "/browse?q=Sony" : "/items/sony-headphones");
   vi.useFakeTimers();
