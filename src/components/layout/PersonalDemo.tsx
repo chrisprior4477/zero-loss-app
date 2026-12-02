@@ -906,7 +906,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     return () => window.removeEventListener("keydown", escape);
   }, [panel, close]);
   async function copy(personal: boolean) {
-    if (inFlight.current) return;
+    if (inFlight.current || (personal && !demo)) return;
     const context = copyContext.current;
     const stillHere = () => copyContext.current === context;
     inFlight.current = true;
@@ -916,14 +916,20 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     setMessage("");
     setError("");
     const payload = personal
-      ? command(demo?.guest ? "forward" : "share", demo?.guest ? demo.code : "").then((data) => {
+      ? command(demo?.guest ? "forward" : "share", demo?.guest ? demo.code : "").then(async (prepared) => {
+          const token = prepared.token;
+          // The host can end sharing while the response from this tap is in transit.
+          const data = token && stillHere() && !prepared.registered
+            ? await command("inspect", token, AbortSignal.timeout(8000)) : prepared;
           if (data.registered) {
             showRegisteredAccount();
             throw Error("You’re signed in to your Zero Loss account.");
           }
-          if (!data.token) throw Error("This demo link is no longer available.");
+          if (!token || !stillHere() || data.code !== demo?.code || data.sharedCode !== data.code || data.guest !== demo?.guest) {
+            throw Error("This demo link is no longer available.");
+          }
           update(data);
-          return site + "#demo-invite=" + data.token;
+          return site + "#demo-invite=" + token;
         })
       : Promise.resolve(site);
     try {

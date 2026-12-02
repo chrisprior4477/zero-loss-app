@@ -1033,12 +1033,13 @@ test("a guest whose link could not be copied gets connection guidance and can re
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   let forwards = 0;
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
-    if (JSON.parse(String(init.body)).action === "forward") {
+    const { action } = JSON.parse(String(init.body));
+    if (action === "forward") {
       forwards++;
       if (forwards === 1) throw new TypeError("Failed to fetch");
       return Response.json({ code: "4827", guest: true, guests: 1, balance: 0, token: "a".repeat(64) + "." + "b".repeat(64) });
     }
-    return Response.json({ code: "4827", guest: true, guests: 1, balance: 0 });
+    return Response.json({ code: "4827", guest: true, guests: 1, balance: 0, sharedCode: action === "inspect" ? "4827" : undefined });
   }));
   render(<PersonalDemo hasDemoAccount />);
   await screen.findByRole("button", { name: /Shared demo · 4827/i });
@@ -1051,6 +1052,65 @@ test("a guest whose link could not be copied gets connection guidance and can re
   expect(screen.queryByRole("alert")).toBeNull();
   expect(forwards).toBe(2);
 });
+
+test.each(["revoked", "changed wallet", "signed in", "current guest", "current host"] as const)(
+  "copy checks that the prepared invitation is still available (%s)", async outcome => {
+    const token = "a".repeat(64) + "." + "b".repeat(64);
+    const guest = outcome !== "current host";
+    const data = { code: "4827", guest, guests: 1, balance: 0, sharing: guest };
+    const allowed = outcome === "current guest" || outcome === "current host";
+    let deliver!: (response: Response) => void;
+    const prepared = new Promise<Response>(resolve => { deliver = resolve; });
+    const exchange = vi.fn(async (_url: string, init: RequestInit) => {
+      const { action } = JSON.parse(String(init.body));
+      if (action === "share" || action === "forward") return prepared;
+      if (action === "inspect") {
+        if (outcome === "revoked") return Response.json({ inviteEnded: true, message: "This sharing link has ended." }, { status: 409 });
+        if (outcome === "signed in") return Response.json({ registered: true });
+        return Response.json({ ...data, code: outcome === "changed wallet" ? "1111" : data.code, sharedCode: data.code, sharing: true });
+      }
+      return Response.json(data);
+    });
+    class TestClipboardItem {
+      constructor(readonly data: Record<string, Promise<Blob>>) {}
+    }
+    const writeText = vi.fn();
+    const commit = vi.fn();
+    const write = vi.fn(async ([item]: TestClipboardItem[]) => commit(await item.data["text/plain"]));
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText, write } });
+    vi.stubGlobal("ClipboardItem", TestClipboardItem);
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    vi.stubGlobal("fetch", exchange);
+    try {
+      render(<PersonalDemo hasDemoAccount />);
+      fireEvent.click(await screen.findByRole("button", { name: "Try together" }));
+      fireEvent.click(screen.getByRole("button", { name: guest ? /Copy the link your friend/ : "Copy demo link to text" }));
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(commit).not.toHaveBeenCalled();
+
+      if (outcome === "signed in") {
+        const returned = nextHistoryReturn();
+        await act(async () => { deliver(Response.json({ ...data, token, sharing: true })); });
+        expect(screen.queryByRole("button", { name: "Try together" })).toBeNull();
+        await act(() => returned);
+      } else {
+        await act(async () => { deliver(Response.json({ ...data, token, sharing: true })); });
+        if (allowed) expect(screen.getByText(guest ? "Shared demo link copied." : "Personal demo link copied.")).toBeTruthy();
+        else expect(screen.getByRole("alert").textContent).toMatch(/no longer available|has ended/);
+      }
+
+      expect(exchange.mock.calls.map(([, init]) => JSON.parse(String(init.body))).filter(({ action }) => action === "inspect"))
+        .toEqual([{ action: "inspect", value: token }]);
+      expect(commit).toHaveBeenCalledTimes(allowed ? 1 : 0);
+      expect(writeText).not.toHaveBeenCalled();
+      expect(screen.queryByRole("textbox", { name: "Link to copy" })).toBeNull();
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+  },
+);
 
 test("a brief loss of connection keeps the host's device decision open above their invitation", async () => {
   history.replaceState({}, "", "/#demo-invite=" + "c".repeat(64) + "." + "f".repeat(64));
