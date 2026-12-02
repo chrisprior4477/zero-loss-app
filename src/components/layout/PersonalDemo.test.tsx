@@ -2129,10 +2129,11 @@ test.each([
 });
 
 test.each([
-  ["host", "", false, "none"], ["guest", "", false, "none"], ["guest", "https://mail.example/", false, "none"],
-  ["guest", "", true, "none"], ["host", "", true, "none"],
-  ["guest", "", false, "connection"], ["guest", "", false, "decision"], ["guest", "", true, "connection"],
-] as const)("a %s opening a copied prize in the same tab respects the room's latest choice (referrer %s, moved %s, pause %s)", async (role, referrer, moved, pause) => {
+  ["host", "", false, "none", true], ["guest", "", false, "none", true], ["guest", "https://mail.example/", false, "none", true],
+  ["guest", "", true, "none", true], ["host", "", true, "none", true],
+  ["guest", "", false, "connection", true], ["guest", "", false, "decision", true], ["guest", "", true, "connection", true],
+  ["guest", "", false, "connection", false], ["guest", "", false, "decision", false], ["guest", "", true, "connection", false],
+] as const)("a %s opening a copied prize in the same tab respects the room's latest choice (referrer %s, moved %s, pause %s, pagehide %s)", async (role, referrer, moved, pause, pagehide) => {
   const source = "/items/previous-prize", destination = "/items/copied-prize";
   const first: DemoView = { source: "friend", seq: 12, url: source, surface: "page", mark: "", x: 0, y: 0 };
   const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 14 }));
@@ -2146,7 +2147,7 @@ test.each([
     history.replaceState({}, "", source);
     const original = render(view(first, true));
     await act(() => vi.advanceTimersByTimeAsync(400));
-    fireEvent(window, new Event("pagehide"));
+    if (pagehide) fireEvent(window, new Event("pagehide"));
     original.unmount();
     send.mockClear();
     history.replaceState({}, "", destination);
@@ -2160,14 +2161,16 @@ test.each([
   } finally {
     sessionStorage.removeItem("zl-shared-navigation-4827");
     sessionStorage.removeItem("zl-shared-navigation-4827-copied-prize");
+    sessionStorage.removeItem("zl-shared-navigation-4827-confirmed-page");
     timing.mockRestore(); referring.mockRestore(); vi.useRealTimers();
   }
 });
 
 test.each([
-  ["back", false], ["forward", false], ["newer turn", false], ["different room", false],
-  ["back", true], ["forward", true],
-] as const)("history around a copied prize shares only the verified transition (%s, connection recovering %s)", async (direction, recovering) => {
+  ["back", false, true], ["forward", false, true], ["newer turn", false, true], ["different room", false, true],
+  ["back", true, true], ["forward", true, true],
+  ["back", false, false], ["forward", true, false], ["newer turn", true, false], ["different room", false, false],
+] as const)("history around a copied prize shares only the verified transition (%s, connection recovering %s, pagehide %s)", async (direction, recovering, pagehide) => {
   const origin = "/items/previous-prize?quantity=2#entry-action";
   const prize = "/items/copied-prize";
   const forward = direction === "forward";
@@ -2185,7 +2188,7 @@ test.each([
     timing.mockReturnValue([{ type: "navigate", name: location.href }] as PerformanceNavigationTiming[]);
     const old = render(view(first, recovering));
     await act(() => vi.advanceTimersByTimeAsync(400));
-    fireEvent(window, new Event("pagehide"));
+    if (pagehide) fireEvent(window, new Event("pagehide"));
     old.unmount();
     history.replaceState({}, "", after);
     timing.mockReturnValue([{ type: "back_forward", name: location.href }] as PerformanceNavigationTiming[]);
@@ -2203,6 +2206,7 @@ test.each([
     }
   } finally {
     sessionStorage.removeItem("zl-shared-navigation-4827");
+    sessionStorage.removeItem("zl-shared-navigation-4827-confirmed-page");
     sessionStorage.removeItem(marker);
     timing.mockRestore();
     vi.useRealTimers();

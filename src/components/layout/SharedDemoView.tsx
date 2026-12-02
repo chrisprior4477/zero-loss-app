@@ -351,6 +351,11 @@ function traversedCopiedPrize(key: string, previous: string, current: string) {
   } catch { return false; }
 }
 
+function isCleanPrizeVisit(url: string) {
+  const prize = document.querySelector<HTMLElement>("main [data-product-share]")?.dataset.productShare;
+  return Boolean(prize && url === "/items/" + prize && location.href === location.origin + url);
+}
+
 function takeNavigationHandoff(key: string): NavigationHandoff | null {
   try {
     const stored = JSON.parse(sessionStorage.getItem(key) ?? "null");
@@ -509,8 +514,26 @@ export function SharedDemoView({
     let timer: ReturnType<typeof setTimeout> | undefined;
     const handoffKey = "zl-shared-navigation-" + code;
     const copiedPrizeKey = handoffKey + "-copied-prize";
+    const confirmedPageKey = handoffKey + "-confirmed-page";
     let handoff: NavigationHandoff | null = null;
+    let recordedPage: { seq: number; at: number } | null | undefined;
     let confirmPublishedView: ((view: DemoView) => void) | null = null;
+
+    function recordConfirmedPage(room: DemoView | null, url: string | null, panel: Surface) {
+      const publicPage = url && /^\/(?:items\/|browse(?:[?#]|$)|[?#]|$)/.test(url);
+      try {
+        if (!publicPage || panel !== "page" || !latest.current.following || latest.current.blockHistoryHandoff || localReview()) {
+          if (recordedPage !== null) sessionStorage.removeItem(confirmedPageKey);
+          recordedPage = null;
+          return;
+        }
+        if (!room || room.url !== url || room.surface !== "page" || room.seq < (recordedPage?.seq ?? 0)) return;
+        const at = Date.now();
+        if (recordedPage?.seq === room.seq && at - recordedPage.at < 5000) return;
+        sessionStorage.setItem(confirmedPageKey, JSON.stringify({ previous: url, view: { seq: room.seq, source: room.source }, at }));
+        recordedPage = { seq: room.seq, at };
+      } catch { /* The pagehide handoff works without the optional snapshot. */ }
+    }
 
     async function flush() {
       if (sending || !queued || !live) return;
@@ -545,6 +568,7 @@ export function SharedDemoView({
       if (saved) {
         if (saved.source === source) {
           if (saved.seq >= (lastRoomView.current?.seq ?? 0)) lastRoomView.current = saved;
+          recordConfirmedPage(saved, here(), surface());
           seen = Math.max(seen, saved.seq);
           // Navigation and the arriving page can queue the same bare address.
           // A fresh tap marker still needs its own turn.
@@ -858,6 +882,7 @@ export function SharedDemoView({
       // elsewhere. Keep the room on its last public screen until this review closes.
       if ((location.pathname === "/account/wallet" && location.hash === "#funding-card-editor") ||
           (location.hash === "#additional-entry-checkout" && document.querySelector("[data-demo-private-entry-quote]"))) {
+        recordConfirmedPage(null, null, panel);
         privateReviewPath = location.pathname;
         localIntent = false;
         pendingTap = lastPulse = null;
@@ -867,6 +892,7 @@ export function SharedDemoView({
       const closedPrivateReview = privateReviewPath === location.pathname;
       privateReviewPath = null;
       if (!url) {
+        recordConfirmedPage(null, null, panel);
         soloPage.current = null;
         editedTicketQuantity = null;
         stopWaiting();
@@ -893,13 +919,23 @@ export function SharedDemoView({
           }
         }
       }
+      const navigation = !initialized ? performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined : undefined;
       if (!initialized) {
         handoff = takeNavigationHandoff(handoffKey);
-        const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+        const confirmed = takeNavigationHandoff(confirmedPageKey);
+        // WebKit can leave a freshly restored document before its pagehide
+        // listener runs. Only reuse a confirmed snapshot for this exact trip.
+        if (!handoff && confirmed?.previous && confirmed.view) {
+          const copiedPrizeTraversal = navigation?.type === "back_forward" && traversedCopiedPrize(copiedPrizeKey, confirmed.previous, url);
+          const copiedPrizeArrival = navigation?.type === "navigate" && navigation.name === location.href &&
+            (!document.referrer || new URL(document.referrer).origin !== location.origin) && isCleanPrizeVisit(url);
+          if (copiedPrizeTraversal || copiedPrizeArrival) handoff = confirmed;
+        }
         if (handoff && url.endsWith("#search-results") && (navigation?.type === "back_forward" || navigation?.type === "reload")) {
           restoreMissingPrize(handoff, url);
         }
       }
+      recordConfirmedPage(remote, url, panel);
       if (closedPrivateReview && !editedTicketQuantity && !leavingFor) {
         localIntent = false;
         pendingTap = lastPulse = null;
@@ -966,7 +1002,6 @@ export function SharedDemoView({
         initialized = true;
         let arrived = false;
         let resumed = false;
-        const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
         if (handoff) {
           arrived = handoff.url === url;
           resumed = handoff.previous === url;
@@ -990,10 +1025,9 @@ export function SharedDemoView({
               openedShoppingLink = (reachedShoppingLink(handoff.displayedLinks, url) &&
                 sharedDestination(referring.pathname + referring.search + referring.hash) === handoff.previous) ||
                 ((referring.pathname.startsWith("/items/") || isOrdersHandoff(referring)) && returnedFromDetail(referring, url, handoff.previous));
-            } else if (url !== handoff.previous && navigation.name === location.href && location.href === location.origin + location.pathname) {
+            } else if (url !== handoff.previous && navigation.name === location.href) {
               // A public prize link pasted from Messages has no in-app referrer.
-              const prize = document.querySelector<HTMLElement>("main [data-product-share]")?.dataset.productShare;
-              copiedPrize = Boolean(prize && url === "/items/" + prize);
+              copiedPrize = isCleanPrizeVisit(url);
               openedShoppingLink = copiedPrize;
             }
             if (openedShoppingLink) {
