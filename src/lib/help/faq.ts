@@ -197,7 +197,7 @@ export const faqItems: FaqItem[] = [
   },
   {
     id: "personal-demo-code", category: "account", question: "What is my four-digit demo code?",
-    answer: "The white Demo box shows the four-digit code for your demo. To use your wallet on another device, open Demo on that device, enter the code, then approve the connection on the original device. To share the same demo wallet with a friend, choose Try together and copy the demo link.",
+    answer: "The white Demo box shows the four-digit code for your demo. To use your wallet on another device, open Demo on that device, enter the code, then approve the connection on the original device. To share the same demo wallet with a friend, choose Try together, copy the demo link, and ask them to choose Join your friend’s demo. If you both opened the regular website link and see different codes, send the Try together link to use the same demo.",
     keywords: "demo code four digits four digit anonymous guest without signing up try together shared demo phone desktop pairing",
     action: { label: "Open Zero Loss", href: "/" },
   },
@@ -594,6 +594,8 @@ const faqIntents: readonly [RegExp, string][] = [
   [/\b(?:stop|disable|turn off)\s+reminders?\s+(?:for|about)\s+(?:my\s+)?purchases?\b/, "email-alert-preferences"],
   [/\b(?:sent|submitted)\b.*\b(?:message|case|request)\b.*\bsupport\b.*\b(?:continue|reopen|reply to)\b.*\b(?:conversation|case|message)\b/, "support-case"],
   [/\b(?:charged|debited)\b.*\b(?:closed|left|lost)\b.*\b(?:page|screen|tab)\b.*\bwallet balance\b/, "funding-status"],
+  [/\bwhere did\b.*\b(?:deposit|top[ -]?up)\s+go\b|\b(?:demo|wallet)\s+deposit\b.*\b(?:vanished|disappeared)\b/, "funding-status"],
+  [/\bjoin\b.*\b(?:friend's|shared) demo\b|\b(?:different|separate)\s+demo\s+(?:codes?|numbers?)\b|\bdemo\s+(?:codes?|numbers?)\s+(?:are\s+)?(?:different|do not match|don't match)\b/, "personal-demo-code"],
   [/\b(?:payment|checkout)\b.*\b(?:approved|paid|went through)\b.*\b(?:order|gift[ -]?card)\b.*\b(?:processing|pending|issuing)\b/, "order-issuance"],
   [/\b(?:purchases?|offers?|options?)\b.*\bdeclined\b.*\b(?:restore|recover|reopen|revive)\b/, "decline-and-revive"],
   [/\bindividual\b.*\b(?:ticket|entry|receipt|record)\b.*\b(?:group|stack)\b.*\b(?:wallet|transaction|payments?)\b/, "transaction-stack"],

@@ -438,6 +438,10 @@ test.each([
   ["i changed the clock on my phone and offers show another deadline", "time-zone"],
   ["can i get my wallet balance sent back to my payment card", "withdrawals"],
   ["can i remove an old offer without ending the other ones for the same item", "decline-and-revive"],
+  ["where did my wallet deposit go", "funding-status"],
+  ["where did my demo deposit go", "funding-status"],
+  ["my friend has a different demo number", "personal-demo-code"],
+  ["how do i join my friend’s demo", "personal-demo-code"],
 ])("answers the recovery question %s", (query, id) => {
   expect(filterFaqs(query, "all")[0]?.id).toBe(id);
 });
