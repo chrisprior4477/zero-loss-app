@@ -11,6 +11,10 @@ export const blockingDemoModal = 'dialog[open], [role="dialog"][aria-modal="true
 export const OPEN_PRIVATE_DEMO = "zl-open-private-demo";
 export const OPEN_TRY_TOGETHER = "zl-open-try-together";
 
+const informationPaths = new Set([
+  "/about", "/support", "/contact", "/faq", "/legal", "/terms", "/privacy", "/responsible-participation",
+]);
+
 export function PersonalDemoSession({ active, children }: { active: boolean; children: ReactNode }) {
   const [guest, setGuest] = useState<boolean | null>(null);
   useEffect(() => {
@@ -25,7 +29,7 @@ export function PersonalDemoSession({ active, children }: { active: boolean; chi
       const path = link.pathname;
       const storefront = path === "/browse" || path.startsWith("/items/");
       const account = path === "/login" || path === "/signup" || path === "/account" || path.startsWith("/account/");
-      if (storefront || account) {
+      if (storefront || account || informationPaths.has(path)) {
         // Keep the room open and avoid broadcasting a link that never opens.
         event.preventDefault();
         event.stopPropagation();

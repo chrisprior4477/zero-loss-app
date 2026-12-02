@@ -2,9 +2,35 @@ import { cleanup, createEvent, fireEvent, render, screen } from "@testing-librar
 import Link from "next/link";
 import { afterEach, expect, test, vi } from "vitest";
 import { DemoAccountLinks } from "@/components/auth/DemoAccountLinks";
+import { footerLinkGroups } from "@/lib/navigation";
+import { FooterHelpLink } from "./FooterHelpLink";
 import { PersonalDemoSession } from "./PersonalDemoSession";
 
 afterEach(cleanup);
+
+test("offline footer links keep the shared demo open until connectivity returns", () => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  const reachedLink = vi.fn();
+  const labels = ["About Us", "Support", "Contact Us", "FAQ", "Legal Center", "Terms of Service", "Privacy Policy", "Responsible Play"];
+  const links = footerLinkGroups.flatMap(group => group.links).filter(link => labels.includes(link.label));
+  try {
+    render(<PersonalDemoSession active>
+      <div data-shared-demo onClick={event => { reachedLink(); event.preventDefault(); }}>
+        <FooterHelpLink className="" />
+        {links.map(link => <Link key={link.label} href={link.href}>{link.label}</Link>)}
+      </div>
+    </PersonalDemoSession>);
+
+    for (const label of [...labels, "Help Center"]) fireEvent.click(screen.getByRole("link", { name: label }));
+    expect(reachedLink).not.toHaveBeenCalled();
+
+    online.mockReturnValue(true);
+    for (const label of [...labels, "Help Center"]) fireEvent.click(screen.getByRole("link", { name: label }));
+    expect(reachedLink).toHaveBeenCalledTimes(labels.length + 1);
+  } finally {
+    online.mockRestore();
+  }
+});
 
 test("offline navigation keeps the shared demo open and preserves local controls", () => {
   const original = location.href;
