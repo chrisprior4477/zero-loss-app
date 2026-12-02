@@ -43,7 +43,7 @@ test("offline navigation keeps the shared demo open and preserves local controls
   const observed = vi.fn();
   try {
     history.replaceState(null, "", "/browse?q=Coffee");
-    const page = (sharing: boolean) => <PersonalDemoSession active>
+    const page = (sharing: boolean, active = true) => <PersonalDemoSession active={active}>
       <div data-shared-demo={sharing || undefined} onClick={event => {
         observed(event.defaultPrevented);
         event.preventDefault();
@@ -81,7 +81,7 @@ test("offline navigation keeps the shared demo open and preserves local controls
     online.mockReturnValue(true);
     for (const label of routes) click(label);
     online.mockReturnValue(false);
-    mounted.rerender(page(false));
+    mounted.rerender(page(false, false));
     click("Open prize");
     expect(observed).toHaveBeenCalledTimes(16);
     expect(observed.mock.calls.every(([prevented]) => !prevented)).toBe(true);
@@ -91,31 +91,31 @@ test("offline navigation keeps the shared demo open and preserves local controls
   }
 });
 
-test("offline account links keep a standalone demo open without affecting regular visitors", () => {
+test("offline shopping and account links keep a standalone demo open without affecting regular visitors", () => {
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   const reachedLink = vi.fn();
+  const routes = ["Sign in", "Sign up", "Ending Soon", "Wallet"];
   const page = (active: boolean) => <PersonalDemoSession active={active}>
     <div onClick={event => { reachedLink(); event.preventDefault(); }}>
       <DemoAccountLinks onNavigate={() => {}} />
+      <Link href="/browse?sort=ending-soon">Ending Soon</Link>
+      <Link href="/account/wallet">Wallet</Link>
     </div>
   </PersonalDemoSession>;
-  const clickAccountLinks = () => {
-    fireEvent.click(screen.getByRole("link", { name: "Sign in" }));
-    fireEvent.click(screen.getByRole("link", { name: "Sign up" }));
-  };
+  const clickLinks = () => routes.forEach(name => fireEvent.click(screen.getByRole("link", { name })));
   try {
     const rendered = render(page(true));
-    clickAccountLinks();
+    clickLinks();
     expect(reachedLink).not.toHaveBeenCalled();
 
     online.mockReturnValue(true);
-    clickAccountLinks();
-    expect(reachedLink).toHaveBeenCalledTimes(2);
+    clickLinks();
+    expect(reachedLink).toHaveBeenCalledTimes(routes.length);
 
     online.mockReturnValue(false);
     rendered.rerender(page(false));
-    clickAccountLinks();
-    expect(reachedLink).toHaveBeenCalledTimes(4);
+    clickLinks();
+    expect(reachedLink).toHaveBeenCalledTimes(routes.length * 2);
   } finally {
     online.mockRestore();
   }

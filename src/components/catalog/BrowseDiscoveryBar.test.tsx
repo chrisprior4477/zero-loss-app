@@ -23,12 +23,19 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const searchForm = () => screen.getByRole("search", { name: "Search marketplace" });
 
-test.each(["Search marketplace", "Search browse results at the bottom"])("%s leaves the shared demo open offline and can submit after reconnecting", label => {
+test.each([
+  ["Search marketplace", "shared"],
+  ["Search browse results at the bottom", "shared"],
+  ["Search browse results at the bottom", "standalone"],
+])("%s leaves the %s demo open offline and can submit after reconnecting", (label, mode) => {
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   try {
-    render(<><div data-shared-demo /><BrowseResultsSearchSession browseHref={props.browseHref} searchTerm="">
-      <BrowseDiscoveryBar {...props}><BrowseResultsSearch position="bottom" /></BrowseDiscoveryBar>
-    </BrowseResultsSearchSession></>);
+    render(<PersonalDemoSession active={mode === "standalone"}>
+      {mode === "shared" && <div data-shared-demo />}
+      <BrowseResultsSearchSession browseHref={props.browseHref} searchTerm="">
+        <BrowseDiscoveryBar {...props}><BrowseResultsSearch position="bottom" /></BrowseDiscoveryBar>
+      </BrowseResultsSearchSession>
+    </PersonalDemoSession>);
     const form = screen.getByRole("search", { name: label });
     const field = within(form).getByRole("searchbox");
     field.focus();
@@ -44,10 +51,13 @@ test.each(["Search marketplace", "Search browse results at the bottom"])("%s lea
   } finally { online.mockRestore(); }
 });
 
-test("the category picker keeps its search open offline in a shared demo", () => {
+test.each(["shared", "standalone"])("the category picker keeps its search open offline in a %s demo", mode => {
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   try {
-    render(<><div data-shared-demo /><BrowseDiscoveryBar {...props} selectedRetailerGroup={null} /></>);
+    render(<PersonalDemoSession active={mode === "standalone"}>
+      {mode === "shared" && <div data-shared-demo />}
+      <BrowseDiscoveryBar {...props} selectedRetailerGroup={null} />
+    </PersonalDemoSession>);
     fireEvent.click(screen.getByRole("button", { name: "Categories" }));
     const form = screen.getByRole("search", { name: "Find a category or retailer" });
     const field = within(form).getByRole("searchbox");
@@ -63,10 +73,13 @@ test("the category picker keeps its search open offline in a shared demo", () =>
   } finally { online.mockRestore(); }
 });
 
-test("applying a filter offline keeps the selection ready to apply after reconnecting", () => {
+test.each(["shared", "standalone"])("applying a filter offline in a %s demo keeps the selection ready to apply after reconnecting", mode => {
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   try {
-    render(<><div data-shared-demo /><BrowseDiscoveryBar {...props} /></>);
+    render(<PersonalDemoSession active={mode === "standalone"}>
+      {mode === "shared" && <div data-shared-demo />}
+      <BrowseDiscoveryBar {...props} />
+    </PersonalDemoSession>);
     fireEvent.click(screen.getByRole("button", { name: /Filter & sort/ }));
     const dialog = screen.getByRole("dialog", { name: "Filter & sort" });
     const sort = within(dialog).getByRole("radio", { name: "Highest prize value" });

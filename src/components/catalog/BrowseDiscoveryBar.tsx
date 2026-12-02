@@ -15,7 +15,7 @@ import { marketplaceCategories, marketplaceCategoryHref, type MarketplaceCategor
 import { productHrefWithBrowseReturn } from "@/lib/catalog/product-return";
 import { useMenuViewport } from "@/components/layout/useMenuViewport";
 import { useDialogBack } from "@/components/account/useDialogBack";
-import { isSharedDemoOffline, usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
+import { isDemoOffline, usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { containDialogTab, restoreDialogTrigger } from "@/components/account/dialog-keyboard";
 import { VoiceSearchControl } from "@/components/home/VoiceSearchButton";
 import { useVoiceSearch } from "@/components/search/useVoiceSearch";
@@ -390,7 +390,7 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
   }, [refining]);
   const collection = new URL(props.browseHref, "https://zeroloss.local").searchParams.get("collection");
   function navigateFromPanel(destination: string) {
-    if (isSharedDemoOffline()) return;
+    if (isDemoOffline(demo)) return;
     if (panel === "categories" && openPanel && comparableBrowseHref(destination) !== comparableBrowseHref(props.browseHref)) {
       rememberBrowseCategoryTrigger(openPanel.position);
     }
@@ -500,7 +500,7 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
     return `${url.pathname}${url.search}#search-results`;
   }
   function applySearch(value: string, restoreSearch = false) {
-    if (isSharedDemoOffline()) {
+    if (isDemoOffline(demo)) {
       searchInput.current?.blur();
       return;
     }
@@ -529,7 +529,7 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
     event.preventDefault();
     if (!query.trim() || pickerVoice.busy) return;
     if (catalogSearchTooLong(query.trim()) || invalidCatalogSearch(query)) { pickerInput.current?.focus(); return; }
-    if (isSharedDemoOffline()) {
+    if (isDemoOffline(demo)) {
       pickerInput.current?.blur();
       return;
     }

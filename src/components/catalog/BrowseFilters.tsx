@@ -11,7 +11,7 @@ import { discoveryCategoryHref } from "@/lib/catalog/discovery-navigation";
 import { marketplaceCategories, type MarketplaceCategoryId } from "@/lib/catalog/navigation";
 import { VoiceSearchControl } from "@/components/home/VoiceSearchButton";
 import { useVoiceSearch } from "@/components/search/useVoiceSearch";
-import { isSharedDemoOffline } from "@/components/layout/PersonalDemoSession";
+import { isDemoOffline, usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { useBrowseResultsSearch } from "./BrowseResultsSearch";
 import { filterSnapshot } from "@/lib/personal-demo/shared-view";
 import { PrizeDollarField } from "./PrizeDollarField";
@@ -42,6 +42,7 @@ export type BrowseFilterDraft = {
 
 export function FilterForm({ filters, retailerGroups, selectedRetailerGroup, selectedCategory, ticketsLeft, searchTerm, subcategory, clearHref, initialSearch, initialDraft, id, onNavigate, onDraftChange, active = true }: BrowseFilterProps & { id: string; initialDraft?: BrowseFilterDraft; onDraftChange?: (draft: BrowseFilterDraft) => void; active?: boolean }) {
   const router = useRouter();
+  const personalDemo = usePersonalDemoSession();
   const department = subcategory || marketplaceCategories.find(category => category.id === selectedCategory)?.label || selectedRetailerGroup?.category;
   const scope = [filters.retailer, department].filter(Boolean).join(" in ");
   const session = useBrowseResultsSearch();
@@ -134,7 +135,7 @@ export function FilterForm({ filters, retailerGroups, selectedRetailerGroup, sel
       const defaultSort = key === "sort" && value === "featured" && (selectedCategory !== "ending-soon" || (!filters.featuredExplicit && filters.sort === "featured"));
       if (value && !(key === "type" && value === "all") && !defaultSort) params.set(key, value);
     }
-    if (isSharedDemoOffline()) return;
+    if (isDemoOffline(personalDemo)) return;
     voice.cancel();
     session?.voice.cancel();
     session?.setDraft(params.get("q") ?? "");

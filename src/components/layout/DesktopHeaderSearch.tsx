@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFirstDemoSearch } from "./useFirstDemoSearch";
-import { isSharedDemoOffline } from "./PersonalDemoSession";
+import { isDemoOffline, usePersonalDemoSession } from "./PersonalDemoSession";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { scrollToCurrentSearch, searchExamples, searchResultsHref } from "@/lib/navigation/search-examples";
 import { useVoiceSearch } from "@/components/search/useVoiceSearch";
@@ -107,6 +107,7 @@ function HeaderSearchForm({ inputId, initialQuery, active, onActivate, onSubmitt
   const tooLong = catalogSearchTooLong(query.trim());
   const invalid = invalidCatalogSearch(query);
   const invalidQuery = tooLong || invalid;
+  const personalDemo = usePersonalDemoSession();
   const voice = useVoiceSearch(setQuery);
   const stopVoice = voice.cancel;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -151,7 +152,7 @@ function HeaderSearchForm({ inputId, initialQuery, active, onActivate, onSubmitt
         voice.cancel();
         inputRef.current?.blur();
         onSubmitted?.();
-        if (isSharedDemoOffline()) {
+        if (isDemoOffline(personalDemo)) {
           event.preventDefault();
           return;
         }

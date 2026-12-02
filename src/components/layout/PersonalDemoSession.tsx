@@ -20,7 +20,7 @@ export function PersonalDemoSession({ active, children }: { active: boolean; chi
   useEffect(() => {
     function keepDemoOpen(event: MouseEvent) {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
-          !(event.target instanceof Element) || navigator.onLine) return;
+          !(event.target instanceof Element) || !isDemoOffline(active)) return;
 
       const link = event.target.closest<HTMLAnchorElement>("a[href]");
       if (!link || link.origin !== location.origin || (link.target && link.target.toLowerCase() !== "_self") ||
@@ -31,7 +31,7 @@ export function PersonalDemoSession({ active, children }: { active: boolean; chi
       const storefront = home || path === "/browse" || path.startsWith("/items/");
       const auth = path === "/login" || path === "/signup";
       const account = path === "/account" || path.startsWith("/account/");
-      if ((active && auth) || (isSharedDemoOffline() && (storefront || auth || account || informationPaths.has(path)))) {
+      if (storefront || auth || account || informationPaths.has(path)) {
         // Leave the current demo open until its destination can load.
         event.preventDefault();
         event.stopPropagation();
@@ -53,5 +53,9 @@ export function usePersonalDemoGuest() {
 }
 
 export function isSharedDemoOffline() {
-  return !navigator.onLine && document.querySelector("[data-shared-demo]") !== null;
+  return isDemoOffline(false);
+}
+
+export function isDemoOffline(personalDemo: boolean) {
+  return !navigator.onLine && (personalDemo || document.querySelector("[data-shared-demo]") !== null);
 }

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { DesktopHeaderSearch, DesktopHeaderSearchFallback, SharedHeaderSearchDraft } from "./DesktopHeaderSearch";
+import { PersonalDemoSession } from "./PersonalDemoSession";
 import { searchExamples } from "@/lib/navigation/search-examples";
 
 const navigation = vi.hoisted(() => ({ path: "/browse", query: "q=coffee", push: vi.fn() }));
@@ -8,11 +9,14 @@ vi.mock("next/navigation", () => ({ usePathname: () => navigation.path, useSearc
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-test("header search keeps the draft and allows a new submit when a shared demo reconnects", () => {
+test.each(["shared", "standalone"])("header search keeps the draft and allows a new submit when a %s demo reconnects", mode => {
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   const navigate = vi.fn();
   try {
-    render(<><div data-shared-demo /><DesktopHeaderSearchFallback navigate={navigate} /></>);
+    render(<PersonalDemoSession active={mode === "standalone"}>
+      {mode === "shared" && <div data-shared-demo />}
+      <DesktopHeaderSearchFallback navigate={navigate} />
+    </PersonalDemoSession>);
     const search = screen.getByRole("search");
     const field = screen.getByRole("searchbox");
     field.focus();
