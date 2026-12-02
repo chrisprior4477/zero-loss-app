@@ -752,7 +752,8 @@ export function SharedDemoView({
       // Both the form and the notification dialog can unmount before the
       // next poll. Share the chosen destination as soon as navigation starts.
       leavingFor = url;
-      localIntent = true;
+      // Rendering the selected page must not publish the same choice a second time.
+      localIntent = false;
       target = pendingTap = lastPulse = null;
       lastSurface = surface();
       lastDetail = surfaceDetail(lastSurface);

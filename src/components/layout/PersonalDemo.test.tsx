@@ -4,7 +4,7 @@ import Link from "next/link";
 import { DesktopHeaderSearchFallback } from "./DesktopHeaderSearch";
 import { PersonalDemo } from "./PersonalDemo";
 import { SharedDemoView } from "./SharedDemoView";
-import { DEMO_FUNDING_CONTINUATION, entrySelectionMark, SHARED_ENTRY_SELECTION, SHARED_SHOPPING_DESTINATION, sharedDestination, type DemoView } from "@/lib/personal-demo/shared-view";
+import { DEMO_FUNDING_CONTINUATION, entrySelectionMark, SHARED_ENTRY_SELECTION, SHARED_SHOPPING_DESTINATION, sharedDestination, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
 import { resumeIncoming, watchIncomingInvitations } from "@/lib/personal-demo/incoming-invite";
 
 const { router } = vi.hoisted(() => ({ router: { refresh: vi.fn(), replace: vi.fn(), push: vi.fn() } }));
@@ -2683,6 +2683,30 @@ test("the search submit and landing share one saved view when the server reply i
     await act(() => vi.advanceTimersByTimeAsync(2400));
     expect(read).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledOnce();
+  } finally { vi.useRealTimers(); }
+});
+
+test("arriving at acknowledged search results does not take another turn from a guest's later search", async () => {
+  const start: DemoView = { seq: 3, source: "host", url: "/browse?q=Coffee#search-results", surface: "page", mark: "", x: 500, y: 500 };
+  const chosen = "/browse?q=Sony#search-results";
+  const later: DemoView = { ...start, seq: 5, source: "other-guest", url: "/browse?q=Dyson#search-results" };
+  const send = vi.fn(async (message: ViewMessage) => ({ ...message, seq: 4 }));
+  const page = (view: DemoView) => <SharedDemoView code="4827" canLeadInitially={false} followExistingView following view={view}
+    onShortfall={() => {}} paused={false} send={send} />;
+  history.replaceState({}, "", start.url);
+  vi.useFakeTimers();
+  try {
+    const mounted = render(page(start));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    fireEvent(window, new CustomEvent(SHARED_SHOPPING_DESTINATION, { detail: chosen }));
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: chosen, baseSeq: start.seq }));
+
+    history.pushState({}, "", chosen);
+    mounted.rerender(page(later));
+    await act(() => vi.advanceTimersByTimeAsync(450));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(later.url);
   } finally { vi.useRealTimers(); }
 });
 
