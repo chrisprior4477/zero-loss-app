@@ -16,7 +16,7 @@ import { InsufficientBalanceToast } from "@/components/product/InsufficientBalan
 import { EntryUndoCountdown } from "@/components/product/EntryUndoCountdown";
 import { fundingHref } from "@/lib/wallet/funding-navigation";
 import { useEntryWalletFunding } from "@/lib/wallet/wallet-funding-context";
-import { acknowledgeExtraEntryExplainer, confirmPendingEntryRequest, createPreviewEntry, listPendingEntryRequests, resetExtraEntryExplainer, resolvePendingEntryRequest } from "@/lib/entries/actions";
+import { acknowledgeExtraEntryExplainer, checkSavedPreviewEntry, confirmPendingEntryRequest, createPreviewEntry, listPendingEntryRequests, resetExtraEntryExplainer, resolvePendingEntryRequest } from "@/lib/entries/actions";
 import { ENTRY_REQUEST_CREATED_EVENT, ENTRY_REQUEST_EVENT, RECENT_ENTRY_STORAGE_KEY, undoEntryLabel, type EntryRequest } from "@/lib/entries/request";
 import type { EntryRequestHead } from "@/lib/entries/request-head";
 import { entryCountdownMessage } from "@/lib/entries/request";
@@ -91,13 +91,18 @@ export function DemoParticipationPanel({
   const availability = availabilityStatus(capacity, sold);
   const remaining = availability.remaining;
   const maxQuantity = remaining;
-  // A lost response must retry the exact intent. Server comparison also protects
-  // reloads/new tabs, where this transient form memory has been lost.
+  // A lost response must check the original request key and wallet.
   const attemptedForm = useRef<FormData | null>(null);
   const [state, action, pending] = useActionState(async (previous: Parameters<typeof createPreviewEntry>[0], data: FormData) => {
-    const payload = previous.status === "error" && previous.code === "outcome_unknown" && attemptedForm.current ? attemptedForm.current : data;
+    const checking = previous.status === "error" && previous.code === "outcome_unknown";
+    const payload = checking ? attemptedForm.current ?? data : data;
     attemptedForm.current = payload;
-    try { return await createPreviewEntry(previous, payload); }
+    try {
+      if (!checking) return await createPreviewEntry(previous, payload);
+      const owner = payload.get("ownerId");
+      return await checkSavedPreviewEntry(String(payload.get("offeringSlug") ?? ""), String(payload.get("idempotencyKey") ?? ""),
+        typeof owner === "string" ? owner : undefined);
+    }
     catch { return { status: "error" as const, code: "outcome_unknown" as const, message: "The connection was interrupted. Check the saved submission before starting another entry." }; }
   }, { status: "idle" });
   const entryQuantityRef = useRef<HTMLInputElement>(null);
@@ -628,7 +633,7 @@ export function DemoParticipationPanel({
           setSelectedTicketsToast(null);
           if (entryBusy || !requestHead.ready || (!uncertain && invalidQuantity !== null)) { event.preventDefault(); return; }
           setEntryActionTouched(true);
-          // Retry the original intent, not new balance/quantity/sharing choices.
+          // Recovery checks the earlier request before another entry can be submitted.
           if (uncertain) return;
           if (quantity > 1 && quantityTyped.current && !skipFutureExplainer) {
             event.preventDefault();
@@ -654,7 +659,7 @@ export function DemoParticipationPanel({
           <input type="hidden" name="reviewedEntryPrice" value={Math.round(entryPrice * 100)} />
           <input type="hidden" name="shareWithCrew" value="no" />
           <button ref={recoveryAction} id="entry-action" type="submit" disabled={entryBusy || !requestHead.ready || (!uncertain && invalidQuantity !== null)} data-funding-cue={showFundingSweep ? "light-sweep" : undefined} className={`${compact ? compactStyles.enter : "mt-3"} min-h-12 w-full rounded-xl bg-[#31e800] px-5 py-3 text-base font-extrabold text-[#00132e] transition hover:bg-[#66f34c] disabled:cursor-wait disabled:opacity-60 ${showFundingSweep ? entryActionStyles.fundingSweep : ""}`}>
-            <span className={showFundingSweep ? entryActionStyles.buttonLabel : undefined}>{pending ? `Confirming ${quantity === 1 ? "entry" : "entries"}…` : uncertain ? "Check saved submission" : requestReceipt?.status === "pending" ? "Countdown in progress…" : state.status === "succeeded" ? `${quantity === 1 ? "Entry" : "Entries"} confirmed` : `Enter for $${total.toFixed(2)}`}</span>
+            <span className={showFundingSweep ? entryActionStyles.buttonLabel : undefined}>{pending ? uncertain ? "Checking saved submission…" : `Confirming ${quantity === 1 ? "entry" : "entries"}…` : uncertain ? "Check saved submission" : requestReceipt?.status === "pending" ? "Countdown in progress…" : state.status === "succeeded" ? `${quantity === 1 ? "Entry" : "Entries"} confirmed` : `Enter for $${total.toFixed(2)}`}</span>
           </button>
         </form>
       ) : invalidQuantity !== null ? (

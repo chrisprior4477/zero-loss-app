@@ -8,9 +8,9 @@ import { HeaderAccountMetrics } from "@/components/layout/HeaderAccountMetrics";
 import { PersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { readEntryIntent, saveEntryIntent } from "@/lib/entries/return-intent";
 import { readViewedProduct, rememberViewedProduct } from "@/lib/catalog/viewed-product";
-const actionMocks = vi.hoisted(() => ({ acknowledge: vi.fn(), reset: vi.fn(), enter: vi.fn(), list: vi.fn(), resolve: vi.fn(), confirm: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
+const actionMocks = vi.hoisted(() => ({ acknowledge: vi.fn(), reset: vi.fn(), enter: vi.fn(), check: vi.fn(), list: vi.fn(), resolve: vi.fn(), confirm: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: actionMocks.replace, refresh: actionMocks.refresh }) }));
-vi.mock("@/lib/entries/actions", () => ({ createPreviewEntry: actionMocks.enter, listPendingEntryRequests: actionMocks.list, acknowledgeExtraEntryExplainer: actionMocks.acknowledge, resetExtraEntryExplainer: actionMocks.reset, resolvePendingEntryRequest: actionMocks.resolve, confirmPendingEntryRequest: actionMocks.confirm }));
+vi.mock("@/lib/entries/actions", () => ({ createPreviewEntry: actionMocks.enter, checkSavedPreviewEntry: actionMocks.check, listPendingEntryRequests: actionMocks.list, acknowledgeExtraEntryExplainer: actionMocks.acknowledge, resetExtraEntryExplainer: actionMocks.reset, resolvePendingEntryRequest: actionMocks.resolve, confirmPendingEntryRequest: actionMocks.confirm }));
 afterEach(() => { cleanup(); sessionStorage.clear(); vi.resetAllMocks(); vi.unstubAllGlobals(); Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal"); Reflect.deleteProperty(HTMLDialogElement.prototype, "close"); });
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn(); actionMocks.enter.mockResolvedValue({ status: "idle" });
@@ -219,21 +219,40 @@ test("checkout fails closed when the previous request cannot be checked", () => 
   expect(screen.getByText(/couldn’t verify your latest saved submission/)).toBeTruthy();
 });
 
-test("lost response retries the identical intent instead of throwing away the page", async () => {
-  actionMocks.enter.mockRejectedValueOnce(new Error("Network disconnected")).mockResolvedValueOnce({ status: "error", code: "outcome_unknown", message: "Still checking" });
-  const { rerender } = render(<DemoParticipationPanel {...props} isSignedIn extraEntryExplainerAcknowledged />);
+test("a lost entry response checks the exact original request without submitting again", async () => {
+  actionMocks.enter.mockRejectedValueOnce(new Error("Network disconnected"));
+  actionMocks.check.mockResolvedValueOnce({ status: "error", code: "outcome_unknown", message: "Still checking" });
+  const { rerender } = render(<DemoParticipationPanel {...props} ownerId="original-owner" isSignedIn extraEntryExplainerAcknowledged />);
   fireEvent.click(screen.getByRole("button", { name: "Add one entry" }));
   fireEvent.click(screen.getByRole("button", { name: "Enter for $2.00" }));
   await screen.findByRole("button", { name: "Check saved submission" });
   const original = actionMocks.enter.mock.calls[0][1] as FormData;
   expect(original.get("quantity")).toBe("2");
   expect(screen.getByRole("button", { name: "Add one entry" }).closest("fieldset")?.disabled).toBe(true);
-  rerender(<DemoParticipationPanel {...props} sold={props.capacity} isSignedIn extraEntryExplainerAcknowledged />);
+  rerender(<DemoParticipationPanel {...props} ownerId="changed-owner" sold={props.capacity} isSignedIn extraEntryExplainerAcknowledged />);
   expect(screen.getByTestId("entry-quantity")).toHaveProperty("value", "2");
   fireEvent.click(screen.getByRole("button", { name: "Check saved submission" }));
-  await waitFor(() => expect(actionMocks.enter).toHaveBeenCalledTimes(2));
-  expect(actionMocks.enter.mock.calls[1][1]).toBe(original);
+  await screen.findByText("Still checking");
+  expect(actionMocks.check).toHaveBeenCalledExactlyOnceWith(props.productSlug, original.get("idempotencyKey"), "original-owner");
+  expect(actionMocks.enter).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("an empty receipt check leaves the shopper to submit the selected quantity explicitly", async () => {
+  actionMocks.enter.mockRejectedValueOnce(new Error("Network disconnected"));
+  actionMocks.check.mockResolvedValueOnce({ status: "error", message: "No saved submission was found." });
+  render(<DemoParticipationPanel {...props} isSignedIn extraEntryExplainerAcknowledged />);
+  fireEvent.click(screen.getByRole("button", { name: "Add one entry" }));
+  fireEvent.click(screen.getByRole("button", { name: "Enter for $2.00" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Check saved submission" }));
+  const explicitEntry = await screen.findByRole("button", { name: "Enter for $2.00" });
+  expect(screen.getByText("No saved submission was found.")).toBeTruthy();
+  expect(actionMocks.enter).toHaveBeenCalledTimes(1);
+  fireEvent.click(explicitEntry);
+  await waitFor(() => expect(actionMocks.enter).toHaveBeenCalledTimes(2));
+  const [first, second] = actionMocks.enter.mock.calls.map(call => call[1] as FormData);
+  expect(second.get("idempotencyKey")).toBe(first.get("idempotencyKey"));
+  expect(second.get("quantity")).toBe("2");
 });
 
 test("recovered receipt links to original entry and explicitly distinguishes a new purchase", () => {
