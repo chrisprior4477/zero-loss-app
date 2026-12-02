@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useId, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { replaceHistoryUrl } from "@/lib/navigation/replace-history-url";
 import Link from "next/link";
 import { CARD_SAVE_CONFIRMED, cardSaveMatches } from "@/lib/payments/card-save-review";
 import { readDemoPaymentMethod, saveDemoPaymentMethod } from "@/lib/payments/actions";
@@ -26,7 +27,7 @@ function validChoice(value: unknown): value is CardChoice | null {
 }
 
 export function openWalletPanel(hash: string, state: object | null = null, replace = false) {
-  if (replace) window.history.replaceState(state, "", hash);
+  if (replace) replaceHistoryUrl(hash, state);
   else if (window.location.hash !== hash) window.history.pushState(state, "", hash);
   window.dispatchEvent(new HashChangeEvent("hashchange"));
 }

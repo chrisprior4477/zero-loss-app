@@ -164,7 +164,10 @@ test("a link to a removed card returns to the saved list instead of editing anot
   window.history.replaceState(null, "", "#payment-methods");
   const { rerender } = render(<WalletPaymentMethods enabled savedCards={allCards} />);
   fireEvent.click(within(screen.getByRole("article", { name: "Saved card 1881" })).getByRole("button", { name: /^Edit(?: |$)/ }));
+  window.history.replaceState({ __NA: true, _N: true, walletBookmark: "keep" }, "");
+  const replace = vi.spyOn(window.history, "replaceState");
   rerender(<WalletPaymentMethods enabled savedCards={initialCards} />);
+  expect(replace).toHaveBeenCalledWith({ walletBookmark: "keep" }, "", "#payment-methods");
   expect(window.location.hash).toBe("#payment-methods");
   expect(screen.getByRole("heading", { name: "Payment methods" })).toBeTruthy();
   expect(screen.queryByRole("form", { name: "Save payment method" })).toBeNull();

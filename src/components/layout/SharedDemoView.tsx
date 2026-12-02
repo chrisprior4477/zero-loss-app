@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FOLLOW_PURCHASE_CHOICE, PURCHASE_CHOICE_EDITED, READ_PURCHASE_CHOICE } from "@/lib/personal-demo/purchase-view";
 import { useRouter } from "next/navigation";
+import { replaceHistoryUrl } from "@/lib/navigation/replace-history-url";
 import { blockingDemoModal, isOfflineSharedSearchEditor, usePersonalDemoWalletId } from "./PersonalDemoSession";
 import { isDialogHistoryReturn, releaseDialogStepsForNavigation } from "@/components/account/useDialogBack";
 import { isAccountRefreshHeld } from "@/lib/account/account-state-events";
@@ -1392,7 +1393,7 @@ export function SharedDemoView({
           const oldURL = location.href;
           const landed = new URL(oldURL);
           landed.hash = destination.hash;
-          history.replaceState(history.state, "", landed.href);
+          replaceHistoryUrl(landed.href);
           window.dispatchEvent(new HashChangeEvent("hashchange", { oldURL, newURL: landed.href }));
           return;
         }
