@@ -1724,6 +1724,44 @@ test("pasting the four-digit tab label or a spaced code preserves its leading ze
   expect(screen.getByRole("button", { name: "Continue" }).hasAttribute("disabled")).toBe(false);
 });
 
+test("a paste cannot truncate two codes or change the code already submitted for pairing", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const wallet = { code: "4827", guest: false, guests: 0, paired: false, balance: 0 };
+  let finish!: (response: Response) => void;
+  const requested: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const data = JSON.parse(String(init.body));
+    if (data.action !== "request") return Response.json(wallet);
+    requested.push(data.value);
+    return new Promise<Response>(resolve => { finish = resolve; });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  fireEvent.click(await screen.findByRole("button", { name: /Demo · 4827/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Enter code from my phone" }));
+  const input = screen.getByPlaceholderText("4 digits") as HTMLInputElement;
+  const submit = screen.getByRole("button", { name: "Continue" });
+  const paste = (text: string) => fireEvent.paste(input, { clipboardData: { getData: () => text } });
+  for (const text of ["0172\n4827", "01729", "0172 is old"]) {
+    fireEvent.change(input, { target: { value: "1234" } });
+    expect(paste(text)).toBe(false);
+    expect(input.value).toBe("");
+    expect(submit.hasAttribute("disabled")).toBe(true);
+    expect(screen.getByLabelText("Enter or paste one four-digit demo code.")).toBe(input);
+  }
+  fireEvent.change(input, { target: { value: "019" } });
+  input.setSelectionRange(2, 3);
+  expect(paste("72")).toBe(true);
+  input.setSelectionRange(3, 3);
+  expect(paste("72")).toBe(false);
+  paste("Demo · 0172");
+  fireEvent.click(submit);
+  expect(input.readOnly).toBe(true);
+  expect(paste("8888")).toBe(false);
+  expect(input.value).toBe("0172");
+  expect(requested).toEqual(["0172"]);
+  await act(async () => finish(Response.json({ ...wallet, waiting: true })));
+});
+
 test.each(["leave", "ended"])("returning to an original demo after a full navigation rejoins its guest's current product (%s)", async action => {
   history.replaceState({}, "", "/browse");
   const product = "/items/exploding-kittens-original";

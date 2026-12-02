@@ -37,6 +37,7 @@ type Demo = {
 type Panel = "" | "menu" | "device" | "entry" | "wait" | "approve" | "join" | "end" | "ended" | "tip" | "share" | "opening" | "invite-ended" | "registered-invite";
 type CopyResult = { personal: boolean; manual: string | null; expired?: boolean };
 const site = "https://zero-loss-app-git-openai-homepage-experiment-zero-loss.vercel.app/";
+const invalidCodePaste = "Enter or paste one four-digit demo code.";
 const money = (cents: number) =>
   new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -1196,8 +1197,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                   void act("request", code, "wait");
                 }}
               >
-                <label htmlFor="personal-demo-code">
-                  Use the four digits in the white Demo box on your other device.
+                <label htmlFor="personal-demo-code" aria-live="polite">
+                  {error === invalidCodePaste ? error : "Use the four digits in the white Demo box on your other device."}
                 </label>
                 {demo && demo.balance > 0 && <p>This device will switch from its {money(demo.balance)} demo wallet to the wallet on your other device. These balances stay separate.</p>}
                 {demo && !demo.guest && demo.guests > 0 && <p>Your {demo.guests === 1 ? "guest stays" : demo.guests + " guests stay"} in demo {demo.code}. This device will switch to {code.length === 4 ? "demo " + code : "the other demo"}.</p>}
@@ -1211,14 +1212,30 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                     autoComplete="off"
                     maxLength={4}
                     onPaste={event => {
-                      const value = event.clipboardData.getData("text").trim()
-                        .replace(/^(?:shared )?demo\s*·\s*/i, "").replace(/[\s-]/g, "");
-                      if (/^\d{4}$/.test(value)) {
+                      if (event.currentTarget.readOnly) {
                         event.preventDefault();
+                        return;
+                      }
+                      const text = event.clipboardData.getData("text");
+                      const value = text.trim()
+                        .replace(/^(?:shared )?demo\s*·\s*/i, "").replace(/[\s-]/g, "");
+                      const { selectionStart, selectionEnd } = event.currentTarget;
+                      const selectedLength = (selectionEnd ?? 0) - (selectionStart ?? 0);
+                      // Let the browser insert a few digits at the caret only if they all fit.
+                      if (/^\d{1,3}$/.test(text) && code.length - selectedLength + text.length <= 4) return;
+                      event.preventDefault();
+                      if (/^\d{4}$/.test(value)) {
                         setCode(value);
+                        setError("");
+                      } else {
+                        setCode("");
+                        setError(invalidCodePaste);
                       }
                     }}
-                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                    onChange={e => {
+                      setCode(e.target.value.replace(/\D/g, "").slice(0, 4));
+                      setError("");
+                    }}
                   />
                   <button disabled={busy || code.length !== 4}>Continue</button>
                 </div>
@@ -1380,7 +1397,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
                 {message}
               </p>
             )}
-            {visibleError && (
+            {visibleError && !(panel === "entry" && visibleError === invalidCodePaste) && (
               <p className={styles.error} role="alert">
                 {visibleError}{" "}
                 {(!demo || panel === "opening") && (
