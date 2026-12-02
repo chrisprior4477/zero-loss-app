@@ -15,7 +15,7 @@ import { marketplaceCategories, marketplaceCategoryHref, type MarketplaceCategor
 import { productHrefWithBrowseReturn } from "@/lib/catalog/product-return";
 import { useMenuViewport } from "@/components/layout/useMenuViewport";
 import { useDialogBack } from "@/components/account/useDialogBack";
-import { isDemoOffline, usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
+import { isDemoOffline, keepSharedSearchFocusOffline, usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { containDialogTab, restoreDialogTrigger } from "@/components/account/dialog-keyboard";
 import { VoiceSearchControl } from "@/components/home/VoiceSearchButton";
 import { useVoiceSearch } from "@/components/search/useVoiceSearch";
@@ -500,6 +500,7 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
     return `${url.pathname}${url.search}#search-results`;
   }
   function applySearch(value: string, restoreSearch = false) {
+    if (keepSharedSearchFocusOffline(searchInput.current)) return;
     if (isDemoOffline(demo)) {
       searchInput.current?.blur();
       return;
@@ -529,6 +530,7 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
     event.preventDefault();
     if (!query.trim() || pickerVoice.busy) return;
     if (catalogSearchTooLong(query.trim()) || invalidCatalogSearch(query)) { pickerInput.current?.focus(); return; }
+    if (keepSharedSearchFocusOffline(pickerInput.current)) return;
     if (isDemoOffline(demo)) {
       pickerInput.current?.blur();
       return;

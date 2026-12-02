@@ -43,7 +43,8 @@ test.each([
     fireEvent.submit(form);
     expect(navigation.push).not.toHaveBeenCalled();
     expect(field).toHaveProperty("value", "Coffee");
-    expect(document.activeElement).not.toBe(field);
+    if (mode === "shared") expect(document.activeElement).toBe(field);
+    else expect(document.activeElement).not.toBe(field);
 
     online.mockReturnValue(true);
     fireEvent.submit(form);
@@ -66,6 +67,7 @@ test.each(["shared", "standalone"])("the category picker keeps its search open o
     expect(navigation.replace).not.toHaveBeenCalled();
     expect(field).toHaveProperty("value", "Sony");
     expect(screen.getByRole("dialog")).toHaveProperty("open", true);
+    if (mode === "shared") expect(document.activeElement).toBe(field);
 
     online.mockReturnValue(true);
     fireEvent.submit(form);

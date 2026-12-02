@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useFirstDemoSearch } from "./useFirstDemoSearch";
-import { isDemoOffline, usePersonalDemoSession } from "./PersonalDemoSession";
+import { isDemoOffline, keepSharedSearchFocusOffline, usePersonalDemoSession } from "./PersonalDemoSession";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { scrollToCurrentSearch, searchExamples, searchResultsHref } from "@/lib/navigation/search-examples";
 import { useVoiceSearch } from "@/components/search/useVoiceSearch";
@@ -146,6 +146,10 @@ function HeaderSearchForm({ inputId, initialQuery, active, onActivate, onSubmitt
         if (voice.busy || !query.trim() || invalidQuery) {
           event.preventDefault();
           if (invalidQuery) inputRef.current?.focus();
+          return;
+        }
+        if (keepSharedSearchFocusOffline(inputRef.current)) {
+          event.preventDefault();
           return;
         }
         setSuggestions(false);

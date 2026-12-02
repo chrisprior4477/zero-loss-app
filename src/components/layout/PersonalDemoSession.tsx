@@ -56,3 +56,10 @@ export function usePersonalDemoGuest() {
 export function isDemoOffline(personalDemo: boolean) {
   return !navigator.onLine && (personalDemo || document.querySelector("[data-shared-demo]") !== null);
 }
+
+export function keepSharedSearchFocusOffline(field: HTMLInputElement | null) {
+  if (navigator.onLine || !document.querySelector("[data-shared-demo]")) return false;
+  // The shared page waits for a focused editor. A failed submit is still an edit.
+  field?.focus({ preventScroll: true });
+  return true;
+}

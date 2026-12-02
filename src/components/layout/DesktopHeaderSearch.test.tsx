@@ -12,10 +12,11 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 test.each(["shared", "standalone"])("header search keeps the draft and allows a new submit when a %s demo reconnects", mode => {
   const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
   const navigate = vi.fn();
+  const onSubmitted = vi.fn();
   try {
     render(<PersonalDemoSession active={mode === "standalone"}>
       {mode === "shared" && <div data-shared-demo />}
-      <DesktopHeaderSearchFallback navigate={navigate} />
+      <DesktopHeaderSearchFallback navigate={navigate} onSubmitted={onSubmitted} />
     </PersonalDemoSession>);
     const search = screen.getByRole("search");
     const field = screen.getByRole("searchbox");
@@ -24,11 +25,19 @@ test.each(["shared", "standalone"])("header search keeps the draft and allows a 
     fireEvent.submit(search);
     expect(navigate).not.toHaveBeenCalled();
     expect(field).toHaveProperty("value", "Coffee");
-    expect(document.activeElement).not.toBe(field);
+    if (mode === "shared") {
+      expect(document.activeElement).toBe(field);
+      expect(onSubmitted).not.toHaveBeenCalled();
+      // Clicking a submit button can move focus away before the form event.
+      screen.getByRole("button", { name: "Search catalog" }).focus();
+      fireEvent.submit(search);
+      expect(document.activeElement).toBe(field);
+    } else expect(document.activeElement).not.toBe(field);
 
     online.mockReturnValue(true);
     fireEvent.submit(search);
     expect(navigate).toHaveBeenCalledExactlyOnceWith("/browse?q=Coffee#search-results");
+    expect(document.activeElement).not.toBe(field);
   } finally { online.mockRestore(); }
 });
 

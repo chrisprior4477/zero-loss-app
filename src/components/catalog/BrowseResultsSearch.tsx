@@ -7,7 +7,7 @@ import { useVoiceSearch } from "@/components/search/useVoiceSearch";
 import { catalogSearchTooLong, catalogSearchLimitMessage, invalidCatalogSearch, invalidCatalogSearchMessage, maxCatalogSearchLength } from "@/lib/catalog/search-text";
 import { scrollToCurrentSearch } from "@/lib/navigation/search-examples";
 import { requestBrowseResultsFocus } from "./SearchResultsAutoScroll";
-import { isDemoOffline, usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
+import { isDemoOffline, keepSharedSearchFocusOffline, usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import styles from "./browse-discovery.module.css";
 
 type Position = "top" | "bottom";
@@ -167,7 +167,17 @@ export function BrowseResultsSearch({ position, retailerScope }: { position: Pos
   }
   return <><form role="search" className={`${styles.search} ${styles.resultsSearch}`} aria-label={endingSoon ? `Search Ending Soon at the ${position}` : `Search browse results at the ${position}`}
     action="/browse#search-results" method="get"
-    onSubmit={event => { event.preventDefault(); if (voice.busy || (!draft.trim() && !applied)) return; if (tooLong || invalid) { field.current?.focus(); return; } if (!draft.trim()) { search("", position === "bottom" ? inputId : undefined, position === "top", position === "bottom" ? inputId : undefined); return; } field.current?.blur(); setEditor(null); search(draft, undefined, false, position === "bottom" ? inputId : undefined); }}
+    onSubmit={event => {
+      event.preventDefault();
+      if (voice.busy || (!draft.trim() && !applied)) return;
+      if (tooLong || invalid) { field.current?.focus(); return; }
+      if (keepSharedSearchFocusOffline(field.current)) return;
+      const sourceInput = position === "bottom" ? inputId : undefined;
+      if (!draft.trim()) { search("", sourceInput, position === "top", sourceInput); return; }
+      field.current?.blur();
+      setEditor(null);
+      search(draft, undefined, false, sourceInput);
+    }}
     onKeyDown={event => {
       if (event.key !== "Escape" || (!editing && event.target !== field.current)) return;
       event.preventDefault();
