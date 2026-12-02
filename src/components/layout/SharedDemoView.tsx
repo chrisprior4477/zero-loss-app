@@ -103,6 +103,31 @@ function surfaceDetail(panel: Surface) {
   if (panel === "retailers") return visible("dialog[open] [data-demo-retailer-results]")?.dataset.demoRetailerResults;
   if (panel === "categories") return visible("dialog[open] [data-demo-category-preview]")?.dataset.demoCategoryPreview;
 }
+
+function takeSavedEntrySectionChoice(roomDetail: string | null | undefined) {
+  if (!location.pathname.startsWith("/account/entries/")) return;
+  const list = visible("[data-demo-ticket-list][data-demo-picked-entry-section]");
+  const instructions = visible("[data-demo-entry-next][data-demo-picked-entry-section]");
+  const pickedList = list?.dataset.demoPickedEntrySection;
+  const pickedInstructions = instructions?.dataset.demoPickedEntrySection;
+  if (list) delete list.dataset.demoPickedEntrySection;
+  if (instructions) delete instructions.dataset.demoPickedEntrySection;
+  const tickets = pickedList === list?.dataset.demoTicketList ? pickedList : undefined;
+  const next = pickedInstructions === "next:" + instructions?.dataset.demoEntryNext ? pickedInstructions : undefined;
+  if (!tickets && !next) return;
+  // A disclosure changes only its own part of the saved ticket view.
+  const parts = roomDetail?.split("~") ?? [];
+  return [tickets ?? parts.find(part => part.startsWith("tickets:")) ?? "tickets:0",
+    parts.find(part => readEntrySelectionMark(part)), next ?? parts.find(part => part.startsWith("next:"))].filter(Boolean).join("~");
+}
+
+function followPageSelection(url: string, detail: string) {
+  const parts = url.startsWith("/items/") || url.startsWith("/account/entries/") ? detail.split("~") : [detail];
+  for (const part of parts) {
+    const event = readEntrySelectionMark(part) ? FOLLOW_ENTRY_SELECTION : "zl-demo-follow-page-detail";
+    window.dispatchEvent(new CustomEvent(event, { detail: part, cancelable: true }));
+  }
+}
 const privateDialog = "dialog[open]:is([data-demo-private-share],[data-demo-private-identity],[data-demo-private-review])";
 const walletPicker = '[data-demo-wallet-picker="choices"]';
 const fundingReviewTrigger = "[data-demo-funding-review-trigger]";
@@ -528,7 +553,7 @@ export function SharedDemoView({
 
     function recordConfirmedPage(room: DemoView | null, url: string | null, panel: Surface) {
       const rememberedPage = url && (/^\/(?:items\/|browse(?:[?#]|$)|[?#]|$)/.test(url) ||
-        location.pathname === "/account/entries" || location.pathname === "/account/orders" ||
+        location.pathname === "/account/entries" || location.pathname.startsWith("/account/entries/") || location.pathname === "/account/orders" ||
         location.pathname === "/account/wallet" && (room?.detail?.startsWith("ledger:") || visible("[data-reward-history-rail]")));
       try {
         if (!rememberedPage || panel !== "page" || !latest.current.following || latest.current.blockHistoryHandoff || localReview()) {
@@ -781,7 +806,7 @@ export function SharedDemoView({
       accountReturn = { from, to };
       leavingFor = to;
     }
-    function announceShoppingDestination(url: string, retryOnConflict: boolean | string = true, pulse: typeof pendingTap = null) {
+    function announceShoppingDestination(url: string, retryOnConflict: boolean | string = true, pulse: typeof pendingTap = null, detail?: string) {
       // Both the form and the notification dialog can unmount before the
       // next poll. Share the chosen destination as soon as navigation starts.
       leavingFor = url;
@@ -792,7 +817,7 @@ export function SharedDemoView({
       lastDetail = surfaceDetail(lastSurface);
       lastUrl = here();
       seen = Math.max(seen, latest.current.view?.seq ?? 0, conflict?.seq ?? 0);
-      publish(url, "page", pulse, undefined, retryOnConflict);
+      publish(url, "page", pulse, detail, retryOnConflict);
     }
     function committedPurchaseResult(event: Event) {
       const destination = (event as CustomEvent<string>).detail;
@@ -998,12 +1023,13 @@ export function SharedDemoView({
       const pickedGallery = visible(":is([data-activity-gallery],[data-reward-history-rail],[data-order-gallery])[data-demo-picked-gallery]");
       const galleryDetail = pickedGallery?.dataset.demoPickedGallery;
       if (pickedGallery) delete pickedGallery.dataset.demoPickedGallery;
+      const entrySectionDetail = takeSavedEntrySectionChoice(remote?.detail);
       const navigation = !initialized ? performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined : undefined;
       if (!initialized) {
         handoff = takeNavigationHandoff(handoffKey);
         const confirmed = takeNavigationHandoff(confirmedPageKey);
         const ledgerDetail = remote?.detail?.startsWith("ledger:") ? pickedLedger?.dataset.demoPageDetail : undefined;
-        const pickedDetail = galleryDetail ?? (ledgerDetail?.startsWith("ledger:") ? ledgerDetail : undefined);
+        const pickedDetail = entrySectionDetail ?? galleryDetail ?? (ledgerDetail?.startsWith("ledger:") ? ledgerDetail : undefined);
         if (pickedDetail && navigation?.type === "reload" && state.following && !state.paused && !localReview() &&
             panel === "page" && remote?.url === url && remote.surface === "page") {
           const reopened = new URL(navigation.name);
@@ -1011,9 +1037,10 @@ export function SharedDemoView({
           // A deliberate choice can take the next turn if the room still shows the exact pre-refresh view.
           if (sharedDestination(reopened.pathname + reopened.search + reopened.hash) === url &&
               snapshot?.previous === url && snapshot.view?.seq === remote.seq && snapshot.view.source === remote.source &&
-              pickedDetail !== remote.detail && surfaceDetail(panel) === pickedDetail) {
+              pickedDetail !== remote.detail && (entrySectionDetail !== undefined || surfaceDetail(panel) === pickedDetail)) {
             initialized = true;
-            announceShoppingDestination(url, false);
+            if (entrySectionDetail !== undefined) followPageSelection(url, entrySectionDetail);
+            announceShoppingDestination(url, false, null, pickedDetail);
           }
         }
         // WebKit can leave a freshly restored document before its pagehide
@@ -1400,11 +1427,7 @@ export function SharedDemoView({
       if (pageSelection && (revealReturnedRow || (panel === "page" ? detail : surfaceDetail("page")) !== pageSelection)) {
         if (revealReturnedRow) ledgerReturnDestination = null;
         if (!/^(?:social|crew|funding):/.test(pageSelection)) clearPageChoice();
-        const parts = target.url.startsWith("/items/") || target.url.startsWith("/account/entries/") ? pageSelection.split("~") : [pageSelection];
-        for (const part of parts) {
-          const event = readEntrySelectionMark(part) ? FOLLOW_ENTRY_SELECTION : "zl-demo-follow-page-detail";
-          window.dispatchEvent(new CustomEvent(event, { detail: part, cancelable: true }));
-        }
+        followPageSelection(target.url, pageSelection);
         if (Date.now() - waitingSince < 3500) return;
       }
       const targetPanel = target.surface;

@@ -5,7 +5,7 @@ import { DesktopHeaderSearchFallback } from "./DesktopHeaderSearch";
 import { PersonalDemo } from "./PersonalDemo";
 import { keepSharedSearchFocusOffline, PersonalDemoSession } from "./PersonalDemoSession";
 import { SharedDemoView } from "./SharedDemoView";
-import { DEMO_FUNDING_CONTINUATION, entrySelectionMark, SHARED_ENTRY_SELECTION, SHARED_SHOPPING_DESTINATION, sharedDestination, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
+import { DEMO_FUNDING_CONTINUATION, entrySelectionMark, FOLLOW_ENTRY_SELECTION, SHARED_ENTRY_SELECTION, SHARED_SHOPPING_DESTINATION, sharedDestination, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
 import { resumeIncoming, watchIncomingInvitations } from "@/lib/personal-demo/incoming-invite";
 import { clearShoppingHandoff, startShoppingHandoff } from "@/lib/personal-demo/shopping-handoff";
 
@@ -2128,6 +2128,65 @@ test.each(["activity", "first activity selection", "reward history", "restored c
       }
     } finally {
       window.removeEventListener("zl-demo-follow-page-detail", followed);
+      sessionStorage.removeItem(key);
+      rects.mockRestore();
+      navigation.mockRestore();
+      vi.useRealTimers();
+    }
+  }
+);
+
+test.each(["next", "all tickets", "both", "latest ticket choice", "latest destination", "passive restore", "private review"])(
+  "a saved entry disclosure chosen before the room loads respects the shared snapshot (%s)", async scenario => {
+    const ticket = "/account/entries/ent_" + "1".repeat(32) + "#entry-details-intro";
+    const amount = entrySelectionMark(3, 300)!;
+    const choseList = scenario === "all tickets" || scenario === "both";
+    const choseNext = scenario !== "all tickets" && scenario !== "passive restore";
+    const list = choseList ? "tickets:0" : "tickets:1";
+    const next = choseList && !choseNext ? "next:1" : "next:0";
+    const newerChoice = scenario === "latest ticket choice";
+    const newerPage = scenario === "latest destination";
+    const key = "zl-shared-navigation-4827-confirmed-page";
+    const original = { seq: 12, source: "friend" };
+    const latestAmount = newerChoice ? entrySelectionMark(4, 400)! : amount;
+    const detail = `${list}~${latestAmount}~${next}`;
+    const room: DemoView = { ...original, seq: newerChoice || newerPage ? 13 : 12, surface: "page", detail,
+      url: newerPage ? "/browse?q=Sony" : ticket, mark: "", x: 500, y: 500 };
+    const send = vi.fn().mockResolvedValue(null);
+    const followed = vi.fn();
+    const quantities = vi.fn();
+    history.replaceState({}, "", ticket);
+    vi.useFakeTimers();
+    const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "reload", name: location.href }] as PerformanceNavigationTiming[]);
+    const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    sessionStorage.setItem(key, JSON.stringify({ previous: ticket, view: original, at: Date.now() }));
+    window.addEventListener("zl-demo-follow-page-detail", followed);
+    window.addEventListener(FOLLOW_ENTRY_SELECTION, quantities);
+    try {
+      render(<>
+        <section data-demo-ticket-list={choseList ? "tickets:1" : "tickets:0"} data-demo-picked-entry-section={choseList ? "tickets:1" : undefined} />
+        <button type="button" data-demo-entry-next={choseNext ? "1" : "0"} data-demo-picked-entry-section={choseNext ? "next:1" : undefined}>What happens next</button>
+        <section data-demo-additional-quantity={entrySelectionMark(1, 100)} />
+        {scenario === "private review" && <div data-demo-review data-demo-private-entry-quote />}
+        <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={room} />
+      </>);
+      await act(() => vi.advanceTimersByTimeAsync(400));
+      if (["next", "all tickets", "both"].includes(scenario)) {
+        expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: ticket, detail: `tickets:1~${amount}~next:1`, baseSeq: 12 }));
+        expect(followed).toHaveBeenCalledWith(expect.objectContaining({ detail: "tickets:1" }));
+        expect(followed).toHaveBeenCalledWith(expect.objectContaining({ detail: "next:1" }));
+        expect(quantities).toHaveBeenCalledWith(expect.objectContaining({ detail: amount }));
+      } else {
+        expect(send).not.toHaveBeenCalled();
+        if (newerPage) expect(router.push).toHaveBeenCalledWith(room.url);
+        if (newerChoice) {
+          expect(followed).toHaveBeenCalledWith(expect.objectContaining({ detail: "next:0" }));
+          expect(quantities).toHaveBeenCalledWith(expect.objectContaining({ detail: latestAmount }));
+        }
+      }
+    } finally {
+      window.removeEventListener("zl-demo-follow-page-detail", followed);
+      window.removeEventListener(FOLLOW_ENTRY_SELECTION, quantities);
       sessionStorage.removeItem(key);
       rects.mockRestore();
       navigation.mockRestore();

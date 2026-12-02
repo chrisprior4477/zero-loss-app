@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useEffectEvent, useId, useLayoutE
 import { entryTicketFocusReturnKey, entryTicketReturnKey, readEntryTicketReturn, type EntryTicketReturn } from "@/lib/account/entry-ticket-return";
 import { restoreDialogTrigger } from "./dialog-keyboard";
 import { revealBelowHeader } from "@/lib/account/landing-position";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import styles from "./entry-ticket-browser.module.css";
 
 export type SavedTicket = {
@@ -56,6 +57,7 @@ export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, retu
   selectedEntryId: string;
 }) {
   const id = useId();
+  const personalDemo = usePersonalDemoSession();
   const [localSelection, setLocalSelection] = useState(selectedEntryId);
   const selection = useSelectedEntryTicket();
   const selected = selection?.selected ?? localSelection;
@@ -125,6 +127,7 @@ export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, retu
   }
 
   function expand(expanded: boolean) {
+    if (personalDemo && railRef.current) railRef.current.dataset.demoPickedEntrySection = expanded ? "tickets:1" : "tickets:0";
     setShowAll(expanded);
     remember(ticket.entryId, expanded);
   }
