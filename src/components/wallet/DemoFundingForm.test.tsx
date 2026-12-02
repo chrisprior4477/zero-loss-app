@@ -112,12 +112,16 @@ test.each([{ remaining: refreshCards.slice(1) }, { remaining: [] }])("removing a
   fireEvent.click(dialog.getByRole("checkbox"));
   view.rerender(<DemoFundingForm {...props} savedCards={remaining} />);
   view.rerender(<DemoFundingForm {...props} savedCards={remaining.map(card => ({ ...card }))} />);
-  expect(dialog.getByText(/Cancel and choose another card/)).toBeTruthy();
+  expect(dialog.getByText(remaining.length ? /Cancel and choose another card/ : /Cancel and use Add Card/)).toBeTruthy();
+  expect(dialog.queryByText(/confirm again/)).toBeNull();
   expect((dialog.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
   expect((dialog.getByRole("checkbox") as HTMLInputElement).disabled).toBe(true);
   fireEvent.submit(screen.getByRole("form", { name: "Add funds" }));
   expect(completeDemoFunding).not.toHaveBeenCalled();
   expect(sessionStorage.getItem("zero-loss-demo-request:test")).toBeNull();
+  view.rerender(<DemoFundingForm {...props} savedCards={[{ ...refreshCards[0], isDepositDefault: true }]} />);
+  expect(dialog.getByRole("checkbox")).toHaveProperty("checked", false);
+  expect(screen.queryByText(/Your selected card was removed/)).toBeNull();
 });
 
 test("an unchanged saved-card refresh preserves deposit approval", () => {

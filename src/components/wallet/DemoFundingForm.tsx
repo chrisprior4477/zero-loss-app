@@ -134,7 +134,9 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
   }
   const [defaultToken, setDefaultToken] = useState<DemoCardToken | null>(() => initialDefault === false ? null : initialDefault === true ? (initialToken ?? cards.find(card => card.isDefault)?.token ?? DEMO_CARD_TOKEN) : cards.find(card => card.isDefault)?.token ?? null);
   const [savingCard, setSavingCard] = useState<DemoCardToken | null>(null);
-  const [cardMessage, setCardMessage] = useState("");
+  const [cardNotice, setCardMessage] = useState<string | { missingCard: string }>("");
+  const cardMessage = typeof cardNotice === "string" ? cardNotice : selectedToken ? ""
+    : `${cardNotice.missingCard} ${visibleTokens.length ? "Choose another card before adding funds." : "Use Add Card to continue."}`;
   const [deleteToken, setDeleteToken] = useState<DemoCardToken | null>(null);
   const [deleteDeadline, setDeleteDeadline] = useState(0);
   const pendingCardRemoval = useRef<{ token: DemoCardToken; deadline: number; revision?: string } | null>(null);
@@ -383,7 +385,7 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
     if (!token || !visibleTokens.includes(token) || (draft.saved && !cards.some(card => card.token === token))) {
       try { sessionStorage.removeItem(reviewStorageKey); } catch {}
       setSelectedToken(null);
-      setCardMessage("Your previous card is no longer available. Choose a card to review this deposit.");
+      setCardMessage({ missingCard: "Your previous card is no longer available." });
       return;
     }
     setSelectedToken(token);
@@ -444,7 +446,7 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
         || (visibleTokens.includes(current) && !cards.some(card => card.token === current))) return current;
       return preferred ?? savedCards[0]?.token ?? null;
     });
-    if (selectedCardRemoved) setCardMessage("Your selected card was removed. Choose another card before adding funds.");
+    if (selectedCardRemoved) setCardMessage({ missingCard: "Your selected card was removed." });
     setDefaultToken(savedCards.find(card => card.isDefault)?.token ?? null);
     setArtwork(Object.fromEntries(savedCards.filter(card => card.artwork).map(card => [card.token, card.artwork])));
   }
@@ -778,8 +780,8 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
       <div className={styles.confirmationContent}>
         <p className="text-xs font-black uppercase tracking-widest text-cyan-300">Secure deposit confirmation</p>
       <h2 id="confirm-funding-title" className="mt-3 text-2xl font-extrabold">Add {formatUsdFromCents(Number(amount))} to your balance?</h2>
-      <p className="mt-2 text-sm text-[#b5cce4]">{selectedToken ? `${demoCardFixture(selectedToken)?.issuer} •••• ${demoCardFixture(selectedToken)?.lastFour} · USD · Simulation only` : "Your selected card was removed. Cancel and choose another card."}</p>
-      {reviewNotice ? <p role="status" className="mt-3 text-sm leading-6 text-amber-100">{reviewNotice}</p> : null}
+      <p className="mt-2 text-sm text-[#b5cce4]">{selectedToken ? `${demoCardFixture(selectedToken)?.issuer} •••• ${demoCardFixture(selectedToken)?.lastFour} · USD · Simulation only` : visibleTokens.length ? "Your selected card was removed. Cancel and choose another card." : "Your selected card was removed. Cancel and use Add Card to continue."}</p>
+      {reviewNotice && selectedToken ? <p role="status" className="mt-3 text-sm leading-6 text-amber-100">{reviewNotice}</p> : null}
       <p className="mt-4 text-sm leading-6">{personalDemo ? entryReviewMessage ?? "These demo funds stay in your playable wallet for entries and purchases." : "Deposits stay in your Zero Loss balance and cannot normally be withdrawn. Exceptional refund requests are reviewed separately. This does not limit your rights for unauthorized charges or payment errors."}</p>
       <label className="mt-4 flex items-start gap-3 text-sm leading-6"><input ref={policyInput} name="fundingPolicy" type="checkbox" value="funding-confirmation-v1" checked={approved} onChange={event => setApproved(event.target.checked)} required disabled={pending || !selectedToken || (cardUnavailable && !recovered)} className="mt-1 h-5 w-5 shrink-0 accent-[#31e800]" />I confirm this amount and understand how deposited funds can be used.</label>
       {state.status !== "idle" ? <p role="alert" className="mt-3 text-sm leading-6 text-amber-100">{state.message}</p> : null}

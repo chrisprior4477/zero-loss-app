@@ -153,7 +153,7 @@ export function WalletOverview({ personalDemo = false, wallet, ledgerEntries, de
 
       <section id="add-funds" className={`${styles.ticketPanel} ${styles.funding} ${demo ? styles.fundingDashboard : ""}`} aria-labelledby="funding-heading">
         <div className={styles.fundingBody}>
-        <div className={styles.sectionHeading}><div><h2 id="funding-heading" tabIndex={-1}>Add funds</h2><p>{personalDemo && canFund && !cardUnavailable ? "A sample card is ready. No real money is charged." : canFund ? "Choose an amount and confirm your preview deposit." : "Add playable balance when funding is available for your account."}</p></div>{!demo && <span className={styles.fundingBadge}>Funding</span>}</div>
+        <div className={styles.sectionHeading}><div><h2 id="funding-heading" tabIndex={-1}>Add funds</h2><p>{personalDemo && canFund && !cardUnavailable ? "Use a sample card. No real money is charged." : canFund ? "Choose an amount and confirm your preview deposit." : "Add playable balance when funding is available for your account."}</p></div>{!demo && <span className={styles.fundingBadge}>Funding</span>}</div>
         {returnToProduct && !recoveryKey ? <div className={styles.fundingReturn}><p>{returnToProduct.invalidQuantity
           ? "This link has an invalid entry quantity. Return to the prize or saved entry to choose a quantity before funding it."
           : returnToProduct.selectionUnavailable

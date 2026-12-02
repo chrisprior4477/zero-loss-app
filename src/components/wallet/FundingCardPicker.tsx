@@ -6,7 +6,7 @@ import { WalletRollerPicker } from "./WalletRollerPicker";
 export function FundingCardPicker({ tokens, value, disabled, nestedHistory, onChange }: {
   tokens: DemoCardToken[]; value: DemoCardToken | null; disabled: boolean; nestedHistory?: boolean; onChange: (token: DemoCardToken) => void;
 }) {
-  return <WalletRollerPicker label="Current card in use" placeholder="Choose a card"
+  return <WalletRollerPicker label="Current card in use" placeholder={tokens.length ? "Choose a card" : "No cards available"}
     value={value ?? ""} disabled={disabled} nestedHistory={nestedHistory} preservePageScroll={!nestedHistory} onChange={token => onChange(token as DemoCardToken)}
     options={tokens.map(token => {
       const card = demoCardFixture(token)!;
