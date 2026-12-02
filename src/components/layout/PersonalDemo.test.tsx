@@ -95,7 +95,7 @@ test.each([false, true])("an acknowledged removal closes the old notice even whe
 
 test.each(["delayed", "offline", "reconnecting"])("closing a disconnection notice frees my tools while its acknowledgement is %s", async connection => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
-  let notice = { kind: "ended", code: "2222", balance: 500, id: "first" };
+  let notice = { kind: "ended", code: "2222", balance: 500, id: "first-" + connection };
   const receipts: unknown[] = [];
   let release!: () => void;
   const delayed = new Promise<void>(resolve => { release = resolve; });
@@ -118,13 +118,38 @@ test.each(["delayed", "offline", "reconnecting"])("closing a disconnection notic
   fireEvent.click(screen.getByRole("button", { name: /Demo · 1111/ }));
   await screen.findByRole("heading", { name: "Demo tools" });
   expect(receipts).toEqual(connection === "delayed" ? [notice] : [notice, notice]);
-  notice = { ...notice, id: "second" };
+  notice = { ...notice, id: "second-" + connection };
   const menuClosed = nextHistoryReturn();
   fireEvent(window, new Event("focus"));
   await screen.findByRole("heading", { name: "Your friend ended sharing" });
   await act(() => menuClosed);
   await act(async () => release());
   expect(screen.getByRole("heading", { name: "Your friend ended sharing" })).toBeTruthy();
+});
+
+test("the guest can reopen their tools as soon as their own wallet header mounts after a disconnection", async () => {
+  const notice = { id: "header-remount", kind: "ended", code: "2222", balance: 500 };
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let acknowledgements = 0;
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    if (JSON.parse(String(init.body)).action === "ack") {
+      acknowledgements++;
+      throw new TypeError("Offline");
+    }
+    return Response.json({ code: "1111", guest: false, guests: 0, balance: 0, notice });
+  });
+  const guestHeader = render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("heading", { name: "Your friend ended sharing" });
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+  guestHeader.unmount();
+  render(<PersonalDemo hasDemoAccount />);
+  fireEvent.click(await screen.findByRole("button", { name: /Demo · 1111/ }));
+  await screen.findByRole("heading", { name: "Demo tools" });
+  expect(acknowledgements).toBeGreaterThanOrEqual(2);
+  const closed = nextHistoryReturn();
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+  await act(() => closed);
+  sessionStorage.removeItem("zl-dismissed-demo-disconnection");
 });
 
 test.each([false, true])("keeping my wallet from a new invitation also dismisses my previous disconnection (retry %s)", async retry => {
@@ -389,7 +414,7 @@ test.each([
   const home: DemoView = { seq: 7, source: "host", url: "/", surface: "page", mark: "", x: 500, y: 500 };
   const room = moved ? { ...home, seq: 8, url: "/browse?sort=ending-soon" } : home;
   const token = "a".repeat(64) + "." + "b".repeat(64);
-  history.replaceState({}, "", "/#demo-invite=" + token);
+  history.replaceState({ __NA: true, _N: true, shoppingReturn: "/browse" }, "", "/#demo-invite=" + token);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   vi.stubGlobal("fetch", vi.fn(async (_: string, init: RequestInit) => {
     const { action } = JSON.parse(String(init.body));
@@ -405,6 +430,10 @@ test.each([
   try {
     await act(async () => fireEvent.click(join));
     expect(router.refresh).toHaveBeenCalled();
+    expect(location.hash).toBe("");
+    expect(history.state).toMatchObject({ shoppingReturn: "/browse" });
+    expect(history.state.__NA).toBeUndefined();
+    expect(history.state._N).toBeUndefined();
     // The public header is usable before the new wallet shell has settled.
     const click = capture.mock.calls.find(([type, , options]) => type === "click" && options === true)?.[1];
     if (typeof click === "function") click.call(window, {

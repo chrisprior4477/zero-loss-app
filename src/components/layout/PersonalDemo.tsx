@@ -19,6 +19,11 @@ type Notice = { id?: string; kind: "ended" | "connected" | "declined"; code?: st
 function noticeReceipt(notice?: Notice | null) {
   return JSON.stringify(notice ? { id: notice.id, kind: notice.kind, code: notice.code, balance: notice.balance } : null);
 }
+const dismissedDisconnectionKey = "zl-dismissed-demo-disconnection";
+function readDisconnectionHere(notice: Notice | null) {
+  if (notice?.kind !== "ended" || !notice.id) return false;
+  try { return sessionStorage.getItem(dismissedDisconnectionKey) === notice.id; } catch { return false; }
+}
 type Demo = {
   code: string;
   guest: boolean;
@@ -83,7 +88,8 @@ function savedToolsPage(demo: Demo) {
   const saved = entry?.demoToolsPage;
   if (!entry?.[toolsStep] || !saved || tabsAreCollapsed() || saved.code !== demo.code || saved.guest !== demo.guest ||
       saved.path !== location.pathname + location.search || !isToolsPage(saved.panel) ||
-      demo.waiting || demo.pending || demo.notice || linkInAddress() || document.querySelector(blockingDemoModal)) return null;
+      demo.waiting || demo.pending || (demo.notice && !readDisconnectionHere(demo.notice)) ||
+      linkInAddress() || document.querySelector(blockingDemoModal)) return null;
   return saved.panel;
 }
 const returnNoticeKey = "zl-demo-wallet-return";
@@ -141,7 +147,13 @@ async function readRoomView(code: string) {
 }
 function finishLink() {
   rememberIncoming("");
-  if (linkInAddress()) history.replaceState(history.state, "", location.pathname + location.search);
+  if (!linkInAddress()) return;
+  const state = { ...history.state };
+  // Let Next adopt the clean address before the new wallet refreshes the header.
+  // Passing its internal markers makes a later refresh restore the texted link.
+  delete state.__NA;
+  delete state._N;
+  history.replaceState(state, "", location.pathname + location.search);
 }
 let starting: ReturnType<typeof command> | undefined;
 function startDemo() {
@@ -343,6 +355,10 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     if (notice && !(closingInvitation && notice.kind === "declined") &&
         (notice.kind !== "ended" || panel === "ended")) {
       const receipt = noticeReceipt(notice);
+      if (notice.kind === "ended" && notice.id) {
+        // The guest's own account header can mount immediately after this tap.
+        try { sessionStorage.setItem(dismissedDisconnectionKey, notice.id); } catch {}
+      }
       if (dismissedNotice.current?.receipt !== receipt || dismissedNotice.current.retry) acknowledgeDismissal(receipt);
     }
     setPanel("");
@@ -371,7 +387,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       const previous = current.current;
       const receipt = noticeReceipt(data.notice);
       if (dismissedNotice.current?.receipt !== receipt) dismissedNotice.current = null;
-      const ended = data.notice?.kind === "ended" && noticeReceipt(previous?.notice) !== receipt;
+      const newDisconnection = data.notice?.kind === "ended" && noticeReceipt(previous?.notice) !== receipt;
+      if (newDisconnection && !dismissedNotice.current && readDisconnectionHere(data.notice)) acknowledgeDismissal(receipt);
+      const ended = newDisconnection && !dismissedNotice.current;
       const walletChanged = previous != null && previous.code !== data.code;
       const joiningRoom = action === "join" && data.guest && previous?.code !== data.code;
       const needsWalletRefresh = walletChanged || joiningRoom;
@@ -444,7 +462,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       }
       setGuest(data.guest);
       setConnectionPaused(!navigator.onLine);
-      if (ended && !dismissedNotice.current)
+      if (ended)
         setPanel("ended");
       else if (promptKey && promptKey !== presented) {
         // Leave the requester's wait or declined reply behind the invitation.
@@ -535,7 +553,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         router.refresh();
       }
     },
-    [router, setGuest, startRoomSwitch, showFunds],
+    [router, setGuest, startRoomSwitch, showFunds, acknowledgeDismissal],
   );
   useEffect(() => {
     const release = () => {
