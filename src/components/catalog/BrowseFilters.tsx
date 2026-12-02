@@ -11,6 +11,7 @@ import { discoveryCategoryHref } from "@/lib/catalog/discovery-navigation";
 import { marketplaceCategories, type MarketplaceCategoryId } from "@/lib/catalog/navigation";
 import { VoiceSearchControl } from "@/components/home/VoiceSearchButton";
 import { useVoiceSearch } from "@/components/search/useVoiceSearch";
+import { isSharedDemoOffline } from "@/components/layout/PersonalDemoSession";
 import { useBrowseResultsSearch } from "./BrowseResultsSearch";
 import { filterSnapshot } from "@/lib/personal-demo/shared-view";
 import { PrizeDollarField } from "./PrizeDollarField";
@@ -133,6 +134,7 @@ export function FilterForm({ filters, retailerGroups, selectedRetailerGroup, sel
       const defaultSort = key === "sort" && value === "featured" && (selectedCategory !== "ending-soon" || (!filters.featuredExplicit && filters.sort === "featured"));
       if (value && !(key === "type" && value === "all") && !defaultSort) params.set(key, value);
     }
+    if (isSharedDemoOffline()) return;
     voice.cancel();
     session?.voice.cancel();
     session?.setDraft(params.get("q") ?? "");

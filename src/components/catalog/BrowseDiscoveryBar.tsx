@@ -390,6 +390,7 @@ export function BrowseDiscoveryBar(props: BrowseFilterProps & {
   }, [refining]);
   const collection = new URL(props.browseHref, "https://zeroloss.local").searchParams.get("collection");
   function navigateFromPanel(destination: string) {
+    if (isSharedDemoOffline()) return;
     if (panel === "categories" && openPanel && comparableBrowseHref(destination) !== comparableBrowseHref(props.browseHref)) {
       rememberBrowseCategoryTrigger(openPanel.position);
     }

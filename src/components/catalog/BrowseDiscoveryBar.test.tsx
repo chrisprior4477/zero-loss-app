@@ -63,6 +63,43 @@ test("the category picker keeps its search open offline in a shared demo", () =>
   } finally { online.mockRestore(); }
 });
 
+test("applying a filter offline keeps the selection ready to apply after reconnecting", () => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  try {
+    render(<><div data-shared-demo /><BrowseDiscoveryBar {...props} /></>);
+    fireEvent.click(screen.getByRole("button", { name: /Filter & sort/ }));
+    const dialog = screen.getByRole("dialog", { name: "Filter & sort" });
+    const sort = within(dialog).getByRole("radio", { name: "Highest prize value" });
+    const apply = within(dialog).getByRole("button", { name: "Apply filters" });
+    fireEvent.click(sort);
+    fireEvent.click(apply);
+    expect(navigation.replace).not.toHaveBeenCalled();
+    expect(dialog).toHaveProperty("open", true);
+    expect(sort).toHaveProperty("checked", true);
+
+    online.mockReturnValue(true);
+    fireEvent.click(apply);
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith("/browse?partnerCategory=gas&sort=value-high#search-results", { scroll: false });
+  } finally { online.mockRestore(); }
+});
+
+test("choosing a category offline leaves the picker open until the demo can navigate", () => {
+  const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  try {
+    render(<><div data-shared-demo /><BrowseDiscoveryBar {...props} selectedRetailerGroup={null} browseHref="/browse" /></>);
+    fireEvent.click(screen.getByRole("button", { name: "Categories" }));
+    const dialog = screen.getByRole("dialog");
+    const groceries = within(dialog).getByRole("button", { name: /^Groceries/ });
+    fireEvent.click(groceries);
+    expect(navigation.replace).not.toHaveBeenCalled();
+    expect(dialog).toHaveProperty("open", true);
+
+    online.mockReturnValue(true);
+    fireEvent.click(groceries);
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith("/browse?category=groceries#search-results", { scroll: false });
+  } finally { online.mockRestore(); }
+});
+
 test.each(["categories", "filters"])("the first demo wallet preserves an open %s picker and its draft", async kind => {
   vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
   const view = (active: boolean) => <PersonalDemoSession active={active}>
