@@ -2040,6 +2040,48 @@ test.each(["saved ticket", "funding card"])("a private %s review can reopen and 
   } finally { vi.useRealTimers(); }
 });
 
+test.each(["pagehide", "confirmed page", "restored only", "newer filter", "newer page"])("the first wallet filter after refresh respects the current room (%s)", async scenario => {
+  const wallet = "/account/wallet?view=history#transactions";
+  const today = "ledger:all:2026-12-02:2026-12-02:*";
+  const picked = scenario !== "restored only";
+  const detail = scenario === "newer filter" ? "ledger:entries" : today;
+  const handoffKey = "zl-shared-navigation-4827" + (scenario === "confirmed page" ? "-confirmed-page" : "");
+  const previous = { seq: 8, source: "friend" };
+  const newer = scenario === "newer filter" || scenario === "newer page";
+  const room: DemoView = { ...previous, seq: newer ? 9 : 8, detail, surface: "page",
+    url: scenario === "newer page" ? "/browse?q=Sony" : wallet, mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockResolvedValue(null);
+  const followed = vi.fn();
+  history.replaceState({}, "", wallet);
+  vi.useFakeTimers();
+  const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ type: "reload", name: location.href }] as PerformanceNavigationTiming[]);
+  const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+  sessionStorage.setItem(handoffKey, JSON.stringify({ previous: wallet, view: previous, at: Date.now() }));
+  window.addEventListener("zl-demo-follow-page-detail", followed);
+  try {
+    render(<>
+      <nav id="wallet-transaction-list-filters" data-demo-page-detail="ledger:all" data-demo-picked-ledger={picked || undefined} />
+      <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={room} />
+    </>);
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    if (picked && !newer) {
+      expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: wallet, detail: "ledger:all", baseSeq: 8 }));
+      expect(followed).not.toHaveBeenCalled();
+    } else {
+      expect(send).not.toHaveBeenCalled();
+      if (scenario === "newer page") expect(router.push).toHaveBeenCalledWith(room.url);
+      else expect(followed).toHaveBeenCalledWith(expect.objectContaining({ detail }));
+    }
+  } finally {
+    window.removeEventListener("zl-demo-follow-page-detail", followed);
+    sessionStorage.removeItem(handoffKey);
+    sessionStorage.removeItem("zl-shared-navigation-4827-confirmed-page");
+    rects.mockRestore();
+    navigation.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 test.each(["tap", "Escape", "Enter"])("closing the wallet search with %s follows the companion’s latest page", async gesture => {
   const wallet = "/account/wallet?view=history#transactions";
   const first: DemoView = { seq: 8, source: "friend", surface: "page", url: wallet, mark: "", x: 500, y: 500 };

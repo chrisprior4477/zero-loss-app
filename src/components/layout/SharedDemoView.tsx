@@ -527,9 +527,10 @@ export function SharedDemoView({
     let confirmPublishedView: ((view: DemoView) => void) | null = null;
 
     function recordConfirmedPage(room: DemoView | null, url: string | null, panel: Surface) {
-      const publicPage = url && /^\/(?:items\/|browse(?:[?#]|$)|[?#]|$)/.test(url);
+      const rememberedPage = url && (/^\/(?:items\/|browse(?:[?#]|$)|[?#]|$)/.test(url) ||
+        location.pathname === "/account/wallet" && room?.detail?.startsWith("ledger:"));
       try {
-        if (!publicPage || panel !== "page" || !latest.current.following || latest.current.blockHistoryHandoff || localReview()) {
+        if (!rememberedPage || panel !== "page" || !latest.current.following || latest.current.blockHistoryHandoff || localReview()) {
           if (recordedPage !== null) sessionStorage.removeItem(confirmedPageKey);
           recordedPage = null;
           return;
@@ -991,10 +992,25 @@ export function SharedDemoView({
           }
         }
       }
+      const pickedLedger = visible("#wallet-transaction-list-filters[data-demo-picked-ledger]");
+      if (pickedLedger) delete pickedLedger.dataset.demoPickedLedger;
       const navigation = !initialized ? performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined : undefined;
       if (!initialized) {
         handoff = takeNavigationHandoff(handoffKey);
         const confirmed = takeNavigationHandoff(confirmedPageKey);
+        if (pickedLedger && navigation?.type === "reload" && state.following && !state.paused && !localReview() &&
+            panel === "page" && remote?.url === url && remote.surface === "page" && remote.detail?.startsWith("ledger:")) {
+          const reopened = new URL(navigation.name);
+          const snapshot = handoff?.view ? handoff : confirmed;
+          const detail = pickedLedger.dataset.demoPageDetail;
+          // Only the same confirmed wallet revision can accept a choice made before the first poll.
+          if (sharedDestination(reopened.pathname + reopened.search + reopened.hash) === url &&
+              snapshot?.previous === url && snapshot.view?.seq === remote.seq && snapshot.view.source === remote.source &&
+              detail?.startsWith("ledger:") && detail !== remote.detail && surfaceDetail(panel) === detail) {
+            initialized = true;
+            announceShoppingDestination(url, false);
+          }
+        }
         // WebKit can leave a freshly restored document before its pagehide
         // listener runs. Only reuse a confirmed snapshot for this exact trip.
         if (!handoff && confirmed?.previous && confirmed.view) {

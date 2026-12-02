@@ -15,6 +15,7 @@ import { ledgerDescription, transactionLinks } from "@/lib/wallet/transaction-li
 import { useTicketBatches } from "@/components/account/useTicketBatches";
 import { TicketBatchControls } from "@/components/account/TicketBatchControls";
 import { useMenuViewport } from "@/components/layout/useMenuViewport";
+import { usePersonalDemoSession } from "@/components/layout/PersonalDemoSession";
 import { WalletColumnHeadings } from "./WalletColumnHeadings";
 import { followLedgerLink, ledgerReturnKey, readLedgerReturn, readLedgerSupportReturn, rememberLedgerSupportReturn, withDepositLedgerOrigin, type LedgerFilter, type LedgerReturn } from "@/lib/wallet/ledger-return";
 import { ledgerSearchMonth, ledgerShowsOrderReference, postedAmountQuery, searchLedger } from "@/lib/wallet/ledger-search";
@@ -72,6 +73,8 @@ function icon(entry: LedgerEntryRow): { name: AccountIconName; tone: string } {
 
 export function WalletLedger({ entries, activity = [], selectedId, compact = false, totalCount, hiddenIds = noHiddenIds, canResetDemoHistory = false, hideArchived = false, timeZone = "America/New_York", walletId, depositsByLedgerId, hiddenProducts, depositList, weeklyDeposit, depositWeek, notificationReturnHref, ordersFilter, initialSearch = "" }: { initialSearch?: string; ordersFilter?: import("@/lib/account/fulfillment").FulfillmentFilter; notificationReturnHref?: string; depositList?: boolean | "receipt"; weeklyDeposit?: string; depositWeek?: string; entries: LedgerEntryRow[]; activity?: readonly ActivityItem[]; selectedId?: string; compact?: boolean; totalCount?: number; hiddenIds?: string[]; canResetDemoHistory?: boolean; hideArchived?: boolean; timeZone?: string; walletId?: string; hiddenProducts?: ReadonlySet<string>; depositsByLedgerId?: ReadonlyMap<string, { requestKey: string; amount: number; cardLabel?: string; requestId?: string; receiptDate?: string }> }) {
   const locale = useAccountLocale();
+  const personalDemo = usePersonalDemoSession();
+  const transactionFilters = useRef<HTMLElement>(null);
   const desktop = useMenuViewport() === "desktop";
   const [filter, setFilter] = useState<LedgerFilter>(!compact && !selectedId && ordersFilter === "payment" ? "purchases" : "all");
   const [query, setQuery] = useState(initialSearch);
@@ -483,7 +486,11 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     window.addEventListener(followLedgerLink, remember);
     return () => window.removeEventListener(followLedgerLink, remember);
   }, [compact, walletId]);
+  function markFilterChoice() {
+    if (personalDemo && transactionFilters.current) transactionFilters.current.dataset.demoPickedLedger = "true";
+  }
   function applySearch(next: string) {
+    markFilterChoice();
     window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
     setSharedMatches(null);
     voice.reset();
@@ -503,6 +510,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     } else searchInput.current?.blur();
   }
   function changeFilter(key: LedgerFilter) {
+    markFilterChoice();
     const nextQuery = invalidSearchDraft ? query : draft.trim();
     updateBookmark({ filter: key, filterFocus: true, query: nextQuery, sharedMatches: !nextQuery && sharedMatches ? [...sharedMatches] : undefined, offset: 0 });
     if (nextQuery) setSharedMatches(null);
@@ -511,6 +519,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
     resetLedgerPage();
   }
   function resetFilters() {
+    markFilterChoice();
     setSharedMatches(null);
     voice.reset();
     updateBookmark({ query: "", sharedMatches: undefined, filter: "all", from: "", through: "", draftFrom: "", draftThrough: "", offset: 0 });
@@ -531,6 +540,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
       updateBookmark({ draftFrom: nextFrom, draftThrough: nextThrough });
       return;
     }
+    markFilterChoice();
     window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
     const dates = { from: nextFrom, through: nextThrough };
     setAppliedDates(dates);
@@ -645,7 +655,7 @@ export function WalletLedger({ entries, activity = [], selectedId, compact = fal
         <p aria-live="polite">Showing {firstRecord > 0 || lastRecord < matching.length ? `${firstRecord + 1}–${lastRecord}` : lastRecord} of {matching.length}{totalCount && totalCount > entries.length ? ` available (${totalCount - (showArchived ? 0 : hiddenIds.length)} total)` : ""} transactions{searchMonthLabel ? " · " + searchMonthLabel : ""}</p>
       </div>
     </div> : null}
-    {!compact ? <nav data-demo-page-detail={sharedDetail} id="wallet-transaction-list-filters" aria-label="Transaction filters" className={styles.ledgerFilters}>{filters.map(([key, label]) => <button key={key} type="button" data-ledger-filter={key} aria-label={label} aria-describedby={`${dateErrorId}-count-${key}`} aria-pressed={filter === key} onClick={() => changeFilter(key)}><AccountIcon name={key === "funding" ? "wallet" : key === "entries" ? "completion" : key === "purchases" ? "orders" : key === "refunds" ? "gift" : "all"} /><span>{label}</span><b id={`${dateErrorId}-count-${key}`}>{key === "all" ? searched.length : searched.filter(entry => category(entry) === key).length}</b></button>)}</nav> : null}
+    {!compact ? <nav ref={transactionFilters} data-demo-page-detail={sharedDetail} id="wallet-transaction-list-filters" aria-label="Transaction filters" className={styles.ledgerFilters}>{filters.map(([key, label]) => <button key={key} type="button" data-ledger-filter={key} aria-label={label} aria-describedby={`${dateErrorId}-count-${key}`} aria-pressed={filter === key} onClick={() => changeFilter(key)}><AccountIcon name={key === "funding" ? "wallet" : key === "entries" ? "completion" : key === "purchases" ? "orders" : key === "refunds" ? "gift" : "all"} /><span>{label}</span><b id={`${dateErrorId}-count-${key}`}>{key === "all" ? searched.length : searched.filter(entry => category(entry) === key).length}</b></button>)}</nav> : null}
     {visible.length === 0 ? <div ref={emptyResults} tabIndex={-1} className={`${styles.empty} ${styles.transactionPage}`}><h3>{historyIncomplete ? "No matches in loaded transactions" : displayEntries.length === 0 ? hiddenIds.length ? "No transactions in this demo view" : "No transactions yet" : query.trim() || sharedMatches || filter === "all" ? "No matching transactions" : ({ funding: "No funding transactions", entries: "No entry transactions", purchases: "No gift-card purchases", refunds: "No refunds" })[filter]}</h3><p>{historyIncomplete ? "Retry full history to search older activity." : displayEntries.length === 0 ? hiddenIds.length ? hideArchived ? "Your demo transaction history has been reset." : "Earlier demo transactions are archived below and can be viewed again." : "Nothing has been added or spent. Your first posted transaction will appear here." : query.trim() ? "Try a different product, retailer, or amount, or reset your filters." : "No posted ledger activity matches this filter."}</p>
       {!compact && (query || sharedMatches || from || through || filter !== "all") ? <button type="button" onClick={resetFilters} className="mt-2 font-bold underline">Reset filters</button> : null}
     </div> : <div className={styles.ledger}>
