@@ -917,7 +917,10 @@ export function SharedDemoView({
         const handoff = takeShoppingHandoff(code, url, remote);
         if (handoff) {
           initialized = true;
-          target = pendingTap = lastPulse = null;
+          // The host's current page may already be queued while the wallet loads.
+          // Keep it available unless the guest's own choice takes over below.
+          if (!remote) target = null;
+          pendingTap = lastPulse = null;
           localIntent = false;
         }
         const destination = handoff?.destination;

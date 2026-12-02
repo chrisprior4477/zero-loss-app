@@ -6,6 +6,7 @@ import { PersonalDemo } from "./PersonalDemo";
 import { SharedDemoView } from "./SharedDemoView";
 import { DEMO_FUNDING_CONTINUATION, entrySelectionMark, SHARED_ENTRY_SELECTION, SHARED_SHOPPING_DESTINATION, sharedDestination, type DemoView, type ViewMessage } from "@/lib/personal-demo/shared-view";
 import { resumeIncoming, watchIncomingInvitations } from "@/lib/personal-demo/incoming-invite";
+import { clearShoppingHandoff, startShoppingHandoff } from "@/lib/personal-demo/shopping-handoff";
 
 const { router } = vi.hoisted(() => ({ router: { refresh: vi.fn(), replace: vi.fn(), push: vi.fn() } }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useRouter: () => router }));
@@ -2272,6 +2273,32 @@ test.each([
       expect(router.push).toHaveBeenCalledWith("/browse?category=electronics");
     } else expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: destination, baseSeq: first.seq }));
   } finally { sessionStorage.removeItem(key); timing.mockRestore(); referrer.mockRestore(); vi.useRealTimers(); }
+});
+
+test.each([false, true])("a new guest follows the page received during the wallet refresh (host moved: %s)", async moved => {
+  const initial: DemoView = { source: "host", seq: 12, url: "/browse?sort=ending-soon", surface: "page", mark: "", x: 0, y: 0 };
+  const latest = moved ? { ...initial, seq: 13, url: "/account/wallet?view=history#add-funds" } : initial;
+  history.replaceState({}, "", "/");
+  vi.useFakeTimers();
+  const send = vi.fn(async () => null);
+  const view = (page: DemoView, paused: boolean) => <SharedDemoView code="4827" canLeadInitially={false} followExistingView
+    following paused={paused} view={page} send={send} onShortfall={() => {}} />;
+  try {
+    startShoppingHandoff("4827", initial);
+    const mounted = render(view(initial, true));
+    await act(() => vi.advanceTimersByTimeAsync(350));
+    mounted.rerender(view(latest, true));
+    await act(() => vi.advanceTimersByTimeAsync(350));
+    expect(router.push).not.toHaveBeenCalled();
+
+    mounted.rerender(view(latest, false));
+    await act(() => vi.advanceTimersByTimeAsync(350));
+    expect(router.push).toHaveBeenCalledExactlyOnceWith(latest.url);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    clearShoppingHandoff();
+    vi.useRealTimers();
+  }
 });
 
 test.each([
