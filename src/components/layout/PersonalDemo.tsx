@@ -15,7 +15,10 @@ import { hasInvitationInAddress, linkInAddress, rememberIncoming, restoreIncomin
 import { clearViewedProduct, rememberResultOrigin } from "@/lib/catalog/viewed-product";
 import styles from "./personal-demo.module.css";
 
-type Notice = { kind: "ended" | "connected" | "declined"; code?: string; balance?: number };
+type Notice = { id?: string; kind: "ended" | "connected" | "declined"; code?: string; balance?: number };
+function noticeReceipt(notice?: Notice | null) {
+  return JSON.stringify(notice ? { id: notice.id, kind: notice.kind, code: notice.code, balance: notice.balance } : null);
+}
 type Demo = {
   code: string;
   guest: boolean;
@@ -232,6 +235,19 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const cancelAttempt = useRef<string | undefined>(undefined);
   const [retryPending, setRetryPending] = useState(false);
   const setupErrorDismissed = useRef(false);
+  const dismissedNotice = useRef<{ receipt: string; retry: boolean } | null>(null);
+  const acknowledgeDismissal = useCallback((receipt: string) => {
+    const dismissal = { receipt, retry: false };
+    dismissedNotice.current = dismissal;
+    void command("ack", receipt, AbortSignal.timeout(8000)).catch(() => { dismissal.retry = true; });
+  }, []);
+  const retryDismissal = useCallback(() => {
+    if (dismissedNotice.current?.retry && navigator.onLine) acknowledgeDismissal(dismissedNotice.current.receipt);
+  }, [acknowledgeDismissal]);
+  useEffect(() => {
+    window.addEventListener("online", retryDismissal);
+    return () => window.removeEventListener("online", retryDismissal);
+  }, [retryDismissal]);
   const inspection = useRef<AbortController | null>(null);
   const copying = useRef<AbortController | null>(null);
   const copyContext = useRef(0);
@@ -278,6 +294,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     version.current++;
     inspection.current?.abort();
     current.current = null;
+    dismissedNotice.current = null;
     invite.current = "";
     setDemo(null);
     setGuest(null);
@@ -323,14 +340,18 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       }
     }
     const notice = current.current?.notice;
-    if (notice && !(closingInvitation && notice.kind === "declined")) void command("ack").catch(() => {});
+    if (notice && !(closingInvitation && notice.kind === "declined") &&
+        (notice.kind !== "ended" || panel === "ended")) {
+      const receipt = noticeReceipt(notice);
+      if (dismissedNotice.current?.receipt !== receipt || dismissedNotice.current.retry) acknowledgeDismissal(receipt);
+    }
     setPanel("");
     if (panel === "menu" && !current.current && error) setupErrorDismissed.current = true;
     else setError("");
     setCopied(null);
     setMessage("");
     (originChip.current ?? (panel === "share" ? togetherChip.current : chip.current))?.focus({ preventScroll: true });
-  }, [panel, hasDemoAccount, signedIn, error]);
+  }, [panel, hasDemoAccount, signedIn, error, acknowledgeDismissal]);
   useEffect(() => {
     if (!signedIn || authPage) return;
     clearShoppingHandoff();
@@ -348,7 +369,9 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const update = useCallback(
     (data: Demo, action = "state", declinedInvite = false) => {
       const previous = current.current;
-      const ended = data.notice?.kind === "ended" && previous?.notice?.kind !== "ended";
+      const receipt = noticeReceipt(data.notice);
+      if (dismissedNotice.current?.receipt !== receipt) dismissedNotice.current = null;
+      const ended = data.notice?.kind === "ended" && noticeReceipt(previous?.notice) !== receipt;
       const walletChanged = previous != null && previous.code !== data.code;
       const joiningRoom = action === "join" && data.guest && previous?.code !== data.code;
       const needsWalletRefresh = walletChanged || joiningRoom;
@@ -421,10 +444,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       }
       setGuest(data.guest);
       setConnectionPaused(!navigator.onLine);
-      if (
-        data.notice?.kind === "ended" &&
-        (previous?.notice?.kind !== "ended" || previous.notice.code !== data.notice.code)
-      )
+      if (ended && !dismissedNotice.current)
         setPanel("ended");
       else if (promptKey && promptKey !== presented) {
         // Leave the requester's wait or declined reply behind the invitation.
@@ -822,7 +842,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     setCopied(null);
     try {
       if (action === "cancel") cancelAttempt.current = current.current?.waitingId;
-      const data = await command(action, value, deadline);
+      const data = await command(action, action === "ack" ? noticeReceipt(current.current?.notice) : value, deadline);
       if (data.registered) return showRegisteredAccount();
       if (!data.code) throw Error("Reopen your demo and try again.");
       const latestInvite = linkInAddress() || incomingToken.current;
@@ -841,7 +861,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       }
       if (acceptingOwnDemo) {
         update(data, action);
-        if (!data.guest && !data.canReturnHome) keepOwnDemo(data);
+        if (!data.guest && !data.canReturnHome && !data.notice) keepOwnDemo(data);
         return;
       }
       if (action === "join" || action === "leave" || (action === "home" && panel === "join")) {
@@ -1032,11 +1052,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     return <div data-demo-wallet-starting data-shared-demo={watchingSharedDemo || undefined} />;
   }
   const openMenu = () => {
+    if (!panel) retryDismissal();
     if (panel) dismissPanel();
     else if (!demo && error) setPanel("menu");
     else
       open(
-        demo?.notice?.kind === "ended"
+        demo?.notice?.kind === "ended" && dismissedNotice.current?.receipt !== noticeReceipt(demo.notice)
           ? "ended"
           : demo?.pending
             ? "approve"

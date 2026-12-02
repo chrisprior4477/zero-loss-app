@@ -93,6 +93,40 @@ test.each([false, true])("an acknowledged removal closes the old notice even whe
   expect(screen.getByRole("heading", { name: "Demo tools" })).toBeTruthy();
 });
 
+test.each(["delayed", "offline", "reconnecting"])("closing a disconnection notice frees my tools while its acknowledgement is %s", async connection => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let notice = { kind: "ended", code: "2222", balance: 500, id: "first" };
+  const receipts: unknown[] = [];
+  let release!: () => void;
+  const delayed = new Promise<void>(resolve => { release = resolve; });
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const { action, value } = JSON.parse(String(init.body));
+    if (action === "ack") {
+      receipts.push(JSON.parse(value));
+      if (receipts.length === 1 && connection !== "delayed") throw new TypeError("Offline");
+      await delayed;
+    }
+    return Response.json({ code: "1111", guest: false, guests: 0, balance: 0, notice });
+  });
+  render(<PersonalDemo hasDemoAccount />);
+  await screen.findByRole("heading", { name: "Your friend ended sharing" });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close demo tools" })));
+  if (connection === "reconnecting") {
+    fireEvent(window, new Event("online"));
+    await waitFor(() => expect(receipts).toHaveLength(2));
+  }
+  fireEvent.click(screen.getByRole("button", { name: /Demo · 1111/ }));
+  await screen.findByRole("heading", { name: "Demo tools" });
+  expect(receipts).toEqual(connection === "delayed" ? [notice] : [notice, notice]);
+  notice = { ...notice, id: "second" };
+  const menuClosed = nextHistoryReturn();
+  fireEvent(window, new Event("focus"));
+  await screen.findByRole("heading", { name: "Your friend ended sharing" });
+  await act(() => menuClosed);
+  await act(async () => release());
+  expect(screen.getByRole("heading", { name: "Your friend ended sharing" })).toBeTruthy();
+});
+
 test.each([false, true])("keeping my wallet from a new invitation also dismisses my previous disconnection (retry %s)", async retry => {
   history.replaceState({}, "", "/#demo-invite=" + "b".repeat(64) + "." + "c".repeat(64));
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
@@ -1254,8 +1288,10 @@ test("a host ending sharing reaches a guest even during a delayed forward", asyn
   fireEvent.click(await screen.findByRole("button", { name: "Try together" }));
   fireEvent.click(screen.getByRole("button", { name: /Copy the link your friend/ }));
   revoked = true;
+  const sharePanelClosed = nextHistoryReturn();
   fireEvent(window, new Event("focus"));
   await screen.findByRole("button", { name: /Demo · 3579/ });
+  await act(() => sharePanelClosed);
   await act(async () => { deliver(Response.json({ registered: true })); });
   expect(screen.getByRole("button", { name: /Demo · 3579/ })).toBeTruthy();
   expect(screen.queryByRole("textbox", { name: "Link to copy" })).toBeNull();

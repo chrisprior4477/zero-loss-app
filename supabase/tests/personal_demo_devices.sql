@@ -7,7 +7,7 @@ declare
  friend_device text:=encode(sha256(gen_random_uuid()::text::bytea),'hex');
  desktop_device text:=encode(sha256(gen_random_uuid()::text::bytea),'hex');
  link text:=encode(sha256(gen_random_uuid()::text::bytea),'hex');
- a jsonb; b jsonb; c jsonb; pending text;
+ a jsonb; b jsonb; c jsonb; pending text; first_notice jsonb; second_notice jsonb;
 begin
  assert not has_function_privilege('anon','public.personal_demo_device(text,text,text,text)','EXECUTE');
  assert not has_function_privilege('authenticated','public.personal_demo_device(text,text,text,text)','EXECUTE');
@@ -32,6 +32,18 @@ begin
  assert public.personal_demo_device(friend_device,'session')->>'subject'=b->>'subject';
  assert public.personal_demo_device(friend_device,'state')->'notice'->>'kind'='ended';
  assert public.personal_demo_device(desktop_device,'session')->>'subject'=a->>'subject';
+ first_notice:=public.personal_demo_device(friend_device,'state')->'notice';
+ assert first_notice->>'id' is not null;
+ perform public.personal_demo_device(owner_device,'share',link);
+ perform public.personal_demo_device(friend_device,'join',link);
+ perform public.personal_demo_device(owner_device,'revoke');
+ second_notice:=public.personal_demo_device(friend_device,'state')->'notice';
+ assert first_notice->>'id'<>second_notice->>'id';
+ assert public.personal_demo_device(friend_device,'ack',first_notice::text)->'notice'=second_notice;
+ assert public.personal_demo_device(friend_device,'ack',second_notice::text)->'notice'='null'::jsonb;
+ update demo_private.personal_demo_devices set notice=second_notice-'id' where device_hash=friend_device;
+ assert public.personal_demo_device(friend_device,'ack',(second_notice-'id')::text)->'notice'='null'::jsonb;
+ assert public.personal_demo_device(desktop_device,'ack')->'notice'='null'::jsonb;
  begin
    perform public.personal_demo_device(friend_device,'join',link);
    raise exception 'Old link still works' using errcode='XX000';
