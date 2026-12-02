@@ -411,7 +411,7 @@ export function SharedDemoView({
 }) {
   const router = useRouter();
   const [catchingUp, setCatchingUp] = useState<"busy" | "settled" | null>(null);
-  const lastRoomView = useRef<SoloPage["view"] | undefined>(undefined);
+  const lastRoomView = useRef<DemoView | null | undefined>(undefined);
   const soloPage = useRef<SoloPage | null>(null);
   const latest = useRef({ canLeadInitially, followExistingView, following, view, paused, onFundingReview, onEntrySelection, onShortfall });
   useEffect(() => {
@@ -819,7 +819,10 @@ export function SharedDemoView({
     // resuming the current room from deliberately opening another destination.
     function pagehide() {
       const currentUrl = here();
-      const room = latest.current.view;
+      const polled = latest.current.view;
+      const confirmed = lastRoomView.current;
+      // Someone can press Forward after Back is saved, before the next poll.
+      const room = polled && confirmed && confirmed.seq > polled.seq ? confirmed : polled;
       const displayedLinks = displayedHandoffLinks();
       const tracksReturn = displayedLinks || location.pathname === "/browse" || location.pathname.startsWith("/items/") || isOrdersHandoff(new URL(location.href));
       const view = tracksReturn && room && room.url === currentUrl && room.surface === "page" &&

@@ -2105,6 +2105,12 @@ test.each(["back", "forward", "newer turn", "different room"] as const)("history
       expect(send).not.toHaveBeenCalled();
       expect(router.push).toHaveBeenCalledWith(direction === "newer turn" ? "/browse" : prize);
     } else expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: after, baseSeq: 13 }));
+    if (direction === "back") {
+      // The room accepted Back, but this tab hasn't received its next poll.
+      fireEvent(window, new Event("pagehide"));
+      const handoff = JSON.parse(sessionStorage.getItem("zl-shared-navigation-4827") ?? "null");
+      expect(handoff).toMatchObject({ previous: origin, view: { seq: 15 } });
+    }
   } finally {
     sessionStorage.removeItem("zl-shared-navigation-4827");
     sessionStorage.removeItem(marker);
