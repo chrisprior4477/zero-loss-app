@@ -1113,6 +1113,55 @@ test.each(["revoked", "changed wallet", "signed in", "current guest", "current h
   },
 );
 
+test("leaving a delayed personal link lets the host copy the public link immediately", async () => {
+  let deliver!: (response: Response) => void;
+  let copyingSignal: AbortSignal | null | undefined;
+  const pendingShare = new Promise<Response>(resolve => { deliver = resolve; });
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (JSON.parse(String(init.body)).action === "share") {
+      copyingSignal = init.signal;
+      return pendingShare;
+    }
+    return Response.json({ code: "4827", guest: false, guests: 0, balance: 0 });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  fireEvent.click(await screen.findByRole("button", { name: "Try together" }));
+  fireEvent.click(screen.getByRole("button", { name: "Copy demo link to text" }));
+  fireEvent.click(screen.getByRole("button", { name: /Demo · 4827/ }));
+  expect(copyingSignal?.aborted).toBe(true);
+  const website = screen.getByRole("button", { name: "Copy website link" }) as HTMLButtonElement;
+  expect(website.disabled).toBe(false);
+  fireEvent.click(website);
+  const publicLink = await screen.findByRole("textbox", { name: "Link to copy" }) as HTMLInputElement;
+  expect(publicLink.value).not.toContain("#demo-invite");
+  await act(async () => { deliver(Response.json({ registered: true })); });
+  expect(screen.getByRole("button", { name: /Demo · 4827/ })).toBeTruthy();
+  expect(screen.getByRole("textbox", { name: "Link to copy" })).toBe(publicLink);
+});
+
+test("a host ending sharing reaches a guest even during a delayed forward", async () => {
+  let revoked = false;
+  let deliver!: (response: Response) => void;
+  const pendingForward = new Promise<Response>(resolve => { deliver = resolve; });
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (JSON.parse(String(init.body)).action === "forward") return pendingForward;
+    return Response.json(revoked
+      ? { code: "3579", guest: false, guests: 0, balance: 0, notice: { kind: "ended" } }
+      : { code: "4827", guest: true, guests: 1, balance: 25 });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  fireEvent.click(await screen.findByRole("button", { name: "Try together" }));
+  fireEvent.click(screen.getByRole("button", { name: /Copy the link your friend/ }));
+  revoked = true;
+  fireEvent(window, new Event("focus"));
+  await screen.findByRole("button", { name: /Demo · 3579/ });
+  await act(async () => { deliver(Response.json({ registered: true })); });
+  expect(screen.getByRole("button", { name: /Demo · 3579/ })).toBeTruthy();
+  expect(screen.queryByRole("textbox", { name: "Link to copy" })).toBeNull();
+});
+
 test("a brief loss of connection keeps the host's device decision open above their invitation", async () => {
   history.replaceState({}, "", "/#demo-invite=" + "c".repeat(64) + "." + "f".repeat(64));
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));

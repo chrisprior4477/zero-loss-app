@@ -223,8 +223,16 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const [retryPending, setRetryPending] = useState(false);
   const setupErrorDismissed = useRef(false);
   const inspection = useRef<AbortController | null>(null);
+  const copying = useRef<AbortController | null>(null);
   const copyContext = useRef(0);
-  useLayoutEffect(() => () => { copyContext.current++; }, [panel, demo?.code]);
+  useLayoutEffect(() => () => {
+    copyContext.current++;
+    if (copying.current) {
+      copying.current.abort();
+      copying.current = null;
+      setOperation(null);
+    }
+  }, [panel, demo?.code, demo?.guest]);
   const copyFeedback = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!copied) return;
@@ -582,7 +590,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       checking = false;
     let lastInspection = 0;
     async function read(initial = false) {
-      if (checking || inFlight.current || document.hidden || !live) return;
+      if (checking || inFlight.current || (copying.current && !current.current?.guest) || document.hidden || !live) return;
       checking = true;
       const epoch = version.current;
       try {
@@ -787,7 +795,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     setMessage("Your own demo is ready.");
   }
   const act = async (action: string, value = "", next?: Panel) => {
-    if (inFlight.current) return;
+    if (inFlight.current || copying.current) return;
     const startedWithInvite = incomingToken.current;
     inFlight.current = true;
     version.current++;
@@ -907,28 +915,32 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     return () => window.removeEventListener("keydown", escape);
   }, [panel, close]);
   async function copy(personal: boolean) {
-    if (inFlight.current || (personal && !demo)) return;
+    if (inFlight.current || copying.current || (personal && !demo)) return;
+    const request = new AbortController();
+    copying.current = request;
     const context = copyContext.current;
-    const stillHere = () => copyContext.current === context;
-    inFlight.current = true;
+    const stillHere = () => copying.current === request && copyContext.current === context;
     version.current++;
     setOperation("copy");
     setCopied(null);
     setMessage("");
     setError("");
+    const timeout = personal ? setTimeout(() => request.abort(new DOMException("Timed out", "TimeoutError")), 8000) : undefined;
     const payload = personal
-      ? command(demo?.guest ? "forward" : "share", demo?.guest ? demo.code : "").then(async (prepared) => {
+      ? command(demo?.guest ? "forward" : "share", demo?.guest ? demo.code : "", request.signal).then(async (prepared) => {
           const token = prepared.token;
           // The host can end sharing while the response from this tap is in transit.
           const data = token && stillHere() && !prepared.registered
-            ? await command("inspect", token, AbortSignal.timeout(8000)) : prepared;
+            ? await command("inspect", token, request.signal) : prepared;
+          if (!stillHere()) throw Error("This demo link is no longer available.");
           if (data.registered) {
             showRegisteredAccount();
             throw Error("You’re signed in to your Zero Loss account.");
           }
-          if (!token || !stillHere() || data.code !== demo?.code || data.sharedCode !== data.code || data.guest !== demo?.guest) {
+          if (!token || data.code !== demo?.code || data.sharedCode !== data.code || data.guest !== demo?.guest) {
             throw Error("This demo link is no longer available.");
           }
+          version.current++;
           update(data);
           return site + "#demo-invite=" + token;
         })
@@ -954,7 +966,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
           await navigator.clipboard.writeText(url);
           didCopy = true;
         } catch {}
-      if (!didCopy) {
+      if (!didCopy && stillHere()) {
         const field = document.createElement("textarea");
         field.value = url;
         field.style.cssText = "position:fixed;opacity:0";
@@ -971,8 +983,11 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     } catch (e) {
       if (stillHere()) setError(demoConnectionError(e, "Couldn’t copy the link. Check your connection and try again."));
     } finally {
-      inFlight.current = false;
-      setOperation(null);
+      clearTimeout(timeout);
+      if (copying.current === request) {
+        copying.current = null;
+        setOperation(null);
+      }
     }
   }
   const startPrivateDemo = useEffectEvent(() => {
