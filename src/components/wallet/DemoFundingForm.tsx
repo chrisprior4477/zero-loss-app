@@ -434,6 +434,7 @@ function FundingAttempt({ requestKey, walletId, ready, reviewOnMount, blocked, b
   if (!locked && savedCards && savedCards !== lastSavedCards) {
     setLastSavedCards(savedCards);
     setCards(savedCards);
+    if (deleteToken && !cardUnavailable && !savedCards.some(card => card.token === deleteToken)) setDeleteToken(null);
     const selectedCardRemoved = cards.some(card => card.token === selectedToken) && !savedCards.some(card => card.token === selectedToken);
     setVisibleTokens(savedCards.length ? savedCards.map(card => card.token) : cards.length ? [] : visibleTokens);
     const preferenceChanged = preferredDepositCard(savedCards) !== preferredDepositCard(lastSavedCards ?? []);

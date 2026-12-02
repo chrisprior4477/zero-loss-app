@@ -171,6 +171,21 @@ test("a link to a removed card returns to the saved list instead of editing anot
   expect(saveDemoPaymentMethod).not.toHaveBeenCalled();
 });
 
+test("a companion removing and replacing the last card retires the old delete review", () => {
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+  window.history.replaceState(null, "", "#payment-methods");
+  const { rerender } = render(<WalletPaymentMethods enabled savedCards={initialCards} />);
+  fireEvent.click(screen.getByRole("button", { name: /Delete Card.*4242/ }));
+  expect(screen.getByRole("button", { name: "Yes, delete" })).toBeTruthy();
+  rerender(<WalletPaymentMethods enabled savedCards={[]} />);
+  expect(screen.getByText(/Use Add Card to continue/)).toBeTruthy();
+  rerender(<WalletPaymentMethods enabled savedCards={[{ ...initialCards[0], revision: "2026-10-02T10:00:00Z" }]} />);
+  expect(screen.queryByRole("button", { name: "Yes, delete" })).toBeNull();
+  expect(screen.queryByText(/This saved card is no longer available/)).toBeNull();
+  expect(screen.getByRole("button", { name: /Delete Card.*4242/ })).toBeTruthy();
+});
+
 test("an available sample restores normal Add Card after the saved list refreshes", () => {
   window.history.replaceState(null, "", "#payment-methods");
   const { rerender } = render(<WalletPaymentMethods enabled savedCards={allCards} />);

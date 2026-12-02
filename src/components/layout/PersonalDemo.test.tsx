@@ -2209,6 +2209,16 @@ test("the buyer keeps the recovery address while the friend only receives a veri
   await waitFor(() => expect(presented).toContain(purchase));
 });
 
+test.each(["#payment-methods", "#wallet-add-card", "#add-card"])("a guest opens the shared wallet panel %s in the current wallet document", async hash => {
+  const wallet = "/account/wallet?view=history";
+  history.replaceState({}, "", wallet + "#add-funds");
+  const view: DemoView = { seq: 3, source: "other-browser", surface: "page", url: wallet + hash, mark: "", x: 500, y: 500 };
+  render(<SharedDemoView code="4827" canLeadInitially={false} followExistingView following onShortfall={() => {}} paused={false} send={vi.fn()} view={view} />);
+  await waitFor(() => expect(location.hash).toBe(hash));
+  expect(router.replace).not.toHaveBeenCalled();
+  expect(router.push).not.toHaveBeenCalled();
+});
+
 test("Back immediately after a followed menu closes and a new prize opens is shared with the presenter", async () => {
   const list = "/account/favorites?tab=shared";
   const item = "/account/favorites?share=342f4ee4-f69b-4e27-910d-d65fae418805&tab=shared";

@@ -1382,8 +1382,12 @@ export function SharedDemoView({
         // Check the landed address even while waiting for that same navigation.
         const alertSettingsVisit = destination.pathname === "/account/notifications" &&
           (destination.hash === "#alert-settings" || location.hash === "#alert-settings" && destination.hash === "#notification-tickets-filters");
+        // These wallet panels share one document. Routing through a cached wallet page
+        // can append its old fragment to the new one and open the wrong card panel.
+        const walletCardPanel = destination.pathname === "/account/wallet" && destination.searchParams.get("view") === "history" &&
+          ["#payment-methods", "#wallet-add-card", "#add-card", "#add-funds", "#funding-amount"].includes(destination.hash);
         if (panel === "page" && location.hash !== destination.hash &&
-            (!destination.hash || navigating === target.url || alertSettingsVisit) &&
+            (!destination.hash || navigating === target.url || alertSettingsVisit || walletCardPanel) &&
             sharedDestination(location.pathname + location.search) === destination.pathname + destination.search) {
           const oldURL = location.href;
           const landed = new URL(oldURL);

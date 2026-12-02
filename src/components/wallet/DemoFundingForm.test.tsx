@@ -732,6 +732,21 @@ test("additional sample cards form a two-card selection and can be saved", async
   expect(container.querySelectorAll("article")).toHaveLength(2);
 });
 
+test("a funding card added back by a companion requires a fresh delete review", () => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+  const sample = { token: "demo_card_4242" as const, lastFour: "4242", isDefault: true };
+  const form = (present: boolean) => <DemoFundingForm requestKey="stable_demo_request_001" savedCards={present ? [sample] : []} />;
+  const { rerender } = render(form(true));
+  fireEvent.click(screen.getByRole("button", { name: "Manage saved cards" }));
+  fireEvent.click(screen.getByRole("button", { name: /Delete Card.*4242/ }));
+  expect(screen.getByRole("button", { name: "Yes, delete" })).toBeTruthy();
+  rerender(form(false));
+  rerender(form(true));
+  expect(screen.queryByRole("button", { name: "Yes, delete" })).toBeNull();
+  expect(deleteDemoPaymentMethod).not.toHaveBeenCalled();
+});
+
 test("saved card deletion asks for confirmation and leaves deposit history untouched", async () => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };

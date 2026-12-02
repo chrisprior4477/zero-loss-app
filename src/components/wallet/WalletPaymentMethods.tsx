@@ -24,7 +24,8 @@ export function WalletPaymentMethods({ savedCards = emptyCards, displayName, ena
   const [cards, setCards] = useState(savedCards);
   const [panelHash, setPanelHash] = useState("");
   const [message, setMessage] = useState("");
-  const [missingCard, setMissingCard] = useState(false);
+  const [missingCardToken, setMissingCardToken] = useState<string | null>(null);
+  const missingCard = !unavailable && missingCardToken !== null && !cards.some(card => card.token === missingCardToken);
   const missingCardNotice = useRef<HTMLParagraphElement>(null);
   const [defaultError, setDefaultError] = useState<{ token: DemoCardToken; message: string } | null>(null);
   const defaultErrorId = useId();
@@ -64,6 +65,17 @@ export function WalletPaymentMethods({ savedCards = emptyCards, displayName, ena
   }
   const [lastSavedCards, setLastSavedCards] = useState(savedCards);
   if (savedCards !== lastSavedCards) { setLastSavedCards(savedCards); setCards(savedCards); }
+  useLayoutEffect(() => {
+    const review = lastDeleteReview.current;
+    if (!review || unavailable || cards.some(card => card.token === review.token)) return;
+    lastDeleteReview.current = null;
+    if (deleting) {
+      // A companion removed the reviewed card. Re-adding its sample must require a fresh choice.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDeleting(null);
+      setMissingCardToken(review.token);
+    }
+  }, [cards, deleting, unavailable]);
   function showDeleteReview(card: DemoCard, deadline: number) {
     deleteRevision.current = card.revision;
     setDeleteDeadline(deadline);
@@ -146,7 +158,7 @@ export function WalletPaymentMethods({ savedCards = emptyCards, displayName, ena
       }
       const previousHash = lastSyncedHref ? new URL(lastSyncedHref).hash : "";
       lastSyncedHref = window.location.href;
-      if (hash.startsWith(savedCardEditPrefix)) setMissingCard(false);
+      if (hash.startsWith(savedCardEditPrefix)) setMissingCardToken(null);
       setPanelHash(hash);
       if (hash === "#payment-methods" && previousHash.startsWith(savedCardEditPrefix)) {
         const editId = `edit-saved-card-${previousHash.slice(savedCardEditPrefix.length)}`;
@@ -180,11 +192,11 @@ export function WalletPaymentMethods({ savedCards = emptyCards, displayName, ena
     if ((isEdit || isAdd) && !unavailable) {
       // Handle a card that disappeared while this browser URL was selected.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (isEdit) setMissingCard(true);
+      if (isEdit) setMissingCardToken(panelHash.slice(savedCardEditPrefix.length));
       openWalletPanel("#payment-methods", window.history.state, true);
     }
     revealMethods();
-  }, [panelOpen, editorToken, isEdit, isAdd, unavailable]);
+  }, [panelOpen, panelHash, editorToken, isEdit, isAdd, unavailable]);
   useEffect(() => {
     if (missingCard && panelHash === "#payment-methods") {
       requestAnimationFrame(() => missingCardNotice.current?.focus({ preventScroll: true }));
@@ -290,7 +302,7 @@ export function WalletPaymentMethods({ savedCards = emptyCards, displayName, ena
       acceptSavedCard(card);
     }} /> : <>
       <h2 id="payment-methods-title" tabIndex={-1}>Payment methods</h2><p>Your saved cards, ready when you need them.</p>
-      {missingCard ? <p ref={missingCardNotice} tabIndex={-1} role="status">This saved card is no longer available. Choose a card from your payment methods.</p> : null}
+      {missingCard ? <p ref={missingCardNotice} tabIndex={-1} role="status">This saved card is no longer available. {cards.length ? "Choose a card from your payment methods." : "Use Add Card to continue."}</p> : null}
       {message ? <p role="status" className={styles.notice}>{message}</p> : null}
       <div id="payment-methods-controls">
       {!availableToken && enabled && !unavailable ? <p className={styles.notice}><span>All five sample cards are saved. Choose a saved card to edit.</span>{" "}The camera here updates the {demoCardFixture(cameraToken)?.issuer} card ending {demoCardFixture(cameraToken)?.lastFour}.</p> : null}
