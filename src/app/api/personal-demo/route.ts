@@ -89,6 +89,8 @@ export async function POST(request: NextRequest) {
     // action and the synthetic account identity can never be requested here.
     return json({
       code: data.code,
+      membershipId: data.membershipId,
+      membershipChanged: data.membershipChanged,
       guest: data.guest,
       guests: data.guests,
       sharing: data.sharing,

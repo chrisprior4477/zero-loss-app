@@ -7,7 +7,7 @@ declare
  friend_device text:=encode(sha256(gen_random_uuid()::text::bytea),'hex');
  desktop_device text:=encode(sha256(gen_random_uuid()::text::bytea),'hex');
  link text:=encode(sha256(gen_random_uuid()::text::bytea),'hex');
- a jsonb; b jsonb; c jsonb; pending text; first_notice jsonb; second_notice jsonb;
+ a jsonb; b jsonb; c jsonb; pending text; first_notice jsonb; second_notice jsonb; first_visit text; home_membership text;
 begin
  assert not has_function_privilege('anon','public.personal_demo_device(text,text,text,text)','EXECUTE');
  assert not has_function_privilege('authenticated','public.personal_demo_device(text,text,text,text)','EXECUTE');
@@ -20,6 +20,8 @@ begin
  assert a->>'sharingId' is not null and a->>'sharingId'<>link;
  assert public.personal_demo_device(friend_device,'inspect',link)->>'sharedCode'=a->>'code';
  assert public.personal_demo_device(friend_device,'join',link)->>'subject'=a->>'subject';
+ first_visit:=public.personal_demo_device(friend_device,'state')->>'membershipId';
+ home_membership:=c->>'membershipId';
  begin perform public.personal_demo_device(friend_device,'revoke'); raise exception 'Guest became an owner';
  exception when insufficient_privilege then null; end;
  perform public.personal_demo_device(desktop_device,'request',a->>'code');
@@ -39,6 +41,8 @@ begin
  c:=public.personal_demo_device(owner_device,'share',link);
  assert c->>'sharingId'<>a->>'sharingId';
  perform public.personal_demo_device(friend_device,'join',link);
+ assert public.personal_demo_device(friend_device,'leave',first_visit)->>'membershipChanged'='true';
+ assert public.personal_demo_device(friend_device,'state')->>'guest'='true';
  assert public.personal_demo_device(owner_device,'revoke',a->>'sharingId')->>'sharing'='true';
  assert public.personal_demo_device(friend_device,'state')->>'guest'='true';
  assert public.personal_demo_device(owner_device,'revoke',c->>'sharingId')->>'sharing'='false';
@@ -56,6 +60,10 @@ begin
  assert public.personal_demo_device(friend_device,'cancel',pending)->>'waitingId'=c->>'waitingId';
  assert public.personal_demo_device(owner_device,'state')->>'pending'=c->>'waitingId';
  assert public.personal_demo_device(friend_device,'cancel',c->>'waitingId')->>'waiting'='false';
+ c:=public.personal_demo_device(desktop_device,'state');
+ assert public.personal_demo_device(desktop_device,'home',home_membership)->>'membershipChanged'='true';
+ assert public.personal_demo_device(desktop_device,'state')->>'subject'=a->>'subject';
+ assert public.personal_demo_device(desktop_device,'home',c->>'membershipId')->>'subject'<>a->>'subject';
  begin
    perform public.personal_demo_device(friend_device,'join',link);
    raise exception 'Old link still works' using errcode='XX000';

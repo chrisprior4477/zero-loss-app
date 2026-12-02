@@ -67,6 +67,34 @@ test("a recovered connection clears its error and a paired owner's completed sha
   expect(screen.getByRole("button", { name: /Share my demo with a friend/ })).toBeTruthy();
 });
 
+test.each(["guest", "paired"])("an earlier departure leaves the newer %s visit available on this device", async role => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  let version = 1;
+  const commands: string[] = [];
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const { action, value } = JSON.parse(String(init.body));
+    const departing = action === "leave" || action === "home";
+    if (departing) {
+      commands.push(value);
+      version++;
+    }
+    return Response.json({ code: version === 3 ? "1111" : "4827", membershipId: "4827:" + version,
+      membershipChanged: departing && version === 2, guest: role === "guest" && version < 3,
+      canReturnHome: role === "paired" && version < 3, guests: 0, balance: 0 });
+  });
+  render(<PersonalDemo hasDemoAccount />);
+  fireEvent.click(await screen.findByRole("button", { name: /demo · 4827/i }));
+  const label = role === "guest" ? "Start my own demo" : "Return to my original demo";
+  fireEvent.click(screen.getByRole("button", { name: label }));
+  await screen.findByText("This device is now using demo 4827.");
+  fireEvent.click(screen.getByRole("button", { name: label }));
+  await screen.findByRole("button", { name: /Demo · 1111/ });
+  expect(commands).toEqual(["4827:1", "4827:2"]);
+  const closed = nextHistoryReturn();
+  fireEvent.click(screen.getByRole("button", { name: "Close demo tools" }));
+  await act(() => closed);
+});
+
 test.each(["review", "confirm", "clipboard"])("replacing an invitation in another tab keeps the new guest connected during %s", async journey => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   let sharingId = "initial";

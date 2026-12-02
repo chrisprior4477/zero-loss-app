@@ -26,6 +26,7 @@ function readDisconnectionHere(notice: Notice | null) {
 }
 type Demo = {
   code: string;
+  membershipId?: string;
   guest: boolean;
   guests: number;
   paired: boolean;
@@ -126,7 +127,7 @@ async function command(
   action: string,
   value = "",
   signal?: AbortSignal,
-): Promise<Demo & { missing?: boolean; registered?: boolean }> {
+): Promise<Demo & { missing?: boolean; registered?: boolean; membershipChanged?: boolean }> {
   const response = await fetch("/api/personal-demo", {
     method: "POST",
     cache: "no-store",
@@ -866,6 +867,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
         value = demo?.waitingId ?? "expired";
       }
       if (action === "ack") value = noticeReceipt(current.current?.notice);
+      if (action === "leave" || action === "home") value = demo?.membershipId ?? "expired";
       const data = await command(action, value, deadline);
       if (data.registered) return showRegisteredAccount();
       if (!data.code) throw Error("Reopen your demo and try again.");
@@ -886,6 +888,12 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       if (acceptingOwnDemo) {
         update(data, action);
         if (!data.guest && !data.canReturnHome && !data.notice) keepOwnDemo(data);
+        return;
+      }
+      if (data.membershipChanged) {
+        if (!latestInvite) setPanel("menu");
+        update(data);
+        if (!data.notice) setMessage("This device is now using demo " + data.code + ".");
         return;
       }
       if (action === "join" || action === "leave" || (action === "home" && panel === "join")) {
