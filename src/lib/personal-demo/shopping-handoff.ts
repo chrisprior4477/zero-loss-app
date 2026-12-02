@@ -17,6 +17,7 @@ let pending: ShoppingHandoff | null = null;
 const authExitKey = "zl-private-demo-shopping-exit";
 type AuthShoppingExit = { walletId: string; destination: string; expires: number };
 let authExit: AuthShoppingExit | null = null;
+let checkedAuthArrival: PerformanceNavigationTiming | undefined;
 
 export function isDemoAuthPage(path: string) {
   return /^\/(login|signup|auth|reset-password|forgot-password)(\/|$)/.test(path);
@@ -58,14 +59,29 @@ export function clearAuthShoppingExit() {
 }
 
 export function takeAuthShoppingExit(walletId: string, url: string) {
+  const nativeExit = takeNativeAuthShoppingExit();
   let saved = authExit;
   if (!saved) try { saved = JSON.parse(sessionStorage.getItem(authExitKey) ?? "null"); } catch {}
-  if (!saved) return false;
+  if (!saved) return nativeExit;
   clearAuthShoppingExit();
+  if (nativeExit) return true;
   if (saved.walletId !== walletId || typeof saved.destination !== "string" ||
       !Number.isFinite(saved.expires) || saved.expires < Date.now()) return false;
   return saved.destination === url ||
     (saved.destination.startsWith("/browse?q=") && url === saved.destination + "#search-results");
+}
+
+function takeNativeAuthShoppingExit() {
+  if (!document.referrer) return false;
+  const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+  if (navigation?.type !== "navigate" || navigation.redirectCount > 0 || navigation === checkedAuthArrival) return false;
+  // Browser Back can remount the shared view in this same document.
+  checkedAuthArrival = navigation;
+  const arrival = new URL(navigation.name);
+  if (arrival.pathname !== location.pathname || arrival.search !== location.search ||
+      !/^\/(?:|browse|account\/(?:wallet|entries))$/.test(arrival.pathname)) return false;
+  const referrer = new URL(document.referrer);
+  return referrer.origin === location.origin && isDemoAuthPage(referrer.pathname);
 }
 
 export function startShoppingHandoff(code: string, view: DemoView | null) {

@@ -1973,6 +1973,41 @@ test.each(["Ending Soon", "search", "browser Back", "changed wallet"])("leaving 
   }
 });
 
+test.each([
+  ["/browse?q=Lowes", "navigate"],
+  ["/browse?sort=ending-soon#search-results", "navigate"],
+  ["/account/wallet?view=history#balance", "navigate"],
+  ["/browse?q=Lowes", "back_forward"],
+])("the browser's first navigation from a private account page to %s respects the shared room (%s)", async (result, type) => {
+  const companion: DemoView = { seq: 21, source: "friend", surface: "page", url: "/browse?q=Xbox#search-results", mark: "", x: 500, y: 500 };
+  const send = vi.fn().mockResolvedValue(null);
+  history.replaceState({}, "", result);
+  vi.useFakeTimers();
+  const from = vi.spyOn(document, "referrer", "get").mockReturnValue(new URL("/login", location.origin).href);
+  const navigation = vi.spyOn(performance, "getEntriesByType").mockReturnValue([{ name: location.href, type } as PerformanceNavigationTiming]);
+  try {
+    const page = <PersonalDemoSession active walletId="demo-wallet">
+      <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={companion} />
+    </PersonalDemoSession>;
+    const mounted = render(page);
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    if (type === "navigate") {
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ url: result, baseSeq: companion.seq }));
+      expect(router.push).not.toHaveBeenCalled();
+      mounted.unmount();
+      send.mockClear();
+      render(page);
+      await act(() => vi.advanceTimersByTimeAsync(500));
+    }
+    expect(send).not.toHaveBeenCalled();
+    expect(router.push).toHaveBeenCalledWith(companion.url);
+  } finally {
+    navigation.mockRestore();
+    from.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 test.each(["saved ticket", "funding card"])("a private %s review can reopen and close while a friend continues shopping", async kind => {
   const savedTicket = kind === "saved ticket";
   const url = savedTicket ? "/account/entries/ent_" + "1".repeat(32) + "?filter=active#entry-details-intro" : "/account/wallet?view=history#add-card";
