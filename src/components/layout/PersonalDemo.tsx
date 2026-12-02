@@ -144,10 +144,19 @@ let starting: ReturnType<typeof command> | undefined;
 function startDemo() {
   if (!starting) {
     const ensure = async () => {
-      let result = await command("state");
-      if (result.missing) result = await command("start");
-      if (result.missing) result = await command("start");
-      return result;
+      const existing = await command("state");
+      if (!existing.missing) return existing;
+      const deadline = AbortSignal.timeout(8000);
+      try {
+        const first = await command("start", "", deadline);
+        return first.missing ? await command("start", "", deadline) : first;
+      } catch (error) {
+        if (!deadline.aborted) throw error;
+        // The browser cookie and its wallet may already exist on the server.
+        const recovered = await command("state");
+        if (recovered.missing) throw error;
+        return recovered;
+      }
     };
     const serialized = async () =>
       navigator.locks ? await navigator.locks.request("zero-loss-demo-start", ensure) : await ensure();
@@ -219,6 +228,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     [message, setMessage] = useState(""),
     [copied, setCopied] = useState<CopyResult | null>(null);
   const [pairingError, setPairingError] = useState<{ request: string; message: string } | null>(null);
+  const [joinError, setJoinError] = useState("");
   const cancelAttempt = useRef<string | undefined>(undefined);
   const [retryPending, setRetryPending] = useState(false);
   const setupErrorDismissed = useRef(false);
@@ -294,6 +304,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   const close = useCallback(() => {
     const closingInvitation = panel === "join" || panel === "opening" || panel === "invite-ended" || panel === "registered-invite";
     if (closingInvitation) {
+      setJoinError("");
       version.current++;
       inspection.current?.abort();
       if (panel === "opening" && !current.current && !signedIn) {
@@ -660,6 +671,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
             invite.current = token;
             setError("");
             if (offered.sharedCode === data.code) {
+              setJoinError("");
               if (data.pending) interruptedTools.current = "menu";
               if (!data.guest && (data.guests > 0 || data.paired)) setResumedRoom(data.code);
               incomingToken.current = "";
@@ -712,6 +724,7 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     const onHashChange = () => {
       const token = linkInAddress();
       if (token === incomingToken.current) return;
+      setJoinError("");
       version.current++;
       inspection.current?.abort();
       if (!token && incomingToken.current) {
@@ -796,18 +809,20 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
   }
   const act = async (action: string, value = "", next?: Panel) => {
     if (inFlight.current || copying.current) return;
+    const deadline = AbortSignal.timeout(8000);
     const startedWithInvite = incomingToken.current;
     inFlight.current = true;
     version.current++;
     inspection.current?.abort();
     setOperation("action");
+    if (action === "join") setJoinError("");
     setError("");
     setPairingError(null);
     setMessage("");
     setCopied(null);
     try {
       if (action === "cancel") cancelAttempt.current = current.current?.waitingId;
-      const data = await command(action, value);
+      const data = await command(action, value, deadline);
       if (data.registered) return showRegisteredAccount();
       if (!data.code) throw Error("Reopen your demo and try again.");
       const latestInvite = linkInAddress() || incomingToken.current;
@@ -846,20 +861,23 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
       if (action === "ack") chip.current?.focus({ preventScroll: true });
     } catch (e) {
       if (action === "join" && incomingToken.current !== startedWithInvite) return;
+      const timedOut = deadline.aborted;
+      // Read the actual membership again. The change may already have completed.
+      if (timedOut) setAttempt(n => n + 1);
       if (e instanceof InviteEnded) {
         invitationPanel.current = "invite-ended";
         setPanel("invite-ended");
       }
       else if (action === "allow" || action === "deny") {
         setPairingError({ request: value, message: demoConnectionError(e, "Couldn’t confirm your device choice. Check your connection and try again.") });
-      } else if (e instanceof TypeError && (action === "request" || action === "cancel")) {
+      } else if ((e instanceof TypeError || timedOut) && (action === "request" || action === "cancel")) {
         setError(action === "request" ? "Couldn’t confirm your connection request. Check your connection and try again." :
           "Couldn’t confirm the cancellation. Check your connection and try again.");
-      } else if (e instanceof TypeError && action === "ack") {
+      } else if ((e instanceof TypeError || timedOut) && action === "ack") {
         setError("Couldn’t dismiss this notice. Check your connection and try again.");
-      } else setError(demoConnectionError(e, action === "join"
-        ? "Couldn’t confirm you joined. Check your connection and try again."
-        : "Couldn’t confirm the change. Check your connection and try again."));
+      } else if (action === "join") {
+        setJoinError(demoConnectionError(e, "Couldn’t confirm you joined. Check your connection and try again."));
+      } else setError(demoConnectionError(e, "Couldn’t confirm the change. Check your connection and try again."));
     } finally {
       inFlight.current = false;
       setOperation(null);
@@ -1042,7 +1060,8 @@ export function PersonalDemo({ hasDemoAccount, latestDeposit, walletBalance, inv
     ended: "Your friend ended sharing",
     tip: "Your demo code is " + demo?.code,
   }[panel || "menu"];
-  const visibleError = panel === "approve" && pairingError && pairingError.request === demo?.pending ? pairingError.message : error;
+  const visibleError = panel === "approve" && pairingError && pairingError.request === demo?.pending
+    ? pairingError.message : panel === "join" && joinError ? joinError : error;
   const decisionPending = ["opening", "invite-ended", "join", "entry", "end", "ended", "approve", "wait"].includes(panel);
   const showConnectionPaused = connectionPaused && (watchingSharedDemo || hasDemoAccount);
   return (

@@ -943,6 +943,105 @@ test("connection loss keeps an inspected invitation actionable and never joins t
   expect(joins).toBe(1);
 });
 
+test("a first visitor recovers the wallet already created during a stalled setup reply", async () => {
+  let starts = 0, reads = 0;
+  let abortAllocation: (() => void) | undefined;
+  const deadlines = new Map<AbortSignal, AbortController>();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+    const controller = new AbortController();
+    deadlines.set(controller.signal, controller);
+    return controller.signal;
+  });
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    if (JSON.parse(String(init.body)).action === "state") {
+      reads++;
+      return Response.json(starts === 2 ? { code: "6089", guest: false, guests: 0, balance: 0 } : { missing: true });
+    }
+    if (++starts === 1) return Response.json({ missing: true });
+    return new Promise<Response>((_, reject) => {
+      abortAllocation = () => deadlines.get(init.signal!)?.abort(new DOMException("Timed out", "TimeoutError"));
+      init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+    });
+  }));
+  try {
+    render(<PersonalDemo hasDemoAccount />);
+    await waitFor(() => expect(abortAllocation).toBeTypeOf("function"));
+    await act(async () => abortAllocation!());
+    await screen.findByRole("button", { name: /Demo · 6089/ });
+    expect(reads).toBeGreaterThanOrEqual(2);
+    expect(starts).toBe(2);
+    expect(screen.queryByRole("alert")).toBeNull();
+  } finally { timeout.mockRestore(); }
+});
+
+test.each(["join", "revoke"] as const)("a stalled %s reply reconciles the completed change without resubmitting", async action => {
+  const token = "c".repeat(64) + "." + "f".repeat(64);
+  if (action === "join") history.replaceState({}, "", "/#demo-invite=" + token);
+  let submitted = 0;
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const request = JSON.parse(String(init.body)).action;
+    if (request === action) {
+      submitted++;
+      return new Promise<Response>((_, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true }));
+    }
+    if (request === "inspect") return Response.json({ sharedCode: "2222" });
+    const joined = action === "join" && submitted > 0;
+    return Response.json({ code: joined ? "2222" : "4827", guest: joined, balance: 0, guests: action === "revoke" && !submitted ? 1 : 0, sharing: !submitted });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  if (action === "revoke") {
+    fireEvent.click(await screen.findByRole("button", { name: /Demo · 4827/ }));
+    fireEvent.click(screen.getByRole("button", { name: "End guest sharing" }));
+  }
+  const submit = await screen.findByRole("button", { name: action === "join" ? "Join your friend’s demo" : "End sharing" });
+  const cutoff = new AbortController();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(cutoff.signal);
+  try {
+    fireEvent.click(submit);
+    expect(timeout).toHaveBeenCalledWith(8000);
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { cutoff.abort(new DOMException("Timed out", "TimeoutError")); });
+    if (action === "join") {
+      await screen.findByRole("button", { name: /Shared demo · 2222/ });
+      await waitFor(() => expect(location.hash).toBe(""));
+    } else await screen.findByText("Guest sharing ended.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(submitted).toBe(1);
+  } finally { timeout.mockRestore(); }
+});
+
+test("checking an invitation again leaves the failed join visible until the visitor retries", async () => {
+  history.replaceState({}, "", "/#demo-invite=" + "a".repeat(64) + "." + "b".repeat(64));
+  let attempts = 0, checks = 0;
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const { action } = JSON.parse(String(init.body));
+    if (action === "inspect") {
+      checks++;
+      return Response.json({ sharedCode: "2222" });
+    }
+    if (action === "join" && ++attempts === 1) throw new TypeError("Failed to fetch");
+    return Response.json({ code: attempts === 2 ? "2222" : "4827", guest: attempts === 2, guests: 0, balance: 0 });
+  }));
+  render(<PersonalDemo hasDemoAccount />);
+  const join = await screen.findByRole("button", { name: "Join your friend’s demo" });
+  fireEvent.click(join);
+  await screen.findByRole("alert");
+  const later = Date.now() + 5000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(later);
+  try {
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(checks).toBeGreaterThan(1);
+    expect(screen.getByRole("alert").textContent).toContain("Couldn’t confirm you joined");
+    expect(attempts).toBe(1);
+    fireEvent.click(join);
+    await screen.findByRole("button", { name: /Shared demo · 2222/ });
+    expect(screen.queryByRole("alert")).toBeNull();
+  } finally { clock.mockRestore(); }
+});
+
 test.each(["state", "inspect", "join"])("a sign-in in another tab preserves the text when %s first reports the account change", async trigger => {
   const originalHash = "#demo-invite=" + "2".repeat(64) + "." + "3".repeat(64);
   history.replaceState({}, "", "/" + originalHash);
