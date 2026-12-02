@@ -1194,6 +1194,54 @@ test.each([
   } finally { sessionStorage.removeItem(key); visible.mockRestore(); navigation.mockRestore(); vi.useRealTimers(); }
 });
 
+test.each(["close filters", "open another prize", "select a price"] as const)("a nested price wheel keeps its own turn while friends %s", async choice => {
+  const url = "/browse?q=Sony#search-results";
+  const prize = "/items/sony-headphones";
+  history.replaceState({}, "", url);
+  vi.useFakeTimers();
+  const capture = vi.spyOn(document, "addEventListener");
+  const visible = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+  const close = vi.fn();
+  const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 9 }));
+  const first: DemoView = { seq: 5, source: "friend", surface: "filters", url, detail: "all:all:0:featured::", mark: "", x: 500, y: 500 };
+  const next: DemoView = choice === "select a price" ? first
+    : { ...first, seq: 6, surface: "page", detail: undefined, url: choice === "open another prize" ? prize : url };
+  const tree = (room: DemoView, wheel: boolean, detail = first.detail) => <>
+    <button data-browse-filter aria-expanded="true">Filter</button>
+    <dialog open><button aria-label="Close browse options" onClick={close}>×</button>
+      <form data-demo-filter-draft={detail}>
+        <button type="button" data-bound="minValue" aria-haspopup="dialog">From</button>
+        {wheel && <dialog open data-demo-private-review aria-label="Minimum prize value" />}
+      </form>
+    </dialog>
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={room} />
+  </>;
+  try {
+    const view = render(tree(first, false));
+    await act(() => vi.advanceTimersByTimeAsync(350));
+    const listener = capture.mock.calls.find(([type, , useCapture]) => type === "click" && useCapture === true)?.[1];
+    if (typeof listener !== "function") throw Error("Shared click listener did not mount");
+    listener.call(document, { isTrusted: true, button: 0, target: screen.getByRole("button", { name: "From" }) } as unknown as MouseEvent);
+    view.rerender(tree(next, true));
+    await act(() => vi.advanceTimersByTimeAsync(700));
+    expect(close).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    const committedDetail = "custom:all:0:featured:10:";
+    if (choice === "select a price") window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
+    view.rerender(tree(next, false, choice === "select a price" ? committedDetail : first.detail));
+    await act(() => vi.advanceTimersByTimeAsync(350));
+    if (choice === "select a price") expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ surface: "filters", detail: committedDetail }));
+    else if (choice === "open another prize") expect(router.replace).toHaveBeenCalledWith(prize);
+    else expect(close).toHaveBeenCalled();
+  } finally {
+    capture.mockRestore();
+    visible.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 test.each(["close", "escape", "back", "enter", "closed escape", "closed click"])("dismissing a focused retailer picker with %s follows the friend's chosen results", async action => {
   const url = "/browse?q=Sony", chosen = "/browse?q=Sony&retailer=Publix#search-results";
   history.replaceState({}, "", url);
@@ -1670,6 +1718,43 @@ test.each(["saved ticket", "funding card"])("a private %s review can reopen and 
     expect(router.push).toHaveBeenCalledWith(search.url);
     expect(send).not.toHaveBeenCalled();
   } finally { vi.useRealTimers(); }
+});
+
+test.each([false, true])("the wallet picker holds another page until the shopper leaves or commits an amount (commit %s)", async commit => {
+  const url = "/account/wallet?view=history#add-funds";
+  const prize = "/items/sony-headphones";
+  history.replaceState({}, "", url);
+  const first: DemoView = { seq: 8, source: "friend", url, surface: "page", mark: "", x: 500, y: 500 };
+  const next: DemoView = { ...first, seq: 9, url: prize };
+  const send = vi.fn().mockImplementation(async message => ({ ...message, seq: 10 }));
+  const tree = (room: DemoView, open: boolean) => <>
+    <section data-demo-chosen-detail="funding:700" />
+    {open && <div data-demo-wallet-picker="choices" role="region" aria-label="Amount choices"><button>Choose $13</button></div>}
+    <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={room} />
+  </>;
+  vi.useFakeTimers();
+  const visible = vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+  try {
+    const view = render(tree(first, true));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    view.rerender(tree(next, true));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    expect(router.push).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    if (commit) {
+      view.container.querySelector("section")!.dataset.demoChosenDetail = "funding:1300";
+      window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
+    }
+    view.rerender(tree(next, false));
+    await act(() => vi.advanceTimersByTimeAsync(400));
+    if (commit) {
+      expect(router.push).not.toHaveBeenCalled();
+      expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url, detail: "funding:1300", baseSeq: 9 }));
+    } else {
+      expect(router.push).toHaveBeenCalledWith(prize);
+      expect(send).not.toHaveBeenCalled();
+    }
+  } finally { visible.mockRestore(); vi.useRealTimers(); }
 });
 
 test("a committed funding amount takes over when a companion's older review arrives first", async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useDialogBack } from "@/components/account/useDialogBack";
 import { MAX_PRIZE_VALUE } from "@/lib/catalog/browse-filters";
 import styles from "./prize-dollar-field.module.css";
@@ -55,7 +55,7 @@ function DollarWheel({ label, unsetLabel, initial, retainedValue, onPosition, on
     onSave(!touched.current && value === initial && retainedValue !== undefined ? retainedValue : value < 0 ? "" : String(value));
   }
 
-  return <dialog ref={dialog} aria-labelledby={id} className={styles.dialog}
+  return <dialog ref={dialog} data-demo-private-review aria-labelledby={id} className={styles.dialog}
     onCancel={event => { event.preventDefault(); event.stopPropagation(); onCancel(); }}
     onClick={event => { if (event.target === event.currentTarget) onCancel(); }}
     onKeyDown={event => event.stopPropagation()}>
@@ -123,6 +123,11 @@ export function PrizeDollarField({ name, value, issueId, onActivate, onChange }:
     setVisit(null);
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
   }
+  const commitWheelAmount = useCallback((next: string) => {
+    onActivate();
+    onChange(next);
+    window.dispatchEvent(new Event("zl-demo-page-detail-edited"));
+  }, [onActivate, onChange]);
   useLayoutEffect(() => {
     if (!open) return;
     const responsive = window.matchMedia?.("(max-width: 767px), (hover: none) and (pointer: coarse)");
@@ -131,10 +136,7 @@ export function PrizeDollarField({ name, value, issueId, onActivate, onChange }:
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         if (responsive?.matches || !desktopInput.current?.getClientRects().length) return;
-        if (browsing.current !== null) {
-          onActivate();
-          onChange(browsing.current < 0 ? "" : String(browsing.current));
-        }
+        if (browsing.current !== null) commitWheelAmount(browsing.current < 0 ? "" : String(browsing.current));
         const href = window.location.href;
         const focus = () => {
           const input = desktopInput.current;
@@ -157,7 +159,7 @@ export function PrizeDollarField({ name, value, issueId, onActivate, onChange }:
       responsive?.removeEventListener?.("change", moveToDesktopInput);
       window.removeEventListener("resize", moveToDesktopInput);
     };
-  }, [open, onActivate, onChange]);
+  }, [open, commitWheelAmount]);
   return <div className={styles.field}>
     <label id={`${id}-label`} htmlFor={id}>{isMinimum ? "From ($)" : "To ($)"}</label>
     <input ref={desktopInput} id={id} type="number" name={name} min={0} max={MAX_PRIZE_VALUE} step={1} inputMode="numeric"
@@ -170,6 +172,6 @@ export function PrizeDollarField({ name, value, issueId, onActivate, onChange }:
       <span aria-hidden="true">⌄</span>
     </button>
     {open ? <DollarWheel key={value} label={title} unsetLabel={unsetLabel} initial={restoredPosition ?? (value && usable ? amount : -1)} retainedValue={restoredPosition === null && value && !usable && Number.isFinite(amount) ? value : undefined} onPosition={next => { browsing.current = next; }} onCancel={close}
-      onSave={next => { onActivate(); onChange(next); close(); }} /> : null}
+      onSave={next => { commitWheelAmount(next); close(); }} /> : null}
   </div>;
 }

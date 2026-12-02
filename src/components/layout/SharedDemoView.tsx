@@ -103,6 +103,7 @@ function surfaceDetail(panel: Surface) {
   if (panel === "categories") return visible("dialog[open] [data-demo-category-preview]")?.dataset.demoCategoryPreview;
 }
 const privateDialog = "dialog[open]:is([data-demo-private-share],[data-demo-private-identity],[data-demo-private-review])";
+const walletPicker = '[data-demo-wallet-picker="choices"]';
 function localReview() {
   return Boolean(document.querySelector(privateDialog + ',dialog[open][aria-labelledby="confirm-funding-title"],[data-demo-review],[data-demo-card-draft="true"],[data-demo-postcard-draft="true"]'));
 }
@@ -584,12 +585,14 @@ export function SharedDemoView({
       if (
         !event.isTrusted || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
         !(event.target instanceof Element) ||
-        event.target.closest('[data-personal-demo-tools],input,textarea,select,[contenteditable="true"]')
+        event.target.closest('[data-personal-demo-tools],[data-demo-wallet-picker],input,textarea,select,[contenteditable="true"]')
       )
         return;
       const el = event.target.closest<HTMLElement>(targets);
       if (!el) return;
       if (el.matches('button[aria-label="Close browse options"]') && waitingBehindBrowsePicker()) return;
+      // This opens a phone's private price wheel. Done commits the amount.
+      if (el.matches('button[data-bound][aria-haspopup="dialog"]') && el.closest("form[data-demo-filter-draft]")) return;
       // The first + opens a private explanation. Only accepting it changes the count.
       if (location.pathname.startsWith("/items/") && el.matches('fieldset[data-demo-page-detail] button[aria-haspopup="dialog"]')) return;
       cardReceiptUntil = 0;
@@ -772,7 +775,9 @@ export function SharedDemoView({
           return;
         }
       }
-      back(event);
+      // Picking an amount commits through the existing funding event. Opening
+      // the picker and scrolling through its uncommitted choices stay private.
+      back(location.pathname === "/account/wallet" && document.querySelector(walletPicker) ? undefined : event);
       if (location.pathname !== "/account/wallet" || !latest.current.following || latest.current.paused || localReview()) return;
       const detail = surfaceDetail("page");
       if (detail && readFundingSelection(detail) !== null) editedFundingDetail = detail;
@@ -784,7 +789,7 @@ export function SharedDemoView({
       back();
     }
     function key(event: KeyboardEvent) {
-      if (event.target instanceof Element && event.target.closest("[data-personal-demo-tools]")) return;
+      if (event.target instanceof Element && event.target.closest("[data-personal-demo-tools],[data-demo-wallet-picker]")) return;
       if (event.key === "Escape" && document.getElementById("personal-demo-panel") && !document.querySelector(blockingDemoModal)) return;
       // Closing a native dialog can unmount it during this same key event.
       // The held destination still belongs to the friend after focus returns.
@@ -1117,7 +1122,8 @@ export function SharedDemoView({
       // A checked deposit box is a completed choice. Let the checkout receive
       // revised prices so it can immediately clear approval for the old amount.
       const holdingInput = editing && !(sameCheckout && editing.matches('input[type="checkbox"]'));
-      const holdingReview = reviewing && (!sameCheckout || holdingInput || Boolean(document.querySelector(privateDialog)));
+      const holdingReview = (reviewing || Boolean(document.querySelector(walletPicker))) &&
+        (!sameCheckout || holdingInput || Boolean(document.querySelector(privateDialog)));
       const editingPicker = editing && (panel === "filters" || panel === "categories" || panel === "retailers") &&
         editing.closest("dialog[open]:not([data-demo-refine])");
       // Closing demo tools can consume a history step while the friend's route is

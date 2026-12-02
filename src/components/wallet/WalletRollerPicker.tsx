@@ -102,7 +102,7 @@ function RollerOverlay({ anchor, id, label, options, value, initialChoice, onBro
     commitTimer.current = setTimeout(() => onCloseRef.current(true), reducedMotion ? 0 : 180);
   }
 
-  return createPortal(<div ref={popup} role="region" aria-label={`${label} choices`} className={styles.overlay}>
+  return createPortal(<div ref={popup} role="region" data-demo-wallet-picker="choices" aria-label={`${label} choices`} className={styles.overlay}>
     <div className={styles.centerBand} aria-hidden="true" />
     <div ref={wheel} id={`${id}-wheel`} role="radiogroup" aria-label={label} tabIndex={0}
       aria-activedescendant={`${id}-choice-${Math.round(offset / ROW_HEIGHT)}`} className={styles.wheel}
@@ -219,7 +219,7 @@ export function WalletRollerPicker({ id: providedId, label, placeholder, options
       <option value="" disabled>{placeholder}</option>
       {options.map(option => <option key={option.value} value={option.value}>{option.label}{option.detail ? ` · ${option.detail}` : ""}</option>)}
     </select>
-    <button ref={trigger} type="button" className={styles.trigger} disabled={unavailable}
+    <button ref={trigger} type="button" data-demo-wallet-picker="trigger" className={styles.trigger} disabled={unavailable}
       aria-labelledby={`${id}-label ${id}-value`} aria-expanded={open && !unavailable} aria-controls={open ? `${id}-wheel` : undefined}
       onClick={() => {
         if (open) { close(true); return; }
