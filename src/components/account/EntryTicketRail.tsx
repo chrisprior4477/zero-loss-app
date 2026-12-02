@@ -122,7 +122,13 @@ export function EntryTicketRail({ ownerId, title, tickets, selectedEntryId, retu
       ownerId, href: url.pathname + url.search,
       initialEntryId: url.pathname.endsWith("/" + entryId) ? entryId : selectedEntryId, selectedEntryId: entryId, showAll: expanded,
     };
-    try { window.history.replaceState({ ...window.history.state, [entryTicketReturnKey]: saved }, "", url); }
+    const state = { ...window.history.state, [entryTicketReturnKey]: saved };
+    if (url.href !== window.location.href) {
+      // Let Next.js handle the address change and copy its own router markers.
+      delete state.__NA;
+      delete state._N;
+    }
+    try { window.history.replaceState(state, "", url); }
     catch { /* The viewer still works if history storage is unavailable. */ }
   }
 

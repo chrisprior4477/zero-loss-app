@@ -77,9 +77,13 @@ test("only a local demo selection marks a numbered ticket for the room handoff",
   const rail = screen.getByRole("region", { name: "Your separate entries for Gift card" });
   act(() => { window.dispatchEvent(new CustomEvent("zl-demo-follow-entry-ticket", { detail: saved[1].entryId, cancelable: true })); });
   expect(rail.dataset.demoPickedEntryTicket).toBeUndefined();
+  history.replaceState({ ...history.state, __NA: true, _N: true, otherView: "keep" }, "");
   fireEvent.click(screen.getByRole("button", { name: "Next entry" }));
   expect(rail.dataset.demoPickedEntryTicket).toBe(saved[2].entryId);
   expect(location.pathname + location.search).toBe(`/account/entries/${saved[2].entryId}?entries=open`);
+  expect(history.state).toMatchObject({ otherView: "keep", [entryTicketReturnKey]: { selectedEntryId: saved[2].entryId } });
+  expect(history.state.__NA).toBeUndefined();
+  expect(history.state._N).toBeUndefined();
 });
 
 test("Back restores the outgoing selection without replacing the destination's ticket", () => {

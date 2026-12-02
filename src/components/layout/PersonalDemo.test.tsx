@@ -2195,7 +2195,7 @@ test.each(["next", "all tickets", "both", "latest ticket choice", "latest destin
   }
 );
 
-test.each(["selected", "selected and expanded", "passive restore", "newer on origin", "newer destination", "changed return path", "private quote"])(
+test.each(["selected", "selected and expanded", "selected and remounted", "passive restore", "newer on origin", "newer destination", "changed return path", "private quote"])(
   "a numbered ticket selected before the first room read respects the confirmed view (%s)", async scenario => {
     const origin = "/account/entries/ent_" + "1".repeat(32) + "?entries=first&filter=active#entry-details-intro";
     const pickedTicket = "ent_" + "2".repeat(32);
@@ -2206,10 +2206,15 @@ test.each(["selected", "selected and expanded", "passive restore", "newer on ori
     const detail = `tickets:0~${amount}~next:1`;
     const newer = scenario.startsWith("newer");
     const expanded = scenario === "selected and expanded";
+    const remounted = scenario === "selected and remounted";
     const room: DemoView = { ...source, seq: newer ? 13 : 12, surface: "page", detail,
       url: scenario === "newer destination" ? "/browse?q=Sony" : origin, mark: "", x: 500, y: 500 };
     const key = "zl-shared-navigation-4827-confirmed-page";
-    const send = vi.fn().mockResolvedValue(null);
+    let accepted: DemoView | null = null;
+    const send = vi.fn(async (message: ViewMessage) => {
+      if (remounted) accepted = { ...message, seq: room.seq + 1 };
+      return accepted;
+    });
     const followed = vi.fn();
     history.replaceState({}, "", current);
     vi.useFakeTimers();
@@ -2220,18 +2225,27 @@ test.each(["selected", "selected and expanded", "passive restore", "newer on ori
     sessionStorage.setItem(key, JSON.stringify({ previous: origin, view: source, at: Date.now() }));
     window.addEventListener(FOLLOW_ENTRY_SELECTION, followed);
     try {
-      render(<>
-        <section data-demo-ticket-list={expanded ? "tickets:1" : "tickets:0"} data-demo-picked-entry-section={expanded ? "tickets:1" : undefined}
-          data-demo-picked-entry-ticket={scenario === "passive restore" ? undefined : pickedTicket} />
+      const page = (view: DemoView | null, replaced = false) => <>
+        <section key={replaced ? "refreshed rail" : "original rail"} data-demo-ticket-list={expanded ? "tickets:1" : "tickets:0"} data-demo-picked-entry-section={expanded ? "tickets:1" : undefined}
+          data-demo-picked-entry-ticket={replaced || scenario === "passive restore" ? undefined : pickedTicket} />
         <section data-demo-additional-quantity={entrySelectionMark(1, 100)} />
         {scenario === "private quote" && <div data-demo-review data-demo-private-entry-quote />}
-        <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={room} />
-      </>);
+        <SharedDemoView code="4827" canLeadInitially={false} followExistingView following paused={false} onShortfall={() => {}} send={send} view={view} />
+      </>;
+      const mounted = render(page(room));
       await act(() => vi.advanceTimersByTimeAsync(400));
-      if (scenario === "selected" || expanded) {
+      if (scenario === "selected" || expanded || remounted) {
         expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: target, detail: expanded ? `tickets:1~${amount}~next:1` : detail, baseSeq: 12 }));
         expect(followed).toHaveBeenCalledWith(expect.objectContaining({ detail: amount }));
         expect(router.push).not.toHaveBeenCalled();
+        if (remounted) {
+          expect(accepted).not.toBeNull();
+          followed.mockClear();
+          mounted.rerender(page(accepted, true));
+          await act(() => vi.advanceTimersByTimeAsync(500));
+          expect(followed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ detail: amount }));
+          expect(send).toHaveBeenCalledTimes(1);
+        }
       } else {
         expect(send).not.toHaveBeenCalled();
         if (newer) expect(router.push).toHaveBeenCalledWith(room.url);
