@@ -24,7 +24,8 @@ let returnedDraft: { href: string; value: string; expires: number } | null = nul
 export function useBrowseResultsSearch() { return useContext(Session); }
 
 export function returnBrowseSearchDraft(href: string, value: string) {
-  returnedDraft = { href, value, expires: Date.now() + 10000 };
+  const applied = new URL(href, location.origin).searchParams.get("q")?.trim() ?? "";
+  returnedDraft = value === applied ? null : { href, value, expires: Date.now() + 10000 };
 }
 
 export function BrowseSearchScope({ href }: { href: string }) {
@@ -39,17 +40,24 @@ export function BrowseResultsSearchSession({ browseHref, searchTerm, endingSoon 
 }) {
   const router = useRouter();
   const personalDemo = usePersonalDemoSession();
-  const [draft, updateDraft] = useState(searchTerm);
+  const [searchDraft, updateSearchDraft] = useState({ applied: searchTerm, value: searchTerm });
+  const draft = searchDraft.value;
   const [editor, setEditor] = useState<Editor | null>(null);
-  const [lastApplied, setLastApplied] = useState(searchTerm);
   const [pendingTerm, setPendingTerm] = useState<string | null>(null);
-  if (lastApplied !== searchTerm) {
-    setLastApplied(searchTerm);
-    if (pendingTerm === null || draft === pendingTerm || draft === lastApplied) updateDraft(searchTerm);
+  if (searchDraft.applied !== searchTerm) {
+    const typingAhead = pendingTerm !== null && draft !== pendingTerm && draft !== searchDraft.applied;
+    updateSearchDraft({ applied: searchTerm, value: typingAhead ? draft : searchTerm });
     setPendingTerm(null);
   }
+  // A deferred restore from the last results page can finish after a friend starts another search.
+  const updateDraft = useCallback((value: string) => {
+    updateSearchDraft(current => current.applied === searchTerm && current.value !== value
+      ? { applied: searchTerm, value }
+      : current);
+  }, [searchTerm]);
   const setDraft = useCallback((value: string) => {
     updateDraft(value);
+    if (location.pathname !== "/browse" || (new URLSearchParams(location.search).get("q")?.trim() ?? "") !== searchTerm) return;
     const page = location.pathname + location.search;
     const state = { ...window.history.state };
     if (value === searchTerm) {
@@ -60,7 +68,7 @@ export function BrowseResultsSearchSession({ browseHref, searchTerm, endingSoon 
       state[searchDraftKey] = { page, value };
     }
     try { window.history.replaceState(state, ""); } catch { /* The current search remains editable. */ }
-  }, [searchTerm]);
+  }, [searchTerm, updateDraft]);
   useLayoutEffect(() => {
     let currentPage = location.pathname + location.search;
     const savedDraft = () => {
@@ -75,7 +83,8 @@ export function BrowseResultsSearchSession({ browseHref, searchTerm, endingSoon 
         target.searchParams.sort();
         current.searchParams.sort();
         if (returnedDraft.expires < Date.now()) returnedDraft = null;
-        else if (target.pathname === current.pathname && target.search === current.search) {
+        else if ((target.searchParams.get("q")?.trim() ?? "") === searchTerm &&
+          target.pathname === current.pathname && target.search === current.search) {
           const value = returnedDraft.value;
           returnedDraft = null;
           setDraft(value);
@@ -83,7 +92,9 @@ export function BrowseResultsSearchSession({ browseHref, searchTerm, endingSoon 
         }
       }
       const saved = savedDraft();
-      if (saved !== null) updateDraft(current => current === searchTerm ? saved : current);
+      if (saved !== null) updateSearchDraft(current => current.applied === searchTerm && current.value === searchTerm
+        ? { applied: searchTerm, value: saved }
+        : current);
     });
     const restore = () => {
       const nextPage = location.pathname + location.search;
@@ -98,7 +109,7 @@ export function BrowseResultsSearchSession({ browseHref, searchTerm, endingSoon 
       cancelAnimationFrame(frame);
       window.removeEventListener("popstate", restore);
     };
-  }, [browseHref, searchTerm, setDraft]);
+  }, [browseHref, searchTerm, setDraft, updateDraft]);
   const voice = useVoiceSearch(setDraft);
   function search(value: string, anchor = "search-results", restoreTop = false, sourceInput?: string) {
     if (isDemoOffline(personalDemo)) return;

@@ -24,7 +24,7 @@ export function isDemoAuthPage(path: string) {
 }
 
 export function isPrivateShoppingPage(path: string) {
-  return isDemoAuthPage(path) || path === "/contact/product-request" || path === "/support";
+  return isDemoAuthPage(path) || path === "/contact/product-request" || path === "/support" || path === "/account/crew";
 }
 
 function activeHandoff() {
@@ -45,6 +45,7 @@ export function chosenPrivateShoppingDestination(event: MouseEvent) {
   let links = headerHandoffLinks;
   if (location.pathname === "/contact/product-request") links += ", #product-request > a[href]";
   if (location.pathname === "/support") links += ', #report-problem a[href], nav[aria-label="Support navigation"] a[href]';
+  if (location.pathname === "/account/crew") links += ', main a:is([href^="/items/"], [href^="/account/entries"], [href^="/account/wallet"], [href^="/account/favorites"])';
   return chosenShoppingDestination(event, links);
 }
 
@@ -93,6 +94,8 @@ function takeNativePrivateShoppingExit() {
   if (referrer.origin !== location.origin || !isPrivateShoppingPage(referrer.pathname)) return false;
   if (/^\/(?:|browse|account\/(?:wallet|entries))$/.test(arrival.pathname)) return true;
   if (referrer.pathname === "/support") return arrival.pathname === "/faq" || arrival.pathname === "/account/orders";
+  if (referrer.pathname === "/account/crew") return arrival.pathname.startsWith("/items/") ||
+    arrival.pathname.startsWith("/account/entries/") || arrival.pathname === "/account/favorites";
   return referrer.pathname === "/contact/product-request" &&
     (arrival.pathname === "/faq" || arrival.pathname.startsWith("/rewards/"));
 }

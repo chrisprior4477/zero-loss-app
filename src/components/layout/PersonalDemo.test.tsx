@@ -2453,6 +2453,9 @@ test.each([
   ["/rewards/amazon#reward-brand-title", "navigate", "/contact/product-request"],
   ["/account/orders#fulfillment-records", "navigate", "/support"],
   ["/account/orders#fulfillment-records", "back_forward", "/support"],
+  ["/items/samsung-m70h-tv", "navigate", "/account/crew"],
+  ["/account/favorites?tab=shared", "navigate", "/account/crew"],
+  ["/items/samsung-m70h-tv", "back_forward", "/account/crew"],
 ])("the browser's first navigation to %s (%s from %s) respects the shared room", async (result, type, origin) => {
   const companion: DemoView = { seq: 21, source: "friend", surface: "page", url: "/browse?q=Xbox#search-results", mark: "", x: 500, y: 500 };
   const send = vi.fn().mockResolvedValue(null);

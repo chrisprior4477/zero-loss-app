@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
-import { BrowseResultsSearch, BrowseResultsSearchSession, returnBrowseSearchDraft } from "./BrowseResultsSearch";
+import { BrowseResultsSearch, BrowseResultsSearchSession, returnBrowseSearchDraft, useBrowseResultsSearch } from "./BrowseResultsSearch";
 import { BrowseProductRequestLink } from "./BrowsePrizeLink";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
@@ -31,6 +31,32 @@ test("uses the current Browse draft for a product request and restores it over t
     expect(location.search).toBe("?q=Walmart&maxValue=75");
   } finally {
     history.replaceState(originalState, "", originalUrl);
+  }
+});
+
+test("a late draft from the last search cannot replace the new shared results or request", () => {
+  let rememberedEdit: ((value: string) => void) | undefined;
+  function SaveEditor() {
+    const session = useBrowseResultsSearch()!;
+    return <button onClick={() => { rememberedEdit = session.setDraft; }}>Remember editor</button>;
+  }
+  const page = (term: string) => <BrowseResultsSearchSession browseHref={"/browse?q=" + term} searchTerm={term}>
+    <SaveEditor /><BrowseResultsSearch position="top" /><BrowseResultsSearch position="bottom" />
+    <BrowseProductRequestLink href={"/contact/product-request?product=" + term} className="request" />
+  </BrowseResultsSearchSession>;
+  const original = location.href, originalState = history.state;
+  try {
+    history.replaceState(null, "", "/browse?q=Telescope");
+    const mounted = render(page("Telescope"));
+    fireEvent.click(screen.getByRole("button", { name: "Remember editor" }));
+    history.replaceState(null, "", "/browse?q=Scanner");
+    mounted.rerender(page("Scanner"));
+    act(() => rememberedEdit!("Telescope case"));
+    for (const field of screen.getAllByRole("searchbox")) expect(field).toHaveProperty("value", "Scanner");
+    expect(screen.getByRole("link").getAttribute("href")).toContain("product=Scanner");
+    expect(history.state?.zeroLossBrowseSearchDraft).toBeUndefined();
+  } finally {
+    history.replaceState(originalState, "", original);
   }
 });
 
