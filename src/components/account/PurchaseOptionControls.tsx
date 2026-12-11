@@ -8,6 +8,7 @@ import { activityHref, type ActivityItem } from "@/lib/account/activity";
 import { fundingHref } from "@/lib/wallet/funding-navigation";
 import { formatUsdFromCents } from "@/lib/wallet/money";
 import styles from "./showroom.module.css";
+import { NOTIFICATIONS_CHANGED_EVENT } from "@/lib/account/notification-events";
 
 const initialState: PurchaseOptionActionState = { status: "idle" };
 
@@ -24,8 +25,12 @@ export function PurchaseOptionControls({ item, resumePurchase = false }: { item:
     try {
       const intent = form.get("intent");
       const result = await (intent === "decline" ? declinePurchaseOption : purchaseGiftCard)(initialState, form);
+      if (intent === "purchase" && result.status === "error" && result.recovery === "balance") {
+        router.push(fundingHref(item.slug, item.entryId ?? undefined));
+      }
       // Navigate before the refreshed activity can unmount this completed option.
       if (result.status === "succeeded") {
+        window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
         const destination = result.href ?? (intent === "purchase" ? "/account/wallet" : "/account/entries");
         router.replace(intent === "purchase" && destination.startsWith("/account/wallet?") ? `${destination}#reward-pass` : destination);
       }
@@ -67,7 +72,7 @@ export function PurchaseOptionControls({ item, resumePurchase = false }: { item:
   }}>
     {!confirmation ? <>
       <button ref={purchaseRef} type="button" data-primary="true" disabled={pending || finished || needsCheck} onClick={() => setConfirmation("purchase")}>Complete gift-card purchase</button>
-      <button type="button" disabled={pending || finished || needsCheck} onClick={() => setConfirmation("decline")}>Decline option</button>
+      <button type="button" data-decline-option="true" disabled={pending || finished || needsCheck} onClick={() => setConfirmation("decline")}>Decline option</button>
     </> : <section ref={confirmationRef} aria-labelledby={titleId}>
       <h3 id={titleId} ref={headingRef} tabIndex={-1}>{confirmation === "purchase" ? "Confirm your purchase" : "Decline this option?"}</h3>
       {confirmation === "purchase" ? <>
@@ -81,7 +86,7 @@ export function PurchaseOptionControls({ item, resumePurchase = false }: { item:
       }}>
         <input type="hidden" name="completionOptionId" value={item.completionOptionId} />
         <input type="hidden" name="intent" value={confirmation} />
-        <button type="submit" data-primary={confirmation === "purchase"} data-confirm-purchase={confirmation === "purchase"} disabled={pending || finished || needsCheck}>
+        <button type="submit" data-primary={confirmation === "purchase"} data-confirm-purchase={confirmation === "purchase"} data-decline-option={confirmation === "decline"} disabled={pending || finished || needsCheck}>
           {pending ? "Saving…" : finished ? "Saved" : confirmation === "purchase" ? `Confirm ${formatUsdFromCents(item.remainingCents)} purchase` : "Confirm decline"}
         </button>
       </form>

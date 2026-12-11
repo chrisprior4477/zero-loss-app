@@ -1,5 +1,7 @@
 "use client";
 
+import popupStyles from "@/components/layout/responsive-popup.module.css";
+
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useId, useRef } from "react";
@@ -78,7 +80,7 @@ export function ActivityDetailDialog({ item, destination, filter = "all", offerM
       const box = event.currentTarget.getBoundingClientRect();
       if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) close();
     }}
-    className={styles.detailDialog} data-status={item.status}>
+    className={`${styles.detailDialog} ${popupStyles.dialog}`} data-status={item.status}>
     <header className={styles.detailHeader}>
       <div><p className={styles.detailEyebrow}>MY ACTIVITY</p><p className={styles.detailHeaderLabel}>{item.status === "completion" ? "Purchase option" : item.status === "prize" ? "Winning outcome" : item.status === "active" ? "Entry details" : "Activity history"}</p></div>
       <button ref={closeRef} type="button" onClick={close} aria-label="Close activity details" className={styles.detailClose}>×</button>
@@ -99,7 +101,7 @@ export function ActivityDetailDialog({ item, destination, filter = "all", offerM
               <p className={styles.purchaseNotice}>Pay the remaining amount to receive a retailer gift card for the advertised value. You decide whether to continue.</p>
               {item.completionOptionId ? <PurchaseOptionControls key={item.completionOptionId} item={{ ...item, completionOptionId: item.completionOptionId }} resumePurchase={resumePurchase} /> : <div className={styles.detailFooter}><button disabled type="button">Continue with option — not enabled</button><p role="status" className={styles.purchaseUnavailable}>This option is not available to complete yet.</p></div>}
               <p className={styles.purchaseNotice}>This credit applies only to this product and cannot be stacked or transferred.</p>
-              {item.completionExpiresAt ? <p className={styles.purchaseNotice}><strong>Available until:</strong> <time dateTime={item.completionExpiresAt}>{new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeStyle: "short" }).format(new Date(item.completionExpiresAt))}</time></p> : null}
+              {item.completionExpiresAt ? <p className={styles.purchaseNotice}><strong>Available until:</strong> <time dateTime={item.completionExpiresAt}>{new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" }).format(new Date(item.completionExpiresAt))} UTC</time></p> : null}
             </div>
           </section>
           <aside className={styles.purchaseSteps} aria-labelledby="purchase-steps-title">

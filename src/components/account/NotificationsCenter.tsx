@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition, type MouseEvent } from "react";
@@ -10,16 +9,20 @@ import { readyWalletRewards, walletHistoryHref, walletRewardHref, type AccountAc
 import { accountRoutes } from "@/lib/account/navigation";
 import { AccountIcon, type AccountIconName } from "./AccountIcon";
 import { StatusTicket } from "./StatusTicket";
+import { NotificationsLandingScroll } from "./NotificationsLandingScroll";
 import { EntryOutcomeEmailPreference } from "./EntryOutcomeEmailPreference";
 import { FavoriteAlertEmailPreference } from "./FavoriteAlertEmailPreference";
 import { PurchaseOptionEmailPreference } from "./PurchaseOptionEmailPreference";
 import { CrewWinEmailPreference } from "./CrewWinEmailPreference";
 import { InAppAlertPreferences } from "./InAppAlertPreferences";
+import { NotificationStack } from "./NotificationStack";
+import { groupNotifications } from "@/lib/account/notification-groups";
 import stripStyles from "./account-status-strip.module.css";
 import { notificationIsEnabled, type AccountNotification, type NotificationCategory, type NotificationPreferenceKey, type NotificationPreferences } from "@/lib/account/notifications";
 import styles from "./notifications.module.css";
 
 type FilterKey = "all" | NotificationCategory;
+const groupsPerPage = 12;
 
 const filters = [
   ["all", "All", "all"],
@@ -32,8 +35,9 @@ const filters = [
 
 type NotificationOverview = { balanceLabel: string; fundingEnabled: boolean; activity: AccountActivity };
 
-export function NotificationsCenter({ notifications, initialReadIds, activityAvailable, walletAvailable, crewAvailable, ordersAvailable = true, readAvailable, initialAlertPreferences = {}, overview, outcomeEmailEnabled, favoriteAlertEmailEnabled, purchaseOptionEmailEnabled, crewWinEmailEnabled }: { notifications: AccountNotification[]; initialReadIds: string[]; activityAvailable: boolean; walletAvailable: boolean; crewAvailable: boolean; ordersAvailable?: boolean; readAvailable: boolean; initialAlertPreferences?: NotificationPreferences | null; overview?: NotificationOverview; outcomeEmailEnabled?: boolean | null; favoriteAlertEmailEnabled?: boolean | null; purchaseOptionEmailEnabled?: boolean | null; crewWinEmailEnabled?: boolean | null }) {
+export function NotificationsCenter({ supportEnabled = true, notifications, initialReadIds, activityAvailable, walletAvailable, crewAvailable, ordersAvailable = true, readAvailable, initialAlertPreferences = {}, overview, outcomeEmailEnabled, favoriteAlertEmailEnabled, purchaseOptionEmailEnabled, crewWinEmailEnabled }: { supportEnabled?: boolean; notifications: AccountNotification[]; initialReadIds: string[]; activityAvailable: boolean; walletAvailable: boolean; crewAvailable: boolean; ordersAvailable?: boolean; readAvailable: boolean; initialAlertPreferences?: NotificationPreferences | null; overview?: NotificationOverview; outcomeEmailEnabled?: boolean | null; favoriteAlertEmailEnabled?: boolean | null; purchaseOptionEmailEnabled?: boolean | null; crewWinEmailEnabled?: boolean | null }) {
   const [filter, setFilter] = useState<FilterKey>("all");
+  const [shownGroups, setShownGroups] = useState(groupsPerPage);
   const [alertPreferences, setAlertPreferences] = useState<NotificationPreferences>(initialAlertPreferences ?? {});
   const router = useRouter();
   const [responding, startTransition] = useTransition();
@@ -45,6 +49,7 @@ export function NotificationsCenter({ notifications, initialReadIds, activityAva
   const scrollFrame = useRef<number | null>(null);
   const enabledNotifications = useMemo(() => notifications.filter(notification => notificationIsEnabled(notification, alertPreferences)), [notifications, alertPreferences]);
   const visible = useMemo(() => filter === "all" ? enabledNotifications : enabledNotifications.filter(notification => notification.category === filter), [filter, enabledNotifications]);
+  const groups = useMemo(() => groupNotifications(visible), [visible]);
   const counts = useMemo(() => Object.fromEntries(filters.map(([key]) => [key, key === "all" ? enabledNotifications.length : enabledNotifications.filter(notification => notification.category === key).length])) as Record<FilterKey, number>, [enabledNotifications]);
   const readyRewards = overview ? readyWalletRewards(overview.activity) : [];
   const singleReward = readyRewards.length === 1 ? readyRewards[0] : null;
@@ -56,6 +61,7 @@ export function NotificationsCenter({ notifications, initialReadIds, activityAva
 
   function selectFilter(nextFilter: FilterKey) {
     setFilter(nextFilter);
+    setShownGroups(groupsPerPage);
     if (!window.matchMedia?.("(max-width: 620px)").matches) return;
     if (scrollFrame.current !== null) window.cancelAnimationFrame(scrollFrame.current);
     scrollFrame.current = window.requestAnimationFrame(() => {
@@ -69,7 +75,7 @@ export function NotificationsCenter({ notifications, initialReadIds, activityAva
   }
 
   async function saveRead(ids: string[]) {
-    try { return await markNotificationsRead(ids); }
+    try { const result = await markNotificationsRead(ids); if (result.ok) window.dispatchEvent(new Event("zero-loss-notifications-read")); return result; }
     catch { return { ok: false, message: "We couldn’t save your notification status. Please try again." }; }
   }
 
@@ -114,13 +120,14 @@ export function NotificationsCenter({ notifications, initialReadIds, activityAva
   }
 
   return <div className={styles.page}>
+    <NotificationsLandingScroll />
     <div className={styles.pageContent}>
       {overview ? <div className={stripStyles.row} aria-label="Your account overview">
         <StatusTicket variant="wallet" size="top" label="Playable Wallet" value={overview.balanceLabel} action="Add funds" href={walletHistoryHref} actionHref={overview.fundingEnabled ? `${walletHistoryHref}#add-funds` : undefined} actionDisabled={!overview.fundingEnabled} />
         <StatusTicket variant="reward" size="top" label="Prize Ready" value={overview.activity.source === "unavailable" ? "Unavailable" : String(readyRewards.length)} action={singleReward ? "View reward" : "View rewards"} href={singleReward ? walletRewardHref(singleReward) : accountRoutes.rewards} />
         <StatusTicket variant="option" size="top" label="Purchase Options" value={optionsCount === null || optionsCount === undefined ? "Unavailable" : String(optionsCount)} action="Continue with Purchase" href={accountRoutes.purchaseOptions} />
       </div> : null}
-      <header ref={headingRef} className={styles.header}>
+      <header id="notifications-intro" ref={headingRef} className={styles.header}>
         <div><h1>Notifications</h1><p>The updates that need your attention.</p></div>
         <div className={styles.headerActions}>
           <button type="button" onClick={markAllRead} disabled={enabledNotifications.length === 0 || enabledNotifications.every((notification) => read.has(notification.id)) || savingRead || !readAvailable}>
@@ -149,28 +156,20 @@ export function NotificationsCenter({ notifications, initialReadIds, activityAva
             <span aria-hidden="true"><AccountIcon name={filter === "orders" ? "orders" : "bell"} /></span>
             <h2>{filter === "all" ? "No notifications" : filter === "orders" ? "No order updates" : `No ${filters.find(([key]) => key === filter)?.[1].toLowerCase()} updates`}</h2>
             <p>New verified updates will appear here automatically.</p>
-          </div> : visible.map(notification => <article key={notification.id} className={styles.notification} data-tone={notification.tone} data-read={read.has(notification.id)} data-emphasis={notification.id === "account-email-confirmed" ? "email" : undefined}>
-            <span aria-hidden="true" className={styles.unreadDot} />
-            <div className={styles.copy}>
-              <h2>{notification.title}</h2>
-              <p className={styles.body}>{notification.body}</p>
+          </div> : groups.slice(0, shownGroups).map(group => {
+            const notification = group.notifications[0];
+            return <NotificationStack key={group.key} group={group} read={read} categoryLabel={filters.find(([key]) => key === notification.category)?.[1] ?? ""} onOpen={handleNotificationClick}>
               {notification.crewRequestId ? <div className={styles.crewActions}>
                 <button type="button" disabled={responding} onClick={() => startTransition(async () => { const result = await respondToCrewRequest(notification.crewRequestId!, true); setCrewMessage(result.message); if (result.ok) router.refresh(); })}>Approve</button>
                 <button type="button" disabled={responding} onClick={() => startTransition(async () => { const result = await respondToCrewRequest(notification.crewRequestId!, false); setCrewMessage(result.message); if (result.ok) router.refresh(); })}>Decline</button>
               </div> : null}
-            </div>
-            <div className={styles.visual}>
-              {notification.image ? <Image src={notification.image} alt="" fill sizes="(max-width: 700px) 110px, 190px" className={styles.productImage} /> : <><AccountIcon className={styles.fallbackIcon} name={notification.visualLabel === "Support" ? "chat" : notification.tone === "wallet" ? "wallet" : notification.tone === "crew" ? "crew" : notification.tone === "account" ? "security" : "orders"} /><span>{notification.visualLabel}</span><strong>{notification.visualValue}</strong></>}
-              {notification.image && (notification.visualLabel || notification.visualValue) ? <span className={styles.visualCaption}><small>{notification.visualLabel}</small><strong>{notification.visualValue}</strong></span> : null}
-            </div>
-            <div className={styles.details}><span>{notification.meta}</span><strong>{filters.find(([key]) => key === notification.category)?.[1]}</strong></div>
-            <Link href={notification.href} className={styles.rowAction} onClick={(event) => handleNotificationClick(event, notification)}>{notification.action}<AccountIcon name="arrow" /></Link>
-            <Link href={notification.href} aria-label={`Open ${notification.title}`} className={styles.chevron} onClick={(event) => handleNotificationClick(event, notification)}><AccountIcon name="chevron" /></Link>
-          </article>)}
+            </NotificationStack>;
+          })}
+          {shownGroups < groups.length ? <button type="button" className={styles.showMore} onClick={() => setShownGroups(current => current + groupsPerPage)}>Show more updates ({groups.length - shownGroups} remaining)<AccountIcon name="arrow" /></button> : null}
         </section>
       </div>
       <div id="alert-settings" className={styles.settingsBlock}>
-        <InAppAlertPreferences initialPreferences={initialAlertPreferences} onSaved={(key: NotificationPreferenceKey, enabled: boolean) => setAlertPreferences(current => ({ ...current, [key]: enabled }))} />
+        <InAppAlertPreferences supportEnabled={supportEnabled} initialPreferences={initialAlertPreferences} onSaved={(key: NotificationPreferenceKey, enabled: boolean) => setAlertPreferences(current => ({ ...current, [key]: enabled }))} />
         <Link href="/account/crew?tab=picks#sharing" className={styles.sharingLink}>Sharing preferences <AccountIcon name="arrow" /></Link>
         <h2>Email choices</h2>
         <p>These controls affect email only; the in-app choices above affect this notification list.</p>

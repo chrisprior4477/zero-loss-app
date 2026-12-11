@@ -1,3 +1,6 @@
+import { getNotificationSnapshot } from "@/lib/account/notification-snapshot";
+import { NotificationProvider } from "@/components/notifications/NotificationProvider";
+import { ReturnToUpdates } from "@/components/notifications/HeaderNotifications";
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { SiteFooter } from "@/components/layout/SiteFooter";
@@ -12,6 +15,7 @@ import { MenuLayoutProvider } from "./MenuLayoutProvider";
 import { MenuLayoutTrialBar } from "./MenuLayoutTrialBar";
 import { MobileLogoSizeProvider } from "./MobileLogoSizeProvider";
 import { MobileLogoSizeTrialBar } from "./MobileLogoSizeTrialBar";
+import { isPreviewDataEnvironment } from "@/lib/preview/environment";
 
 type AppShellProps = {
   children: ReactNode;
@@ -19,8 +23,12 @@ type AppShellProps = {
 
 export async function AppShell({ children }: AppShellProps) {
   const account = await getAccountContext();
-  const favorites = account ? await getFavoriteSnapshot(account.userId) : { slugs: [], available: true };
+  const [favorites, notifications] = await Promise.all([
+    account ? getFavoriteSnapshot(account.userId) : Promise.resolve({ slugs: [], available: true }),
+    account ? getNotificationSnapshot() : Promise.resolve(null),
+  ]);
   return (
+    <NotificationProvider key={account?.userId ?? "guest"} initial={notifications} initialPopupStyle={account?.notificationPopupStyle ?? "rounded"} initialSpeed={account?.notificationBannerSpeed ?? 5} initialDisplaySeconds={account?.notificationBannerDisplaySeconds ?? 6} initialEnabled={account?.headerNotificationsEnabled ?? true} initialStyle={account?.notificationBannerStyle ?? "capsule"}>
     <MobileLogoSizeProvider key={account?.userId ?? "guest"} accountId={account?.userId} initialSize={account?.mobileLogoSize ?? 0}>
     <MenuLayoutProvider key={account?.userId ?? "guest"} accountId={account?.userId} initialLayout={account?.menuLayout ?? "classic"} initialTabletLayout={account?.tabletMenuLayout ?? "classic"} initialDesktopLayout={account?.desktopMenuLayout ?? "classic"}>
     <FavoritesProvider initialSlugs={favorites.slugs} isSignedIn={Boolean(account)} available={favorites.available}>
@@ -33,17 +41,19 @@ export async function AppShell({ children }: AppShellProps) {
       </a>
       <SiteHeader />
       <Suspense fallback={null}><SiteBreadcrumbs /></Suspense>
+      <Suspense fallback={null}><ReturnToUpdates /></Suspense>
       <main id="main-content" className="flex-1">
         {children}
       </main>
-      <SiteFooter />
+      <SiteFooter demoSharing={isPreviewDataEnvironment() && account?.wallet?.scope === "demo"} />
       <InstallAppPrompt />
-      <Suspense fallback={null}><PendingEntryNotice /></Suspense>
+      {account ? <Suspense fallback={null}><PendingEntryNotice accountId={account.userId} /></Suspense> : null}
       <MenuLayoutTrialBar />
       <MobileLogoSizeTrialBar />
     </div>
     </FavoritesProvider>
     </MenuLayoutProvider>
     </MobileLogoSizeProvider>
+    </NotificationProvider>
   );
 }

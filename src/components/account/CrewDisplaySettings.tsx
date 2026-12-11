@@ -13,8 +13,11 @@ type Member = { id: string; name: string };
 type Pick = { id: string; title: string; retailer: string; image: string | null };
 type Props = {
   embedded?: boolean;
+  withinAccountSettings?: boolean;
+  section?: "all" | "groups" | "privacy";
   available: boolean;
   initialDiscoverable: boolean;
+  initialDiscovery?: { real: boolean; email: boolean; phone: boolean };
   initialDefaultRule: CrewVisibilityRule;
   initialGroups: CrewVisibilityGroup[];
   initialEntryRules: Record<string, CrewVisibilityRule>;
@@ -52,13 +55,14 @@ function AudienceTargets({ rule, onChange, members, groups, prefix }: {
         ? { ...rule, memberIds: toggleId(rule.memberIds, target.id) }
         : { ...rule, groupIds: toggleId(rule.groupIds, target.id) })} />
       <span>{target.name}</span>
-    </label>) : <p className={styles.emptyTargets}>{rule.audience === "people" ? "Connect with someone in Your Crew first." : "Create a group below first."}</p>}
+    </label>) : <p className={styles.emptyTargets}>{rule.audience === "people" ? "Connect with someone in Your Crew first." : "Create a group in Your Crew first."}</p>}
   </div>;
 }
 
-export function CrewDisplaySettings({ available, initialDiscoverable, initialDefaultRule, initialGroups, initialEntryRules, members, sharedPicks, embedded = false }: Props) {
+export function CrewDisplaySettings({ available, initialDiscoverable, initialDiscovery, initialDefaultRule, initialGroups, initialEntryRules, members, sharedPicks, embedded = false, withinAccountSettings = false, section = "all" }: Props) {
   const router = useRouter();
   const [discoverable, setDiscoverable] = useState(initialDiscoverable);
+  const [discovery, setDiscovery] = useState(initialDiscovery ?? { real: true, email: true, phone: true });
   const [defaultRule, setDefaultRule] = useState<CrewVisibilityRule>(initialDefaultRule);
   const [groups, setGroups] = useState<CrewVisibilityGroup[]>(initialGroups);
   const [entryRules, setEntryRules] = useState<Record<string, CrewVisibilityRule>>(initialEntryRules);
@@ -79,6 +83,7 @@ export function CrewDisplaySettings({ available, initialDiscoverable, initialDef
     groupToReveal.current = null;
   }, [groups]);
 
+  const discoveryFields = <div>{(["display", "real", "email", "phone"] as const).map(key => <label className={styles.discoveryToggle} key={key}><input type="checkbox" disabled={!available || pending} checked={key === "display" ? discoverable : discovery[key]} onChange={e => { if (key === "display") setDiscoverable(e.target.checked); else setDiscovery(current => ({ ...current, [key]: e.target.checked })); setSaved(false); }} /><span><strong>Find me by {({ display: "display name", real: "real name", email: "email address", phone: "phone number" })[key]}</strong><small>{key === "email" || key === "phone" ? "They must enter the full address or number. It is never shown in results." : "Allow matching names in Crew search."}</small></span></label>)}</div>;
   function updateEntryRule(id: string, rule: CrewVisibilityRule | null) {
     setSaved(false);
     setEntryRules((current) => {
@@ -130,7 +135,7 @@ export function CrewDisplaySettings({ available, initialDiscoverable, initialDef
         setGroupMessage("");
         setPersistedGroupIds(current => new Set([...current, group.id]));
         setExpandedGroupId(null);
-        setGroupMessage(`${name} saved to your profile · ${group.memberIds.length} approved members · ${group.contacts?.length ?? 0} saved contacts.`);
+        setGroupMessage(`${name} saved to your profile · ${group.memberIds.length} connected members · ${group.contacts?.length ?? 0} saved contacts.`);
         setGroupMessageError(false);
         router.refresh();
       }
@@ -173,7 +178,7 @@ export function CrewDisplaySettings({ available, initialDiscoverable, initialDef
     const problem = validate();
     if (problem) { setMessage(problem); setSaved(false); return; }
     startTransition(async () => {
-      const result = await saveCrewDisplaySettings({ discoverable, defaultRule, groups, entryRules }).catch(() => ({ ok: false, message: "Couldn’t confirm the save. Your edits are still here; please try again." }));
+      const result = await saveCrewDisplaySettings({ discoverable, discovery, defaultRule, groups, entryRules }).catch(() => ({ ok: false, message: "Couldn’t confirm the save. Your edits are still here; please try again." }));
       setMessage(result.message);
       setSaved(result.ok);
       if (result.ok) {
@@ -183,39 +188,39 @@ export function CrewDisplaySettings({ available, initialDiscoverable, initialDef
     });
   }
 
-  return <div className={embedded ? `${styles.page} ${styles.embedded}` : styles.page}>
+  return <div className={`${styles.page} ${embedded ? styles.embedded : withinAccountSettings ? styles.withinSettings : ""}`}>
     <div className={styles.shell}>
       {!embedded ? <>
-      <nav className={styles.crumbs} aria-label="Breadcrumb"><Link href="/account/crew">Your Crew</Link><span aria-hidden="true">›</span><span>How to display my picks</span></nav>
-      <header className={styles.heading}><span>YOUR CREW · SHARING CONTROLS</span><h1>How to display my picks</h1><p>Decide who can find you, then choose which approved Crew members see each pick.</p></header>
+      {!withinAccountSettings ? <nav className={styles.crumbs} aria-label="Breadcrumb"><Link href="/account/crew">Your Crew</Link><span aria-hidden="true">›</span><span>How to display my picks</span></nav> : null}
+      <header className={styles.heading}><span>YOUR CREW · SHARING CONTROLS</span>{withinAccountSettings ? <h2>How to display my picks</h2> : <h1>How to display my picks</h1>}<p>Decide who can find you, then choose which connected Crew members see each pick.</p></header>
       </> : null}
       {!available ? <p role="alert" className={styles.unavailable}>Sharing settings are temporarily unavailable. Nothing has been changed.</p> : null}
 
-      {!embedded ? <section className={styles.ticket} aria-labelledby="discover-title">
-        <div className={styles.sectionHead}><span className={styles.step}>01</span><div><h2 id="discover-title">Can people find me?</h2><p>This only controls whether your display name appears in Crew search. It never shares your picks or wallet.</p></div></div>
-        <label className={styles.discoveryToggle}><input type="checkbox" checked={discoverable} disabled={!available || pending} onChange={(event) => { setDiscoverable(event.target.checked); setSaved(false); }} /><span><strong>Let other members find my display name in Crew search.</strong><small>Off by default. They still need your approval to join your Crew.</small></span></label>
+      {(!embedded || section === "privacy") && section !== "groups" ? <section className={styles.ticket} aria-labelledby="discover-title">
+        <div className={styles.sectionHead}><span className={styles.step}>01</span><div><h2 id="discover-title">Can people find me?</h2><p>Choose how other members can find you. These are on by default. Search never displays your email or phone number, or shares your picks or wallet.</p></div></div>
+        {discoveryFields}
       </section> : null}
 
-      <section className={styles.ticket} aria-labelledby="default-title">
-        <div className={styles.sectionHead}><span className={styles.step}>02</span><div><h2 id="default-title">Who sees my shared picks by default?</h2><p>This applies to picks you share unless you make a different choice for an individual pick below. Nobody outside your approved Crew can see them.</p></div></div>
+      {section !== "groups" ? <section className={styles.ticket} aria-labelledby="default-title">
+        <div className={styles.sectionHead}><span className={styles.step}>02</span><div><h2 id="default-title">Who sees my shared picks by default?</h2><p>This applies to picks you share unless you make a different choice for an individual pick below. Nobody outside your connected Crew can see them.</p></div></div>
         <div className={styles.audienceGrid} role="radiogroup" aria-label="Default pick audience">
           {(["everyone", "people", "groups"] as const).map((audience) => <label key={audience} className={styles.audienceOption} data-selected={defaultRule.audience === audience}>
             <input type="radio" name="default-audience" checked={defaultRule.audience === audience} onChange={() => { setDefaultRule(withAudience(defaultRule, audience)); setSaved(false); }} />
             <strong>{audienceLabels[audience]}</strong>
-            <small>{audience === "everyone" ? "Every approved Crew connection" : audience === "people" ? "Choose individual connections" : "Use your custom groups"}</small>
+            <small>{audience === "everyone" ? "Every connected Crew connection" : audience === "people" ? "Choose individual connections" : "Use your custom groups"}</small>
           </label>)}
         </div>
         <AudienceTargets rule={defaultRule} onChange={(rule) => { setDefaultRule(rule); setSaved(false); }} members={members} groups={groups} prefix="default" />
-      </section>
+      </section> : null}
 
-      <section id="crew-groups" className={styles.ticket} aria-labelledby="groups-title">
-        <div className={styles.sectionHead}><span className={styles.step}>03</span><div><h2 id="groups-title">Make your own groups</h2><p>Create several groups—Family, Friends, or any name you choose—and decide which approved Crew members belong in each.</p></div></div>
+      {section !== "privacy" ? <section id="crew-groups" className={styles.ticket} aria-labelledby="groups-title">
+        <div className={styles.sectionHead}><span className={styles.step}>03</span><div><h2 id="groups-title">Make your own groups</h2><p>Create several groups—Family, Friends, or any name you choose—and decide which connected Crew members belong in each.</p></div></div>
         <div className={styles.groupArea}>
           <div className={styles.groupListHeading}><strong>Your groups</strong><span>{groups.length} {groups.length === 1 ? "group" : "groups"}</span></div>
           {groups.length ? <div className={styles.groupList}>{groups.map((group) => {
             const expanded = expandedGroupId === group.id;
             return <div id={`crew-group-${group.id}`} key={group.id} className={styles.groupRow}>
-              <div className={styles.groupSummary}><div><strong>{group.name}</strong><small>{group.memberIds.length} approved members · {group.contacts?.length ?? 0} saved contacts{persistedGroupIds.has(group.id) ? "" : " · Not saved yet"}</small></div><button type="button" disabled={pending} aria-expanded={expanded} aria-controls={`crew-group-editor-${group.id}`} onClick={() => setExpandedGroupId(expanded ? null : group.id)}>Add people to group <span aria-hidden="true">{expanded ? "⌃" : "⌄"}</span></button></div>
+              <div className={styles.groupSummary}><div><strong>{group.name}</strong><small>{group.memberIds.length} connected members · {group.contacts?.length ?? 0} saved contacts{persistedGroupIds.has(group.id) ? "" : " · Not saved yet"}</small></div><button type="button" disabled={pending} aria-expanded={expanded} aria-controls={`crew-group-editor-${group.id}`} onClick={() => setExpandedGroupId(expanded ? null : group.id)}>Add people to group <span aria-hidden="true">{expanded ? "⌃" : "⌄"}</span></button></div>
               {expanded ? <div id={`crew-group-editor-${group.id}`} className={styles.groupEditor}>
                 <label className={styles.groupName}>Group name<input value={group.name} maxLength={50} disabled={!available || pending} onChange={(event) => { setGroups((current) => current.map((item) => item.id === group.id ? { ...item, name: event.target.value } : item)); setSaved(false); }} /></label>
                 <div className={styles.memberEditor}>
@@ -224,8 +229,8 @@ export function CrewDisplaySettings({ available, initialDiscoverable, initialDef
                     const member = members.find((item) => item.id === id);
                     return <span className={styles.memberChip} key={id}>{member?.name ?? "Former member"}<button type="button" disabled={!available || pending} onClick={() => { setGroups((current) => current.map((item) => item.id === group.id ? { ...item, memberIds: item.memberIds.filter((value) => value !== id) } : item)); setSaved(false); }} aria-label={`Remove ${member?.name ?? "former member"} from ${group.name}`}>Remove</button></span>;
                   })}</div> : null}
-                  <div className={styles.memberPickerHeading}><strong>Add people</strong><span>Choose approved Crew members.</span></div>
-                  <div className={styles.targets}>{members.length ? members.filter((member) => !group.memberIds.includes(member.id)).map((member) => <button type="button" key={member.id} className={styles.addMember} disabled={!available || pending} onClick={() => { setGroups((current) => current.map((item) => item.id === group.id ? { ...item, memberIds: [...item.memberIds, member.id] } : item)); setSaved(false); }}>+ Add {member.name}</button>) : <span className={styles.emptyTargets}>No approved Crew members yet. Add a contact below to get started.</span>}</div>
+                  <div className={styles.memberPickerHeading}><strong>Add people</strong><span>Choose connected Crew members.</span></div>
+                  <div className={styles.targets}>{members.length ? members.filter((member) => !group.memberIds.includes(member.id)).map((member) => <button type="button" key={member.id} className={styles.addMember} disabled={!available || pending} onClick={() => { setGroups((current) => current.map((item) => item.id === group.id ? { ...item, memberIds: [...item.memberIds, member.id] } : item)); setSaved(false); }}>+ Add {member.name}</button>) : <span className={styles.emptyTargets}>No connected Crew members yet. Add a contact below to get started.</span>}</div>
                 </div>
                 <CrewGroupContacts contacts={group.contacts ?? []} disabled={!available || pending} onChange={contacts => { setGroups(current => current.map(item => item.id === group.id ? { ...item, contacts } : item)); setSaved(false); setEditorMessage(null); }} />
                 <div className={styles.groupActions}><button type="button" className={styles.removeGroup} onClick={() => removeGroup(group)} disabled={!available || pending}>Remove group</button><button type="button" className={styles.saveGroup} onClick={() => saveGroup(group)} disabled={!available || pending}>{pending ? "Saving…" : "Save group"}</button></div>
@@ -236,9 +241,9 @@ export function CrewDisplaySettings({ available, initialDiscoverable, initialDef
           {groupMessage ? <p role={groupMessageError ? "alert" : "status"} className={styles.groupNotice} data-error={groupMessageError}>{groupMessage}</p> : null}
           <div className={styles.addGroup}><label htmlFor="new-crew-group">New group name</label><div><input id="new-crew-group" value={newGroupName} maxLength={50} disabled={!available || pending} placeholder="Family, Friends, or your own name" onChange={(event) => setNewGroupName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addGroup(); } }} /><button type="button" onClick={addGroup} disabled={!available || pending}>+ Create group</button></div></div>
         </div>
-      </section>
+      </section> : null}
 
-      {!embedded ? <section className={styles.ticket} aria-labelledby="picks-title">
+      {(!embedded || section === "privacy") && section !== "groups" ? <section className={styles.ticket} aria-labelledby="picks-title">
         <div className={styles.sectionHead}><span className={styles.step}>04</span><div><h2 id="picks-title">Choose who sees what</h2><p>Each pick can use your default, selected people, or one or more of your groups. Only picks you explicitly share appear here.</p></div></div>
         {sharedPicks.length ? <div className={styles.pickGrid}>{sharedPicks.map((pick) => {
           const rule = entryRules[pick.id];
@@ -254,9 +259,9 @@ export function CrewDisplaySettings({ available, initialDiscoverable, initialDef
         })}</div> : <p className={styles.emptyTargets}>You have no shared picks yet. <Link href="/account/crew?tab=picks#sharing">Choose picks to share</Link> first; they will use the default audience above.</p>}
       </section> : null}
 
-      <section className={styles.ticket} aria-label="Save Crew settings">
-        {embedded ? <label className={styles.inlineDiscovery}><input type="checkbox" checked={discoverable} disabled={!available || pending} onChange={event => { setDiscoverable(event.target.checked); setSaved(false); }} /><span>Let other members find my display name in Crew search.<small>Off by default. This never shares your entries or wallet.</small></span></label> : null}
-        <div className={styles.saveRow}><div><h2>Ready to save?</h2><p>Changes take effect when you save to your profile. Removing someone from your Crew ends their access immediately.</p></div><div className={styles.saveActions}>{!embedded ? <Link href="/account/crew#crew-intro">Back to Your Crew</Link> : null}<button type="button" disabled={!available || pending} onClick={save}>{pending ? "Saving…" : "OK · Save to my profile"}</button></div></div>{message ? <p role={saved ? "status" : "alert"} className={saved ? styles.success : styles.error}>{message}</p> : null}</section>
+      {section !== "groups" ? <section className={styles.ticket} aria-label="Save Crew settings">
+        {embedded && section === "all" ? discoveryFields : null}
+        <div className={styles.saveRow}><div><h2>Ready to save?</h2><p>Changes take effect when you save to your profile. Removing someone from your Crew ends their access immediately.</p></div><div className={styles.saveActions}>{!embedded ? <Link href="/account/crew#crew-intro">Back to Your Crew</Link> : null}<button type="button" disabled={!available || pending} onClick={save}>{pending ? "Saving…" : "OK · Save to my profile"}</button></div></div>{message ? <p role={saved ? "status" : "alert"} className={saved ? styles.success : styles.error}>{message}</p> : null}</section> : null}
     </div>
   </div>;
 }

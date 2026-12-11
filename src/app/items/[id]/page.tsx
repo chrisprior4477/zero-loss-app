@@ -1,3 +1,5 @@
+import { SharedProductControls } from "@/components/product/SharedProductControls";
+import { getSharedProductContext } from "@/lib/sharing/receiving-reader";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -5,7 +7,9 @@ import { DemoParticipationPanel } from "@/components/product/DemoParticipationPa
 import { ResetDemoPoolButton } from "@/components/product/ResetDemoPoolButton";
 import { GiftCardFulfillmentNotice, SignedOutRewardSummary } from "@/components/product/GiftCardFulfillmentNotice";
 import { ProductGallery } from "@/components/product/ProductGallery";
+import { ProductShareButton } from "@/components/product/ProductShareButton";
 import { demoProducts, getDemoProduct } from "@/lib/catalog/demo-products";
+import { buildProductMetadata } from "@/lib/catalog/product-metadata";
 import { getAccountContext } from "@/lib/account/context";
 import { randomUUID } from "node:crypto";
 import { getOfferingAvailability } from "@/lib/catalog/availability-reader";
@@ -15,8 +19,9 @@ import { isPreviewDataEnvironment } from "@/lib/preview/environment";
 import { createClient } from "@/lib/supabase/server";
 import { getEntryRequestHead, type EntryRequestHead } from "@/lib/entries/request-head";
 import { resolvedCatalogSlugs } from "@/lib/catalog/demo-visibility";
+import { resolvedProductDestination } from "@/lib/catalog/resolved-destination";
 
-type PageProps = { params: Promise<{ id: string }>; searchParams: Promise<{ quantity?: string | string[]; from?: string | string[]; funded?: string | string[] }> };
+type PageProps = { params: Promise<{ id: string }>; searchParams: Promise<{ share?: string | string[]; shared?: string | string[]; saveShared?: string | string[]; quantity?: string | string[]; from?: string | string[]; funded?: string | string[] }> };
 
 export function generateStaticParams() {
   return demoProducts.map((product) => ({ id: product.slug }));
@@ -26,7 +31,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { id } = await params;
   const product = getDemoProduct(id);
   if (!product) return {};
-  return { title: product.title, description: product.summary };
+  return buildProductMetadata(product);
 }
 
 export default async function ItemPage({ params, searchParams }: PageProps) {
@@ -38,8 +43,10 @@ export default async function ItemPage({ params, searchParams }: PageProps) {
   const product = getDemoProduct(id);
   if (!product) notFound();
   const [account, availability] = await Promise.all([getAccountContext(), getOfferingAvailability()]);
+  const sharedContext = await getSharedProductContext(product.slug, query.share, Boolean(account));
+  const sharedControls = sharedContext || query.shared === "1" ? <SharedProductControls key={sharedContext?.token ?? product.slug} slug={product.slug} initial={sharedContext} signedIn={Boolean(account)} saveOnReturn={query.saveShared === "1"} /> : null;
   const alreadyResolved = resolvedCatalogSlugs(account?.activity).includes(product.slug);
-  const declinedOutcome = account?.activity.activity.some(item => item.slug === product.slug && item.completionOptionStatus === "declined");
+  const savedResult = resolvedProductDestination(account?.activity, product.slug);
   const requestHead: EntryRequestHead = !alreadyResolved && account?.wallet?.scope === "demo" && isPreviewDataEnvironment()
     ? await getEntryRequestHead(await createClient(), product.slug)
     : { ready: true, requestId: null };
@@ -49,8 +56,8 @@ export default async function ItemPage({ params, searchParams }: PageProps) {
   const participationPanel = alreadyResolved ? (
     <section className="mt-5 rounded-2xl border border-cyan-300/40 bg-[#073665] p-5" role="status">
       <h2 className="text-lg font-extrabold">You already took part in this prize</h2>
-      <p className="mt-2 text-sm leading-6 text-white/75">Your demo outcome is saved. To run this prize again, use Clear All Entries in My Activity.</p>
-      <Link href={declinedOutcome ? "/account/declined-offers" : "/account/entries"} className="mt-4 inline-flex min-h-10 max-w-full items-center justify-center gap-2 rounded-lg bg-cyan-300 px-4 py-2 text-center text-sm font-extrabold leading-5 text-[#00132e]"><span>See if you won or if you have a purchase option</span><span aria-hidden="true">→</span></Link>
+      <p className="mt-2 text-sm leading-6 text-white/75">{savedResult?.description}</p>
+      <Link href={savedResult?.href ?? "/account/entries"} className="mt-4 inline-flex min-h-10 max-w-full items-center justify-center gap-2 rounded-lg bg-cyan-300 px-4 py-2 text-center text-sm font-extrabold leading-5 text-[#00132e]"><span>{savedResult?.label ?? "View your saved result"}</span><span aria-hidden="true">→</span></Link>
     </section>
   ) : (
     <DemoParticipationPanel key={`${product.slug}:${requestedQuantity}`} productSlug={product.slug} requestKey={randomUUID()} requestHead={requestHead} productTitle={product.title} retailer={product.retailer} productValue={product.value} entryPrice={entryPrice} sold={current?.sold ?? product.sold} capacity={current?.capacity ?? product.capacity} initialQuantity={requestedQuantity} availabilityConfirmed={Boolean(current)} balanceLabel={account?.balanceLabel ?? "Sign in to view"} balanceCents={account?.wallet?.balanceCents ?? null} isDemoWallet={account?.wallet?.scope === "demo"} isPreviewExperience={isPreviewDataEnvironment()} isSignedIn={Boolean(account)} highlightAfterFunding={query.funded === "1"} extraEntryExplainerAcknowledged={account?.extraEntryExplainerAcknowledged ?? false} signedOutCompact={!account} />
@@ -98,19 +105,22 @@ export default async function ItemPage({ params, searchParams }: PageProps) {
 
         {account ? <div className="mt-3 flex flex-col gap-4 sm:mt-6 sm:gap-8 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(360px,.85fr)] lg:items-start">
           <div className="contents lg:block">
-            <ProductGallery gallery={product.gallery} title={product.title} slug={product.slug} />
+            {sharedControls}
+          <ProductGallery gallery={product.gallery} title={product.title} slug={product.slug} />
             <div className="order-3 lg:mt-8">{productDetails}</div>
           </div>
 
           <div className="order-2 lg:sticky lg:top-32 lg:order-none">
             <p className="text-xs font-bold uppercase tracking-[0.16em] text-cyan-300">{product.category}</p>
             <h1 className="mt-2 text-3xl font-extrabold leading-tight sm:text-4xl">{product.title}</h1>
+            <ProductShareButton product={{ slug: product.slug, title: product.title, image: product.gallery[0]?.src, retailer: product.retailer, value: product.value }} />
             <GiftCardFulfillmentNotice productTitle={product.title} retailer={product.retailer} value={product.value} isGiftCardOffering={isGiftCardOffering} />
             {participationPanel}
             {!alreadyResolved ? <div className="mt-4">{freeEntryDetails}</div> : null}
             {isPreviewDataEnvironment() && account.wallet?.scope === "demo" && current?.remaining === 0 && !current.repeatableScenario ? <ResetDemoPoolButton slug={product.slug} /> : null}
           </div>
         </div> : <div className="mt-3 grid min-w-0 gap-4 sm:mt-6 sm:gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,.95fr)] lg:items-start lg:gap-8">
+          {sharedControls}
           <ProductGallery gallery={product.gallery} title={product.title} slug={product.slug} signedOutCompact />
           <div className="min-w-0 space-y-3">
             <div>

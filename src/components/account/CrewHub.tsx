@@ -1,28 +1,30 @@
 "use client";
+import Link from "next/link";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import {
-  getCrewSharedPicks, removeCrewConnection, requestCrewInvitationFromLink, respondToCrewRequest, setEntryCrewSharing,
+  getCrewSharedPicks, setCrewShareBack, removeCrewConnection, requestCrewInvitationFromLink, respondToCrewRequest, setEntryCrewSharing,
 } from "@/lib/crew/actions";
 import type { CrewInvitation, CrewMember, OwnCrewEntry, SharedCrewPick } from "@/app/account/crew/page";
-import { CrewPeopleCarousel } from "./CrewPeopleCarousel";
+import { CrewConnectedGallery, CrewSharePicker } from "./CrewConnectedGallery";
+import { CrewInlineFinder } from "./CrewInlineFinder";
+import connectedStyles from "./crew-connected.module.css";
 import { CrewLandingScroll } from "./CrewLandingScroll";
-import crewStyles from "./crew-people.module.css";
-import styles from "./crew-dashboard.module.css";
-import { CrewSearchPanel } from "./CrewSearchDialog";
-import { SharedPicksConcept } from "@/components/home/SharedPicksConcept";
-import { initializeSampleCrewPreview, removeSampleCrewPreview, useSampleCrewPreviews, type SampleCrewName } from "@/lib/crew/sample-preview";
 import { StatusTicket } from "./StatusTicket";
 import stripStyles from "./account-status-strip.module.css";
+import styles from "./crew-dashboard.module.css";
+import firstStyles from "./crew-people-first.module.css";
+
+import { samplePicks } from "@/components/home/SharedPicksConcept";
+import { initializeSampleCrewPreview, removeSampleCrewPreview, useSampleCrewPreviews, type SampleCrewName } from "@/lib/crew/sample-preview";
 import { readyWalletRewards, walletHistoryHref, walletRewardHref, type AccountActivity } from "@/lib/account/activity";
 import { accountRoutes } from "@/lib/account/navigation";
 import { CrewDisplaySettings } from "./CrewDisplaySettings";
 import { defaultCrewVisibilityRule, type crewVisibilitySnapshot } from "@/lib/crew/visibility";
 
-type Tab = "crew" | "requests" | "picks";
+type Tab = "crew" | "requests" | "picks" | "groups" | "privacy" | "add";
 type Props = {
   visibility?: ReturnType<typeof crewVisibilitySnapshot>;
   visibilityAvailable?: boolean;
@@ -30,6 +32,7 @@ type Props = {
   invitations: CrewInvitation[];
   members: CrewMember[];
   discoverable: boolean;
+  discovery?: { real: boolean; email: boolean; phone: boolean };
   entries: OwnCrewEntry[];
   selectedMemberId: string | null;
   selectedPicks: SharedCrewPick[];
@@ -45,9 +48,12 @@ const subscribeToOrigin = () => () => {};
 const getBrowserOrigin = () => window.location.origin;
 const getServerOrigin = () => "";
 
-export function CrewHub({ currentUserId, invitations, members, discoverable, entries, selectedMemberId, selectedPicks, available, initialTab, overview, ownInviteToken = null, incomingInviteToken = null, visibility, visibilityAvailable = true }: Props) {
+export function CrewHub({ currentUserId, invitations, members, discoverable, discovery, entries, selectedMemberId, selectedPicks, available, initialTab, overview, ownInviteToken = null, incomingInviteToken = null, visibility, visibilityAvailable = true }: Props) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [tab, setTab] = useState<Tab>(initialTab === "add" ? "crew" : initialTab);
+  const [finding, setFinding] = useState(initialTab === "add");
+  const [moreOpen, setMoreOpen] = useState(initialTab === "picks" || initialTab === "privacy");
+  const [sharing, setSharing] = useState(false);
   const [message, setMessage] = useState("");
   const [samplePerson, setSamplePerson] = useState<SampleCrewName | null>(null);
   const [openMemberId, setOpenMemberId] = useState<string | null>(selectedMemberId);
@@ -59,9 +65,6 @@ export function CrewHub({ currentUserId, invitations, members, discoverable, ent
   const [copyMessage, setCopyMessage] = useState("");
   const [incomingRequestSent, setIncomingRequestSent] = useState(false);
   const pickRequest = useRef(0);
-  const crewRailRef = useRef<HTMLDivElement>(null);
-  const selectedPersonRef = useRef<HTMLDivElement>(null);
-  const activityPanelRef = useRef<HTMLElement>(null);
   const initialSampleSelected = useRef(false);
   const [pending, startTransition] = useTransition();
   const samples = useSampleCrewPreviews();
@@ -83,7 +86,7 @@ export function CrewHub({ currentUserId, invitations, members, discoverable, ent
 
   function run(action: () => Promise<{ ok: boolean; message: string }>) {
     startTransition(async () => {
-      const result = await action();
+      const result = await action().catch(() => ({ ok: false, message: "We couldn’t confirm that change. Please refresh to check your saved Crew before trying again." }));
       setMessage(result.message);
       if (result.ok) router.refresh();
     });
@@ -95,17 +98,24 @@ export function CrewHub({ currentUserId, invitations, members, discoverable, ent
   }
 
   function focusCrewSearch() {
-    const section = document.getElementById("crew-search");
-    section?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
-    document.getElementById("crew-search-name")?.focus({ preventScroll: true });
+    setFinding(current => !current);
   }
+
+  function openCrewSearch() {
+    setFinding(true);
+    requestAnimationFrame(() => document.getElementById("crew-query")?.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+  }
+
+  useEffect(() => {
+    if (finding) document.getElementById("crew-query")?.focus({ preventScroll: true });
+  }, [finding]);
 
   async function copyInviteLink() {
     if (!ownInviteToken) { setCopyMessage("Invite links are unavailable right now. Use name, email, or verified phone below."); return; }
     const url = inviteUrl || `${window.location.origin}/account/crew?invite=${ownInviteToken}`;
     try {
       await navigator.clipboard.writeText(url);
-      setCopyMessage("Invite link copied. Anyone who opens it can request to join; you still approve the request.");
+      setCopyMessage("Invite link copied. Anyone who opens it can join your Crew and leave at any time.");
     } catch {
       setCopyMessage("Copy was blocked by your browser. Select the link above and copy it manually.");
     }
@@ -114,7 +124,7 @@ export function CrewHub({ currentUserId, invitations, members, discoverable, ent
   function requestFromInviteLink() {
     if (!incomingInviteToken) return;
     startTransition(async () => {
-      const result = await requestCrewInvitationFromLink(incomingInviteToken);
+      const result = await requestCrewInvitationFromLink(incomingInviteToken).catch(() => ({ ok: false, message: "We couldn’t confirm the request. Please try again." }));
       setMessage(result.message);
       if (result.ok) { setIncomingRequestSent(true); router.refresh(); }
     });
@@ -124,20 +134,21 @@ export function CrewHub({ currentUserId, invitations, members, discoverable, ent
     pickRequest.current += 1;
     setOpenMemberId(null);
     setMemberPicksLoading(false);
-    setSamplePerson((current) => current === name ? null : name);
+    setSamplePerson(name);
+    setMemberPicksError(false);
   }
 
-  function selectMember(id: string) {
+  function selectMember(id: string, retry = false) {
+    if (openMemberId === id && !retry) return;
     pickRequest.current += 1;
     const request = pickRequest.current;
     setSamplePerson(null);
-    if (openMemberId === id) { setOpenMemberId(null); setMemberPicksLoading(false); return; }
     setOpenMemberId(id);
     setMemberPicks([]);
     setMemberPicksError(false);
     setMemberPicksLoading(true);
     startTransition(async () => {
-      const result = await getCrewSharedPicks(id);
+      const result = await getCrewSharedPicks(id).catch(() => ({ ok: false, picks: [] }));
       if (pickRequest.current !== request) return;
       setMemberPicks(result.picks);
       setMemberPicksError(!result.ok);
@@ -159,48 +170,55 @@ export function CrewHub({ currentUserId, invitations, members, discoverable, ent
         <StatusTicket variant="option" size="top" label="Purchase Options" value={optionsCount === null || optionsCount === undefined ? "Unavailable" : String(optionsCount)} action="Continue with Purchase" href={accountRoutes.purchaseOptions} />
       </div> : null}
     <CrewLandingScroll enabled={initialTab === "crew" && !selectedMemberId && !incomingInviteToken} />
-    <header id="crew-intro" className={styles.pageHeading}>
-        <div><h1>Your Crew</h1><p>The people you brought with you.</p></div>
-        <div className={styles.counts}><span>{connected.length} connected</span>{samples.length ? <span>{samples.length} sample previews</span> : null}</div>
+    <header id="crew-intro" className={connectedStyles.heading}>
+        <div><h1>Your Crew</h1><p>The people you brought with you.</p><p><span>{connected.length} connected</span>{samples.length ? <span>{samples.length} sample previews</span> : null}</p></div>
+        <button type="button" aria-expanded={finding} onClick={focusCrewSearch}>Add people</button>
       </header>
 
-      {incomingInviteToken ? <section className={styles.incomingInvite} aria-label="Crew invite request"><div><strong>Someone invited you to connect</strong><p>Send a request from your account. They’ll approve it before either of you can see shared picks.</p></div><button type="button" disabled={pending || incomingRequestSent} onClick={requestFromInviteLink}>{incomingRequestSent ? "Request sent" : "Request to join"}</button></section> : null}
+      {finding ? <div>
+        <CrewInlineFinder available={available} onSample={name => { selectSample(name); setTab("crew"); setFinding(false); }} onClose={() => setFinding(false)} />
+        <details className={connectedStyles.inviteLink}><summary>Invite with your personal link</summary><p>They can join your Crew and leave whenever they like.</p><input aria-label="Your Crew invite link" value={inviteUrl} placeholder={ownInviteToken ? "Preparing invite link…" : "Invite link unavailable"} readOnly onFocus={event => event.currentTarget.select()} /><button type="button" onClick={() => void copyInviteLink()} disabled={!ownInviteToken}>Copy invite link</button>{copyMessage ? <p role="status">{copyMessage}</p> : null}</details>
+      </div> : null}
+
+      {incomingInviteToken ? <section className={styles.incomingInvite} aria-label="Crew invite request"><div><strong>Someone invited you to connect</strong><p>Join to receive their shared finds. Your own picks stay private until you choose to share back, and you can leave at any time.</p></div><button type="button" disabled={pending || incomingRequestSent} onClick={requestFromInviteLink}>{incomingRequestSent ? "Joined" : "Join Crew"}</button></section> : null}
 
       {!available ? <p role="alert" className="mt-5 rounded-xl border border-amber-400/45 bg-amber-500/10 p-4 text-sm">Crew sharing is temporarily unavailable. No picks were exposed or changed.</p> : null}
       {message ? <p role="status" className="mt-5 rounded-xl border border-cyan-300/45 bg-[#0c3657] p-4 text-sm">{message}</p> : null}
 
-      <div className={styles.tabs} role="tablist" aria-label="Your Crew sections">
-        {([["crew", "Your Crew"], ["requests", `Requests${received.length ? ` (${received.length})` : ""}`], ["picks", "My shared picks"]] as const).map(([key, label]) =>
-          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}>{label}</button>) }
-        <Link href="/account/crew/display" role="tab" aria-selected="false">How to display my picks</Link>
-      </div>
-
-      {tab === "crew" ? <section className={styles.crewSection} aria-label="Approved Crew">
-        <div className={crewStyles.outlineStage}>
-          <CrewPeopleCarousel railRef={crewRailRef} selectedRef={selectedPersonRef} people={people} samples={samples} selectedKey={activeKey} onAdd={focusCrewSearch} onRemove={(id) => run(() => removeCrewConnection(id))} onSampleRemove={(name) => { removeSampleCrewPreview(name); if (samplePerson === name) setSamplePerson(null); }} onSamplePicks={selectSample} onMemberPicks={selectMember} pending={pending}>
-              {samplePerson ? <SharedPicksConcept key={samplePerson} person={samplePerson} onClose={() => setSamplePerson(null)} compact connectedOutline accountMode panelRef={activityPanelRef} /> : null}
-              {activeMember ? <div id="shared-picks">
-                {memberPicksError ? <section ref={activityPanelRef} className={crewStyles.activityError}><p role="alert">We couldn’t load this Crew member’s activity. Please try again.</p></section> :
-                  <SharedPicksConcept key={activeMember.memberId} person={activeMember.name} avatarUrl={activeMember.avatarUrl} loading={memberPicksLoading} picks={memberPicks.map((pick) => ({ title: pick.title, retailer: pick.retailer, image: pick.image, slug: pick.offeringSlug, note: `${pick.shareKind === "win" ? "Shared win update" : "Shared"} ${formatDate(pick.sharedAt)}` }))} onClose={() => setOpenMemberId(null)} compact connectedOutline accountMode panelRef={activityPanelRef} />}
-              </div> : null}
-              {!samplePerson && !activeMember ? <section className={styles.activityPlaceholder} aria-label="Crew member activity"><span>YOUR CREW · SHARED ACTIVITY</span><h2>Choose someone to explore</h2><p>Select a person above to see the picks they’ve chosen to share.</p></section> : null}
-          </CrewPeopleCarousel>
-            <aside className={styles.sidebar} aria-label="Crew tools">
-              <section className={styles.sideTicket}><Image src="/account/drawer/your-crew-exact-324x180.png" alt="" width={112} height={62} className={styles.inviteArt} /><span className={styles.sideEyebrow}>GROW YOUR CREW</span><h2>Invite someone</h2><p>Share your personal link with someone who isn’t in your Crew. They can request to join, and you approve before sharing begins.</p><input className={styles.inviteUrl} aria-label="Your Crew invite link" value={inviteUrl} placeholder={ownInviteToken ? "Preparing invite link…" : "Invite link unavailable"} readOnly onFocus={(event) => event.currentTarget.select()} /><div className={styles.inviteActions}><button type="button" onClick={() => void copyInviteLink()} disabled={!ownInviteToken}>Copy invite link</button><button type="button" onClick={focusCrewSearch}>Search or send request <span aria-hidden="true">→</span></button></div>{copyMessage ? <p className={styles.copyMessage} role="status">{copyMessage}</p> : null}</section>
-            </aside>
+      <nav className={connectedStyles.navigation} aria-label="Your Crew sections">
+        <div className={connectedStyles.mainButtons}>
+          <button type="button" aria-pressed={tab === "crew"} onClick={() => setTab("crew")}>Your People</button>
+          <button type="button" aria-pressed={tab === "groups"} onClick={() => setTab("groups")}>Groups</button>
+          <Link href="/account/favorites?tab=shared">Shared with You</Link>
         </div>
-        <CrewSearchPanel onSamplePicks={selectSample} disabled={!available} />
-        <CrewDisplaySettings embedded available={available && visibilityAvailable} initialDiscoverable={discoverable} initialDefaultRule={visibility?.defaultRule ?? defaultCrewVisibilityRule} initialGroups={visibility?.groups ?? []} initialEntryRules={visibility?.entryRules ?? {}} members={members.map(member => ({ id: member.memberId, name: member.name }))} sharedPicks={[]} />
-      </section> : null}
+        <button type="button" className={connectedStyles.moreButton} aria-expanded={moreOpen} onClick={() => setMoreOpen(open => !open)}>More <span aria-hidden="true">{moreOpen ? "⌃" : "⌄"}</span></button>
+        {moreOpen ? <div className={connectedStyles.moreOptions}><button type="button" aria-pressed={tab === "picks"} onClick={() => setTab("picks")}>My Shared Picks</button><button type="button" aria-pressed={tab === "privacy"} onClick={() => setTab("privacy")}>Privacy Settings</button></div> : null}
+      </nav>
+      {tab === "crew" ? <>
+        <CrewConnectedGallery people={people} samples={samples} selectedKey={activeKey}
+          picks={memberPicks.map(pick => ({ title: pick.title, retailer: pick.retailer, image: pick.image, slug: pick.offeringSlug, note: `${pick.shareKind === "win" ? "Shared win" : "Shared"} ${formatDate(pick.sharedAt)}` }))}
+          loading={Boolean(activeMember) && memberPicksLoading} error={Boolean(activeMember) && memberPicksError} pending={pending}
+          onMember={selectMember} onSample={selectSample} onRetry={() => { if (activeMember) selectMember(activeMember.memberId, true); }}
+          onShareBack={(id, enabled) => run(() => setCrewShareBack(id, enabled))} onRemove={id => run(() => removeCrewConnection(id))} onSampleRemove={name => { removeSampleCrewPreview(name); if (samplePerson === name) setSamplePerson(samples.find(other => other !== name) ?? null); }}
+          onShare={() => setSharing(true)} onAdd={openCrewSearch} />
+        <section className={connectedStyles.inviteStrip}><div><h2>Good finds are better shared.</h2><p>Bring someone along. Give them a reason to come back.</p></div><button type="button" onClick={openCrewSearch}>Add people +</button></section>
+      </> : null}
+      {sharing ? <CrewSharePicker products={[...new Map([...memberPicks.map(pick => ({ ...pick, slug: pick.offeringSlug })), ...Object.values(samplePicks).flat()].map(pick => [pick.slug, pick])).values()]} onClose={() => setSharing(false)} /> : null}
+
+      <div className={firstStyles.content} hidden={tab !== "groups" && tab !== "privacy"}>
+        <CrewDisplaySettings embedded section={tab === "groups" ? "groups" : "privacy"} available={available && visibilityAvailable} initialDiscoverable={discoverable} initialDiscovery={discovery} initialDefaultRule={visibility?.defaultRule ?? defaultCrewVisibilityRule} initialGroups={visibility?.groups ?? []} initialEntryRules={visibility?.entryRules ?? {}} members={members.map(member => ({ id: member.memberId, name: member.name }))} sharedPicks={entries.filter(entry => entry.shared)} />
+      </div>
 
       {tab === "requests" ? <section className={styles.utilityGrid}>
         <div className={styles.utilityPanel}><h2>Requests for you</h2>{received.length ? <div className={styles.utilityList}>{received.map((item) => <article key={item.id} id={`crew-request-${item.id}`} className={styles.utilityItem}><strong>{item.requester_name} wants to join your Crew</strong><p>Requested {formatDate(item.created_at)}. Accepting does not share your existing picks.</p><div className={styles.utilityActions}><button type="button" disabled={pending} onClick={() => run(() => respondToCrewRequest(item.id, true))} className={styles.approveButton}>Approve</button><button type="button" disabled={pending} onClick={() => run(() => respondToCrewRequest(item.id, false))} className={styles.secondaryButton}>Decline</button></div></article>)}</div> : <p className={styles.emptyUtility}>No requests waiting for approval.</p>}</div>
         <div className={styles.utilityPanel}><h2>Requests you sent</h2>{sent.length ? <div className={styles.utilityList}>{sent.map((item) => <article key={item.id} className={styles.utilityItem}><strong>{item.recipient_name}</strong><p>Waiting for approval since {formatDate(item.created_at)}.</p><button type="button" disabled={pending} onClick={() => run(() => removeCrewConnection(item.id))} className={styles.cancelButton}>Cancel request</button></article>)}</div> : <p className={styles.emptyUtility}>No outgoing requests.</p>}</div>
       </section> : null}
 
-      {tab === "picks" ? <section className={styles.utilityPanelWide} id="sharing"><h2>Choose what your Crew can see</h2><p className={styles.utilityIntro}>Sharing is off by default. You can change each entry here at any time. Turning sharing off removes it immediately from approved Crew views; it does not retract your entry or change your purchase options.</p>
+      {tab === "picks" ? <section className={styles.utilityPanelWide} id="sharing"><h2>Choose what your Crew can see</h2><p className={styles.utilityIntro}>Sharing is off by default. You can change each entry here at any time. Turning sharing off removes it immediately from Crew views; it does not retract your entry or change your purchase options.</p>
+        <button type="button" className={firstStyles.privacyLink} onClick={() => setTab("privacy")}>How to display my picks · choose who sees them</button>
         {entries.length ? <div className={styles.shareGrid}>{entries.map((entry) => <article key={entry.id} className={styles.shareItem}>{entry.image ? <div className={styles.shareImage}><Image src={entry.image} alt="" fill sizes="80px" className="object-contain p-1" /></div> : null}<div className={styles.shareDetails}><strong>{entry.title}</strong><small>{entry.retailer} · {formatDate(entry.createdAt)}</small><button type="button" disabled={pending || !available} onClick={() => run(() => setEntryCrewSharing(entry.id, !entry.shared))} aria-pressed={entry.shared} className={entry.shared ? styles.sharedToggle : styles.privateToggle}>{entry.shared ? "Shared with Crew · turn off" : "Private · share with Crew"}</button></div></article>)}</div> : <p className={styles.emptyUtility}>You don’t have entries to share yet.</p>}
       </section> : null}
+      <p className={firstStyles.footer}>Your entries stay private unless you choose to share them. Your wallet and payment details are never shared with Crew.</p>
     </div>
   </main>;
 }

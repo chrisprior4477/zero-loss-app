@@ -1,12 +1,17 @@
 "use client";
+
+import popupStyles from "@/components/layout/responsive-popup.module.css";
 import { useActionState, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { completeDemoFunding, deleteDemoPaymentMethod, reconcileDemoFunding, saveDemoPaymentMethod } from "@/lib/payments/actions";
 import type { DemoFundingRequest } from "@/lib/payments/demo-provider";
 import { isFundingAmount } from "@/lib/payments/provider";
+import { parseFundingDollars } from "@/lib/payments/funding-amount";
 import { formatUsdFromCents } from "@/lib/wallet/money";
-import { DEMO_CARD_FIXTURES, DEMO_CARD_TOKEN, demoCardFixture, type DemoCard, type DemoCardToken } from "@/lib/payments/demo-card";
+import { DEMO_CARD_FIXTURES, DEMO_CARD_TOKEN, demoCardFixture, type DemoCard, type DemoCardToken, type DemoCardArtwork } from "@/lib/payments/demo-card";
+import { DemoFundingCard } from "./DemoFundingCard";
+import { MobileCardCamera } from "./MobileCardCamera";
 import styles from "./wallet-overview.module.css";
 import { DemoHistoryClearButton } from "./DemoHistoryClearButton";
 import { fundedProductEntryHref } from "@/lib/entries/return-intent";
@@ -35,6 +40,26 @@ function FundingAttempt({ requestKey, blocked, onNew, onSuccess, onStart, storag
   const [cardMessage, setCardMessage] = useState("");
   const [deleteToken, setDeleteToken] = useState<DemoCardToken | null>(null);
   const [deletingCard, setDeletingCard] = useState(false);
+  const [artwork, setArtwork] = useState<Partial<Record<DemoCardToken, DemoCardArtwork>>>(() => Object.fromEntries(cards.filter(card => card.artwork).map(card => [card.token, card.artwork])));
+  const revealCard = useRef<DemoCardToken | null>(null);
+  const nextCard = DEMO_CARD_FIXTURES.find(card => !visibleTokens.includes(card.token));
+  function addCard(token = nextCard?.token, sampleArtwork?: DemoCardArtwork) {
+    if (!token || locked || cardUnavailable) return;
+    revealCard.current = token;
+    setVisibleTokens(current => current.includes(token) ? [...current] : [...current, token]);
+    setSelectedToken(token);
+    if (sampleArtwork) setArtwork(current => ({ ...current, [token]: sampleArtwork }));
+    setCardMessage(sampleArtwork ? "Sample artwork ready. Save this card to keep it in your account." : "");
+  }
+  useLayoutEffect(() => {
+    if (!revealCard.current) return;
+    const card = document.getElementById(`sample-payment-${revealCard.current}`);
+    revealCard.current = null;
+    if (!card) return;
+    const header = document.querySelector("header.sticky")?.getBoundingClientRect().bottom ?? 0;
+    card.focus({ preventScroll: true });
+    window.scrollTo({ top: Math.max(0, window.scrollY + card.getBoundingClientRect().top - header - 12), behavior: "auto" });
+  }, [visibleTokens]);
   const deleteDialog = useRef<HTMLDialogElement>(null);
   const makeDefault = initialDefault ?? (selectedToken !== null && selectedToken === defaultToken);
   const confirmation = useRef<HTMLDialogElement>(null);
@@ -82,6 +107,7 @@ function FundingAttempt({ requestKey, blocked, onNew, onSuccess, onStart, storag
     const data = new FormData();
     data.set("paymentMethod", token);
     data.set("makeDefault", String(asDefault));
+    if (artwork[token]) data.set("artwork", JSON.stringify(artwork[token]));
     try {
       const result = await saveDemoPaymentMethod({ status: "idle" }, data);
       setCardMessage(result.status === "idle" ? "The sample card was not saved." : result.message);
@@ -89,7 +115,7 @@ function FundingAttempt({ requestKey, blocked, onNew, onSuccess, onStart, storag
         const fixture = demoCardFixture(token)!;
         const effectiveDefault = asDefault;
         setCards(previous => [...previous.filter(card => card.token !== token).map(card => ({ ...card, isDefault: effectiveDefault ? false : card.isDefault })),
-          { token, lastFour: fixture.lastFour, isDefault: effectiveDefault }]);
+          { token, lastFour: fixture.lastFour, isDefault: effectiveDefault, ...(artwork[token] ? { artwork: artwork[token] } : {}) }]);
         if (effectiveDefault) setDefaultToken(token);
         else if (defaultToken === token) setDefaultToken(null);
       }
@@ -124,42 +150,35 @@ function FundingAttempt({ requestKey, blocked, onNew, onSuccess, onStart, storag
     {continueTo ? <input type="hidden" name="returnTo" value={continueTo.href} /> : null}
     {!recoveryOnly ? <section id="add-card" aria-label="Add Credit Card" className={styles.demoCardsPanel}>
       <div className={styles.demoCardsHeading}><div><h3>Add a card</h3><p>Choose a supplied sample card. No real card details are accepted.</p></div>
-        <button type="button" disabled={locked || cardUnavailable || visibleTokens.length === DEMO_CARD_FIXTURES.length} onClick={() => {
-          const next = DEMO_CARD_FIXTURES.find(card => !visibleTokens.includes(card.token));
-          if (next) {
-            setVisibleTokens(current => [...current, next.token]);
-            setSelectedToken(current => current ?? next.token);
-          }
-        }}>+ Add another card</button></div>
+        <div className={styles.addCardActions}><button type="button" disabled={locked || cardUnavailable || !nextCard} onClick={() => addCard()}>+ Add another card</button><MobileCardCamera token={nextCard?.token ?? selectedToken ?? DEMO_CARD_TOKEN} disabled={locked || cardUnavailable} onUse={colors => addCard(nextCard?.token ?? selectedToken ?? DEMO_CARD_TOKEN, colors)} /></div></div>
       <div className={styles.demoCardsGrid}>{visibleTokens.map(token => {
-        const fixture = demoCardFixture(token)!;
         const saved = cards.some(card => card.token === token);
-        return <article key={token} className={styles.demoCard} data-selected={selectedToken === token}>
-          <div className={styles.demoCardTop}><strong>Test card •••• {fixture.lastFour}</strong><span>{saved ? "SAVED" : "NEW SAMPLE"}</span></div>
-          <p className={styles.demoCardNumber}>{fixture.number}</p>
-          <p className={styles.demoCardMeta}>Expires {fixture.expiry} · Sample security code {fixture.code}</p>
+        const artChanged = saved && JSON.stringify(artwork[token]) !== JSON.stringify(cards.find(card => card.token === token)?.artwork);
+        return <DemoFundingCard key={token} token={token} selected={selectedToken === token} saved={saved} artwork={artwork[token]} actions={<>
+          {!saved || artChanged ? <button type="button" className={styles.saveSampleCard} disabled={locked || cardUnavailable || savingCard !== null} onClick={() => void persistCard(token, defaultToken === token)}>{savingCard === token ? "Saving…" : artChanged ? "Save artwork" : "Save this card"}</button> : null}
+          {saved ? <button type="button" className={styles.deleteSampleCard} disabled={locked || cardUnavailable || deletingCard} onClick={() => { setCardMessage(""); setDeleteToken(token); }}>Delete Card</button> : null}
+        </>}>
           <label className={styles.cardChoice}><input type="radio" name="cardChoice" checked={selectedToken === token} onChange={() => setSelectedToken(token)} disabled={locked || cardUnavailable} />Use for this deposit</label>
           <label className={styles.cardChoice}><input type="checkbox" checked={defaultToken === token} onChange={() => {
             if (defaultToken === token) { if (saved) void persistCard(token, false); else setDefaultToken(null); }
             else { if (saved) void persistCard(token, true); else setDefaultToken(token); }
           }} disabled={locked || cardUnavailable || savingCard !== null} />Use as my default payment method</label>
-          {!saved ? <button type="button" className={styles.saveSampleCard} disabled={locked || cardUnavailable || savingCard !== null} onClick={() => void persistCard(token, defaultToken === token)}>{savingCard === token ? "Saving…" : "Save this card"}</button> : null}
-          {saved ? <button type="button" className={styles.deleteSampleCard} disabled={locked || cardUnavailable || deletingCard} onClick={() => { setCardMessage(""); setDeleteToken(token); }}>Delete Card</button> : null}
-        </article>;
+        </DemoFundingCard>;
       })}</div>
       {visibleTokens.length === 0 ? <p className={styles.cardMessage}>No card selected. Add a sample card above to continue.</p> : null}
       {cardMessage ? <p role="status" className={styles.cardMessage}>{cardMessage}</p> : null}
       {cardUnavailable ? <p role="alert" className={styles.cardMessage}>Your saved payment methods couldn’t be loaded. Refresh before adding funds.</p> : null}
       <p className={styles.cardMessage}>Only safe sample-card references are saved. You’ll confirm each deposit separately.</p>
     </section> : null}
-    {deleteToken ? <dialog ref={deleteDialog} aria-labelledby="delete-demo-card-title" onCancel={event => { event.preventDefault(); if (!deletingCard) closeDeleteDialog(); }} className={styles.deleteCardDialog}>
+    {deleteToken ? <dialog ref={deleteDialog} aria-labelledby="delete-demo-card-title" onCancel={event => { event.preventDefault(); if (!deletingCard) closeDeleteDialog(); }} className={`${styles.deleteCardDialog} ${popupStyles.dialog}`}>
       <h2 id="delete-demo-card-title">Delete this card?</h2>
       <p>Remove test card •••• {demoCardFixture(deleteToken)?.lastFour} from your saved cards? Past deposits and wallet history will stay as they are.</p>
       {cardMessage ? <p role="alert">{cardMessage}</p> : null}
       <div className={styles.deleteCardActions}><button type="button" disabled={deletingCard} onClick={closeDeleteDialog}>Keep Card</button><button type="button" disabled={deletingCard} onClick={() => void confirmDeleteCard()}>{deletingCard ? "Removing…" : "Delete Card"}</button></div>
     </dialog> : null}
     <div id="add-funds" className={styles.fundingAmountSection}>
-      {!recoveryOnly ? <a href="#add-card" className={styles.addCardShortcut}>Add Card</a> : null}
+      {continueTo?.label === "Back to purchase option" ? <p className="mb-3 text-sm font-bold text-[#153354]">Add funds to complete your purchase. You’ll return to the same purchase option to confirm it.</p> : null}
+      {!recoveryOnly ? <div className={styles.addCardActions}><button type="button" className={styles.addCardShortcut} disabled={locked || cardUnavailable || !nextCard} onClick={() => addCard()}>Add Card</button><MobileCardCamera token={nextCard?.token ?? selectedToken ?? DEMO_CARD_TOKEN} disabled={locked || cardUnavailable} onUse={colors => addCard(nextCard?.token ?? selectedToken ?? DEMO_CARD_TOKEN, colors)} /></div> : null}
       <div className={styles.fundingAmounts}>
       <label className={styles.fundingAmountLabel} htmlFor="demo-funding-amount">Amount (USD)
         <select id="demo-funding-amount" value={selectedPreset} onChange={event => { setAmount(event.target.value); setCustomAmount(""); }} disabled={locked} className={styles.fundingAmountControl}>
@@ -168,17 +187,18 @@ function FundingAttempt({ requestKey, blocked, onNew, onSuccess, onStart, storag
         </select>
       </label>
       <label className={styles.fundingAmountLabel} htmlFor="demo-funding-custom-amount">Add specific amount (USD)
-        <input id="demo-funding-custom-amount" type="text" inputMode="numeric" autoComplete="off" placeholder="Enter the amount you want to deposit" value={customAmount ? `$${customAmount}` : ""} onKeyDown={event => { if (event.key === "Enter" && !recoveryOnly) { event.preventDefault(); openConfirmation(); } }} onChange={event => {
-          const dollars = event.target.value.replace(/\D/g, "");
+        <input id="demo-funding-custom-amount" type="text" inputMode="decimal" autoComplete="off" placeholder="Enter the amount you want to deposit" value={customAmount ? `$${customAmount}` : ""} onKeyDown={event => { if (event.key === "Enter" && !recoveryOnly) { event.preventDefault(); openConfirmation(); } }} onChange={event => {
+          const dollars = event.target.value.replace(/^\$/, "");
           setCustomAmount(dollars);
-          setAmount(dollars ? String(Number(dollars) * 100) : "");
+          const cents = parseFundingDollars(dollars);
+          setAmount(cents === null ? "" : String(cents));
         }} disabled={locked} className={styles.fundingAmountControl} />
       </label>
       </div>
     </div>
-    {!locked && !amountIsValid ? <p role="alert" className={styles.fundingAmountError}>Enter a whole-dollar amount of at least $1 that can be represented safely.</p> : null}
+    {!locked && !amountIsValid ? <p role="alert" className={styles.fundingAmountError}>Enter at least $1, using no more than two decimal places and an amount that can be represented safely.</p> : null}
     <button type={recoveryOnly ? "submit" : "button"} onClick={recoveryOnly ? undefined : openConfirmation} disabled={pending || !amountIsValid || (!recoveryOnly && selectedToken === null) || (cardUnavailable && !recovered) || (blocked && state.status === "idle")} className={`${styles.fundingSubmit} ${!recovered && state.status === "idle" ? styles.fundingSubmitAdd : ""}`}>{pending ? "Checking payment…" : beforePaymentError ? "Confirm deposit again" : recovered || state.status !== "idle" ? "Retry same request" : "Add funds"}</button>
-    {!recoveryOnly ? <dialog ref={confirmation} aria-labelledby="confirm-funding-title" onClose={clearConfirmation} onCancel={event => { if (pending) event.preventDefault(); else clearConfirmation(); }} className={`${styles.confirmationTicket} m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto p-6 text-white shadow-2xl backdrop:bg-[#001027]/80`}>
+    {!recoveryOnly ? <dialog ref={confirmation} aria-labelledby="confirm-funding-title" onClose={clearConfirmation} onCancel={event => { if (pending) event.preventDefault(); else clearConfirmation(); }} className={`${styles.confirmationTicket} ${popupStyles.dialog} m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto p-6 text-white shadow-2xl backdrop:bg-[#001027]/80`}>
       <p className="text-xs font-black uppercase tracking-widest text-cyan-300">Secure deposit confirmation</p>
       <h2 id="confirm-funding-title" className="mt-3 text-2xl font-extrabold">Add {formatUsdFromCents(Number(amount))} to your balance?</h2>
       <p className="mt-2 text-sm text-[#b5cce4]">Test card •••• {demoCardFixture(selectedToken)?.lastFour} · USD · Simulation only</p>
@@ -213,7 +233,7 @@ export function DemoFundingForm({ requestKey, blocked = false, requests = noRequ
     try {
       const value = JSON.parse(sessionStorage.getItem(storageKey) ?? "null");
       if (value && typeof value.key === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(value.key)
-        && isFundingAmount(Number(value.amount)) && Number(value.amount) % 100 === 0) saved = {
+        && isFundingAmount(Number(value.amount))) saved = {
           key: value.key, amount: value.amount,
           initialDefault: typeof value.makeDefault === "boolean" ? value.makeDefault : undefined,
           initialToken: demoCardFixture(value.paymentMethod)?.token,

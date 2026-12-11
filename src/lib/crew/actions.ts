@@ -9,10 +9,10 @@ export type CrewSearchPerson = { memberId: string; name: string; avatarUrl: stri
 type CrewSearchResult = CrewActionResult & { people: CrewSearchPerson[] };
 export type CrewSharedPick = { title: string; retailer: string; image: string; offeringSlug: string; sharedAt: string; shareKind?: "pick" | "win" };
 
-export type CrewShareOptions = { ok: boolean; message: string; memberCount: number; groups: { id: string; name: string; memberCount: number }[] };
+export type CrewShareOptions = { ok: boolean; message: string; memberCount: number; members: { id: string; name: string }[]; groups: (CrewVisibilityGroup & { memberCount: number })[] };
 
 export async function getCrewShareOptions(): Promise<CrewShareOptions> {
-  const unavailable = { ok: false, message: "We couldn’t load your Crew. Please try again.", memberCount: 0, groups: [] };
+  const unavailable = { ok: false, message: "We couldn’t load your Crew. Please try again.", memberCount: 0, members: [], groups: [] };
   const session = await signedInClient();
   if (!session) return { ...unavailable, message: "Sign in to share with your Crew." };
   const [members, settings] = await Promise.all([
@@ -22,8 +22,11 @@ export async function getCrewShareOptions(): Promise<CrewShareOptions> {
   if (members.error || settings.error) return unavailable;
   const approved = new Set<string>((members.data ?? []).map((member: { member_id: string }) => member.member_id));
   const groups: unknown[] = Array.isArray(settings.data?.groups) ? settings.data.groups : [];
-  return { ok: true, message: "", memberCount: approved.size, groups: groups.filter(isCrewVisibilityGroup).map(group => ({
+  return { ok: true, message: "", memberCount: approved.size,
+    members: (members.data ?? []).map((member: { member_id: string; name: string }) => ({ id: member.member_id, name: member.name })),
+    groups: groups.filter(isCrewVisibilityGroup).map(group => ({
     id: group.id, name: group.name, memberCount: group.memberIds.filter(id => approved.has(id)).length,
+    memberIds: group.memberIds.filter(id => approved.has(id)), contacts: group.contacts ?? [],
   })) };
 }
 
@@ -37,15 +40,15 @@ export async function shareConfirmedEntryWithCrew(requestId: string, groupId: st
   return { ok: true, message: "Shared with your selected approved Crew members. Your wallet and payment details stay private." };
 }
 
-export async function sharePrizeWithCrew(offeringSlug: string, recipientIds: string[]): Promise<CrewActionResult & { queued?: number; alreadyShared?: number }> {
+export async function sharePrizeWithCrew(offeringSlug: string, recipientIds: string[], groupId: string | null = null): Promise<CrewActionResult & { queued?: number; alreadyShared?: number }> {
   if (!/^[a-z0-9-]{2,100}$/.test(offeringSlug) || !Array.isArray(recipientIds) || recipientIds.length < 1 || recipientIds.length > 20
-    || new Set(recipientIds).size !== recipientIds.length || !recipientIds.every(id => crewUuid.test(id))) {
+    || new Set(recipientIds).size !== recipientIds.length || !recipientIds.every(id => crewUuid.test(id)) || (groupId !== null && !crewUuid.test(groupId))) {
     return { ok: false, message: "Choose approved Crew members before sharing this prize." };
   }
   const session = await signedInClient();
   if (!session) return { ok: false, message: "Sign in before sharing this prize with your Crew." };
   const { data, error } = await session.db.rpc("share_prize_with_crew", {
-    p_offering_slug: offeringSlug, p_recipient_ids: recipientIds,
+    p_offering_slug: offeringSlug, p_recipient_ids: recipientIds, ...(groupId ? { p_group_id: groupId } : {}),
   });
   if (error || !data || typeof data.queued !== "number" || typeof data.alreadyShared !== "number") {
     return { ok: false, message: "We couldn’t save this Crew share. Check that everyone is still approved, then try again." };
@@ -95,13 +98,14 @@ function refreshCrew() {
 
 export async function saveCrewDisplaySettings(input: {
   discoverable: boolean;
+  discovery?: { real: boolean; email: boolean; phone: boolean };
   defaultRule: CrewVisibilityRule;
   groups: CrewVisibilityGroup[];
   entryRules: Record<string, CrewVisibilityRule>;
 }): Promise<CrewActionResult> {
   const session = await signedInClient();
   if (!session) return { ok: false, message: "Sign in to save your Crew sharing settings." };
-  if (!input || typeof input.discoverable !== "boolean" || !isCrewVisibilityRule(input.defaultRule)
+  if (!input || (input.discovery && ![input.discovery.real, input.discovery.email, input.discovery.phone].every(value => typeof value === "boolean")) || typeof input.discoverable !== "boolean" || !isCrewVisibilityRule(input.defaultRule)
     || !Array.isArray(input.groups) || input.groups.length > 500 || !input.groups.every(isCrewVisibilityGroup)
     || !input.entryRules || typeof input.entryRules !== "object" || Array.isArray(input.entryRules)
     || Object.keys(input.entryRules).length > 500
@@ -112,11 +116,12 @@ export async function saveCrewDisplaySettings(input: {
   if (new Set(names).size !== names.length || new Set(input.groups.map((group) => group.id)).size !== input.groups.length) {
     return { ok: false, message: "Give every group a different name." };
   }
-  const { error } = await session.db.rpc("save_crew_visibility_settings", {
+  const { error } = await session.db.rpc("save_crew_display_preferences", {
     p_default_rule: { audience: input.defaultRule.audience, memberIds: input.defaultRule.memberIds, groupIds: input.defaultRule.groupIds },
     p_groups: input.groups.map((group) => ({ id: group.id, name: group.name.trim(), memberIds: group.memberIds, contacts: group.contacts ?? [] })),
     p_entry_rules: Object.fromEntries(Object.entries(input.entryRules).map(([id, rule]) => [id, { audience: rule.audience, memberIds: rule.memberIds, groupIds: rule.groupIds }])),
     p_discoverable: input.discoverable,
+    p_real: input.discovery?.real ?? true, p_email: input.discovery?.email ?? true, p_phone: input.discovery?.phone ?? true,
   });
   if (error) return { ok: false, message: "We couldn’t save those settings. Check that each person is still in your approved Crew, then try again." };
   refreshCrew();
@@ -144,10 +149,13 @@ export async function inviteToCrew(email: string): Promise<CrewActionResult> {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || cleanEmail.length > 254) {
     return { ok: false, message: "Enter a valid email address." };
   }
+  if (session.user.email?.toLowerCase() === cleanEmail.toLowerCase()) {
+    return { ok: false, message: "That’s the email for your current account. Choose someone else to add to your Crew; no invitation was sent." };
+  }
   const { error } = await session.db.rpc("request_crew_invitation", { p_email: cleanEmail });
-  if (error) return { ok: false, message: error.code === "P0001" ? "You’ve reached today’s Crew invitation limit." : "We couldn’t send that request. Please try again." };
+  if (error) return { ok: false, message: error.code === "P0001" ? "You’ve reached today’s Crew invitation limit." : "We couldn’t save that connection. Please try again." };
   refreshCrew();
-  return { ok: true, message: "Request saved. If this person has a confirmed Zero Loss account, they’ll see it in Notifications and can approve it." };
+  return { ok: true, message: "Added where a matching account allows connections. They can leave at any time. Existing connections and opt-outs are unchanged." };
 }
 
 export async function inviteToCrewByPhone(phone: string): Promise<CrewActionResult> {
@@ -156,9 +164,9 @@ export async function inviteToCrewByPhone(phone: string): Promise<CrewActionResu
   const digits = phone.replace(/\D/g, "");
   if (digits.length < 10 || digits.length > 15) return { ok: false, message: "Enter a phone number with its country code." };
   const { error } = await session.db.rpc("request_crew_invitation_by_phone", { p_phone: phone });
-  if (error) return { ok: false, message: error.code === "P0001" ? "You’ve reached today’s Crew invitation limit." : "We couldn’t send that request. Please try again." };
+  if (error) return { ok: false, message: error.code === "P0001" ? "You’ve reached today’s Crew invitation limit." : "We couldn’t save that connection. Please try again." };
   refreshCrew();
-  return { ok: true, message: "Request saved. If this is a verified phone on a Zero Loss account, that person can approve it in Notifications." };
+  return { ok: true, message: "Added where a matching account allows connections. They can leave at any time. Existing connections and opt-outs are unchanged." };
 }
 
 export async function searchCrewByName(name: string): Promise<CrewSearchResult> {
@@ -173,7 +181,7 @@ export async function searchCrewByName(name: string): Promise<CrewSearchResult> 
     name: person.name,
     avatarUrl: person.avatar_reference ? session.db.storage.from("profile-photos").getPublicUrl(person.avatar_reference).data.publicUrl : null,
   }));
-  return { ok: true, message: people.length ? "Choose someone to send a Crew request." : "No discoverable members match that name. You can invite someone by email or verified phone.", people };
+  return { ok: true, message: people.length ? "Choose someone to add to your Crew." : "No discoverable members match that name. You can invite someone by email or verified phone.", people };
 }
 
 export async function getCrewSharedPicks(memberId: string): Promise<{ ok: boolean; picks: CrewSharedPick[] }> {
@@ -190,10 +198,11 @@ export async function inviteToCrewById(memberId: string): Promise<CrewActionResu
   const session = await signedInClient();
   if (!session) return { ok: false, message: "Sign in to invite someone to your Crew." };
   if (!/^[0-9a-f-]{36}$/i.test(memberId)) return { ok: false, message: "That Crew member is invalid." };
-  const { error } = await session.db.rpc("request_crew_invitation_by_id", { p_member_id: memberId });
-  if (error) return { ok: false, message: error.code === "P0001" ? "You’ve reached today’s Crew invitation limit." : "We couldn’t send that request. Please try again." };
+  const { data, error } = await session.db.rpc("request_crew_invitation_by_id", { p_member_id: memberId });
+  if (error) return { ok: false, message: error.code === "P0001" ? "You’ve reached today’s Crew invitation limit." : "We couldn’t save that connection. Please try again." };
   refreshCrew();
-  return { ok: true, message: "Crew request sent. They can approve it in Notifications; no picks are shared yet." };
+  if (data !== "connected") return { ok: false, message: "This connection is unavailable. Their privacy or opt-out settings are unchanged." };
+  return { ok: true, message: "Added to your Crew. They can receive your shared finds and leave at any time. Their own picks stay private until they share back." };
 }
 
 export async function requestCrewInvitationFromLink(token: string): Promise<CrewActionResult> {
@@ -205,10 +214,9 @@ export async function requestCrewInvitationFromLink(token: string): Promise<Crew
   if (data === "invalid") return { ok: false, message: "This Crew invite link is no longer available." };
   if (data === "self") return { ok: false, message: "This is your own Crew invite link." };
   if (data === "unavailable") return { ok: false, message: "Your account isn’t ready to send Crew requests yet." };
-  if (data === "already_requested") return { ok: true, message: "You’re already connected or a request is waiting for approval." };
-  if (data !== "request_sent") return { ok: false, message: "We couldn’t verify this Crew request." };
+  if (data !== "connected") return { ok: false, message: "This connection is unavailable. Existing privacy and opt-out settings are unchanged." };
   refreshCrew();
-  return { ok: true, message: "Crew request sent. The link owner can approve it in Notifications; no picks are shared yet." };
+  return { ok: true, message: "You’re connected. You can leave through Manage at any time. Your own picks stay private until you choose to share back." };
 }
 
 export async function setCrewDiscoverable(enabled: boolean): Promise<CrewActionResult> {
@@ -250,4 +258,14 @@ export async function setEntryCrewSharing(entryId: string, share: boolean): Prom
   if (error) return { ok: false, message: "We couldn’t change this pick’s visibility. Please try again." };
   refreshCrew();
   return { ok: true, message: share ? "This pick is visible to your approved Crew." : "This pick is private now." };
+}
+
+export async function setCrewShareBack(id: string, enabled: boolean): Promise<CrewActionResult> {
+  if (!crewUuid.test(id) || typeof enabled !== "boolean") return { ok: false, message: "Choose a Crew connection." };
+  const session = await signedInClient();
+  if (!session) return { ok: false, message: "Sign in to change sharing." };
+  const { error } = await session.db.rpc("set_crew_share_back", { p_invitation_id: id, p_enabled: enabled });
+  if (error) return { ok: false, message: "We couldn’t save that sharing choice. Please try again." };
+  refreshCrew();
+  return { ok: true, message: enabled ? "Sharing back is allowed. Only picks you mark as shared, for this audience, are visible." : "Sharing back is off for this person." };
 }

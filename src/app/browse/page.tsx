@@ -10,8 +10,7 @@ import {
 import { searchCatalogMatches } from "@/lib/catalog/search";
 import { getOfferingAvailability } from "@/lib/catalog/availability-reader";
 import { availabilityStatus } from "@/lib/catalog/availability";
-import { RetailerCategoryNav } from "@/components/catalog/RetailerCategoryNav";
-import { BrowseFilters } from "@/components/catalog/BrowseFilters";
+import { BrowseDiscoveryBar } from "@/components/catalog/BrowseDiscoveryBar";
 import { browseRetailers, filterBrowseProducts, parseBrowseFilterState, retailerFilterGroups } from "@/lib/catalog/browse-filters";
 import { getGiftCardPartnerGroups } from "@/lib/catalog/gift-card-partners-reader";
 import { searchRetailerDirectory } from "@/lib/catalog/retailer-directory-search";
@@ -19,6 +18,7 @@ import { FavoriteButton } from "@/components/ui/FavoriteButton";
 import { productHrefWithBrowseReturn } from "@/lib/catalog/product-return";
 import { getAccountContext } from "@/lib/account/context";
 import { resolvedCatalogSlugs } from "@/lib/catalog/demo-visibility";
+import { resolvedProductDestination } from "@/lib/catalog/resolved-destination";
 import { SearchResultsAutoScroll } from "@/components/catalog/SearchResultsAutoScroll";
 
 export const metadata: Metadata = {
@@ -46,8 +46,9 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
   const selectedRetailerGroup = retailerGroups.find(group => group.id === query.partnerCategory) ?? null;
   const directoryMatches = searchTerm ? searchRetailerDirectory(retailerGroups, searchTerm) : [];
   const filters = parseBrowseFilterState(query, [...retailers, ...retailerGroups.flatMap(group => group.options.map(option => option.value))]);
-  const showAllLayout = !selectedCategory && !selectedRetailerGroup && !searchTerm && !filters.retailer;
+  const discoveryGroups = retailerFilterGroups(partnerGroups, availableProducts);
   const searchMatches = searchTerm ? searchCatalogMatches(categoryProducts, searchTerm) : [];
+  const savedMatches = searchTerm ? searchCatalogMatches(demoProducts.filter(product => resolved.has(product.slug) && (!selectedCategory || productMatchesMarketplaceCategory(product, selectedCategory))), searchTerm) : [];
   const relatedRetailers = new Set(searchMatches.filter(match => match.kind === "retailer").map(match => match.product.slug));
   const matchedProducts = searchTerm ? searchMatches.map(match => match.product) : categoryProducts;
   const allowedRetailers = selectedRetailerGroup
@@ -89,7 +90,9 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
           <Link href="/" className="font-bold text-cyan-300 hover:text-white">← Marketplace home</Link>
         </div>
 
-        <RetailerCategoryNav key={`${selectedCategory}-${selectedRetailerGroup?.id}-${searchTerm}-${filters.retailer}-${filters.type}-${filters.availableOnly}-${filters.sort}-${filters.minValue}-${filters.maxValue}`} groups={retailerGroups} selectedGroupId={selectedRetailerGroup?.id ?? ""} selectedCategory={selectedCategory} filters={filters} searchTerm={searchTerm} subcategory={query.subcategory ?? ""} collapseByDefault={!showAllLayout} />
+        <div id="search-results" className="mt-5 min-w-0" style={{ scrollMarginTop: "calc(var(--site-header-height, 149px) + 12px)" }}>
+          <BrowseDiscoveryBar key={browseReturnHref} browseHref={browseReturnHref} filters={filters} retailerGroups={discoveryGroups} selectedRetailerGroup={selectedRetailerGroup} selectedCategory={selectedCategory} searchTerm={searchTerm} subcategory={query.subcategory ?? ""} clearHref={clearHref} />
+          <SearchResultsAutoScroll searchKey={searchTerm || selectedCategory === "ending-soon" ? browseReturnHref : ""} mobileBrowseKey={browseReturnHref} />
 
         {directoryMatches.length ? (
           <section aria-label="Matching retailer categories" className="mt-5 rounded-2xl border border-cyan-300/35 bg-[#061e3d] p-4 sm:p-5">
@@ -105,11 +108,7 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
 
         {query.subcategory ? <p className="mt-4 text-sm text-white/55">Showing the closest available matches for <strong className="text-white">{query.subcategory}</strong>.</p> : null}
 
-        <div className={showAllLayout ? "mt-5 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-6" : "mt-3"}>
-          <BrowseFilters filters={filters} retailerGroups={retailerGroups} selectedRetailerGroup={selectedRetailerGroup} selectedCategory={selectedCategory} searchTerm={searchTerm} subcategory={query.subcategory ?? ""} clearHref={clearHref} collapseOnDesktop={!showAllLayout} />
-          <div id="search-results" className="min-w-0" style={{ scrollMarginTop: "calc(var(--site-header-height, 149px) + 12px)" }}>
-            <SearchResultsAutoScroll searchKey={searchTerm || selectedCategory === "ending-soon" ? browseReturnHref : ""} mobileBrowseKey={browseReturnHref} />
-            <p aria-live="polite" className={`mt-4 text-sm font-bold text-white/75 ${showAllLayout ? "lg:mt-0" : ""}`}>{products.length} {products.length === 1 ? "product" : "products"} shown</p>
+            <p aria-live="polite" className="mt-4 text-sm font-bold text-white/75">{products.length} {products.length === 1 ? "product" : "products"} shown</p>
         {products.length ? (
           <section aria-label="Products" className={`mt-4 grid gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4 ${searchTerm && products.length === 1 ? "grid-cols-1" : "grid-cols-2"}`}>
             {products.map((product) => {
@@ -133,7 +132,20 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
               );
             })}
           </section>
-        ) : searchTerm && directoryMatches.length && matchedProducts.length === 0 ? (
+        ) : savedMatches.length ? (
+          <section className="mt-8 overflow-hidden rounded-3xl border border-cyan-300/30 bg-[linear-gradient(145deg,rgba(5,51,91,.96),rgba(0,24,55,.98))] p-7 shadow-[0_20px_65px_rgba(0,0,0,.3)] sm:p-10">
+            <p className="text-xs font-black uppercase tracking-[0.16em] text-cyan-300">Already in your activity</p>
+            <h2 className="mt-3 max-w-3xl text-3xl font-black tracking-[-0.035em] sm:text-4xl">No open offers match “{searchTerm}” here.</h2>
+            <p className="mt-4 max-w-2xl text-base leading-7 text-white/72 sm:text-lg">You have saved results for this search. Open your reward or purchase option below.</p>
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              {savedMatches.map(({ product }) => {
+                const result = resolvedProductDestination(account?.activity, product.slug);
+                return result ? <Link key={product.slug} href={result.href} className="inline-flex min-h-12 items-center justify-center rounded-xl bg-[#31e800] px-5 py-3 font-black text-[#00132e] hover:bg-[#62ff3b]">{result.label}: {product.title} →</Link> : null;
+              })}
+              <Link href="/browse" className="inline-flex min-h-12 items-center justify-center rounded-xl border border-cyan-300/45 px-5 py-3 font-bold text-cyan-200 hover:border-cyan-200 hover:text-white">Browse available rewards</Link>
+            </div>
+          </section>
+        ) : searchTerm && !selectedCategory && !selectedRetailerGroup && directoryMatches.length && matchedProducts.length === 0 ? (
           <section className="mt-4 rounded-3xl border border-white/15 bg-white/6 p-8 text-center">
             <h2 className="text-2xl font-bold">No current product listings match “{searchTerm}” yet.</h2>
             <p className="mt-2 text-white/65">Explore the matching retailer category above to see its directory and any available offers.</p>
@@ -169,7 +181,6 @@ export default async function BrowsePage({ searchParams }: BrowsePageProps) {
             <Link href="/browse" className="mt-5 inline-flex rounded-xl bg-cyan-300 px-5 py-3 font-black text-[#00132e]">View all products</Link>
           </section>
         )}
-          </div>
         </div>
       </div>
     </main>

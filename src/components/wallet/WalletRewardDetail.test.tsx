@@ -1,4 +1,5 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { PRODUCT_SHARE_EVENT } from "@/lib/sharing/product-share";
 import { afterEach, expect, test, vi } from "vitest";
 import type { ActivityItem, RewardStatus } from "@/lib/account/activity";
 import { WalletRewardDetail } from "./WalletRewards";
@@ -16,15 +17,31 @@ const item: ActivityItem = {
   rewardStatus: "ready", rewardClaimedAt: "2026-09-21T12:00:00Z",
 };
 
+test.each(["prize", "completed"] as const)("%s reward sharing is a manual compact button and never includes the gift-card number", status => {
+  const share = vi.fn();
+  window.addEventListener(PRODUCT_SHARE_EVENT, share);
+  try {
+    render(<WalletRewardDetail item={{ ...item, status }} isPreview claimedCode="123456789012" />);
+    expect(share).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: status === "prize" ? "Share your win" : "Share" }));
+    expect(share).toHaveBeenCalledOnce();
+    expect(share.mock.calls[0][0].detail).toEqual({ slug: item.slug, title: item.title, image: item.image, retailer: item.retailer, value: 50, ...(status === "prize" ? { win: { rewardId: item.rewardId, demo: true } } : {}) });
+    expect(screen.getAllByText(status === "prize" ? "Your prize is ready!" : "Your gift card is ready.").length).toBeGreaterThan(0);
+  } finally { window.removeEventListener(PRODUCT_SHARE_EVENT, share); }
+});
+
 test("a valid claimed reward uses its saved number and keeps the demo disclosure", () => {
   render(<WalletRewardDetail item={item} isPreview claimedCode="123456789012" />);
   expect(screen.getByText("1234 5678 9012")).toBeTruthy();
   expect(screen.getByText("Sample — not redeemable")).toBeTruthy();
   expect((screen.getByRole("button", { name: /Copy number/ }) as HTMLButtonElement).disabled).toBe(false);
   expect(screen.getByText("Claimed — ready to use")).toBeTruthy();
+  expect(screen.getByText("Claimed on")).toBeTruthy();
+  expect(screen.queryByText("Claim by")).toBeNull();
   expect(screen.getByRole("button", { name: "Preview identity check" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Remove sample reward & restart demo" })).toBeTruthy();
   expect(screen.getAllByRole("link", { name: "Continue shopping" }).map(link => link.getAttribute("href"))).toEqual(["/", "/"]);
+  expect(screen.getByRole("link", { name: "View fulfillment status" }).getAttribute("href")).toBe(`/account/orders?rewardId=${item.rewardId}#fulfillment-records`);
 });
 
 test.each([null, "", "   "])("a missing saved credential never generates a replacement sample: %s", code => {
@@ -44,7 +61,7 @@ test.each<RewardStatus>(["expired", "cancelled", "redeemed", "issuance_pending",
     expect(screen.queryByText("1234 5678 9012")).toBeNull();
     expect(screen.queryByText("Claimed — ready to use")).toBeNull();
     expect(screen.queryByRole("button", { name: "Claim reward" })).toBeNull();
-    expect((screen.getByRole("button", { name: /Show barcode/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /Show barcode/ })).toBeNull();
     expect(screen.getByRole("status")).toBeTruthy();
   }
 });
@@ -52,6 +69,7 @@ test.each<RewardStatus>(["expired", "cancelled", "redeemed", "issuance_pending",
 test("a ready unclaimed demo reward shows an illustrative barcode above the unchanged claim step", () => {
   render(<WalletRewardDetail item={{ ...item, rewardClaimedAt: null }} isPreview />);
   expect(screen.getByRole("button", { name: "Claim reward" })).toBeTruthy();
+  expect(screen.getByText("Claim by")).toBeTruthy();
   expect(screen.getByLabelText("Sample reward barcode")).toBeTruthy();
   expect(screen.getByText("Demo preview · Not claimed")).toBeTruthy();
   expect(screen.getByText("Illustrative number only · Not redeemable")).toBeTruthy();
@@ -76,6 +94,14 @@ test("an unknown stored status fails closed", () => {
   expect(screen.queryByLabelText("Sample reward barcode")).toBeNull();
   expect(screen.queryByRole("button", { name: "Claim reward" })).toBeNull();
   expect(screen.getByRole("status")).toBeTruthy();
+});
+
+test("a used card says Already used and never offers its former code", () => {
+  render(<WalletRewardDetail item={{ ...item, rewardStatus: "redeemed" }} isPreview claimedCode="123456789012" />);
+  expect(screen.getAllByText("Already used").length).toBeGreaterThan(0);
+  expect(screen.getByRole("status").textContent).toContain("already been used");
+  expect(screen.queryByText("1234 5678 9012")).toBeNull();
+  expect((screen.getByRole("button", { name: /Copy number/ }) as HTMLButtonElement).disabled).toBe(true);
 });
 
 test("the intentional illustrative sample remains available when there is no stored reward", () => {

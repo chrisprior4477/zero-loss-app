@@ -6,9 +6,11 @@ import { StatusTicket } from "@/components/account/StatusTicket";
 import stripStyles from "@/components/account/account-status-strip.module.css";
 import { AccountIcon } from "@/components/account/AccountIcon";
 import { accountRoutes } from "@/lib/account/navigation";
+import { fulfillmentHref } from "@/lib/account/fulfillment";
 import { RewardRedemptionActions } from "./RewardRedemptionActions";
 import { RewardPassAutoScroll } from "./RewardPassAutoScroll";
 import { WalletRewardLink } from "./WalletRewardLink";
+import { WalletLandingScroll } from "./WalletLandingScroll";
 import { RewardHistoryCarousel } from "./RewardHistoryCarousel";
 import { RewardClaimControl } from "./RewardClaimControl";
 import { DemoRewardRestartControl } from "./DemoRewardRestartControl";
@@ -16,6 +18,7 @@ import { DemoIdentityPreviewButton } from "@/components/identity/DemoVerificatio
 import { ShareWinWithCrew, type WinShareCrewMember } from "./ShareWinWithCrew";
 import styles from "./wallet-rewards.module.css";
 import overview from "./gift-rewards-overview.module.css";
+import { ProductShareButton } from "@/components/product/ProductShareButton";
 
 type RewardView = "all" | "ready" | "used" | "expired" | "history";
 
@@ -32,9 +35,9 @@ function rewardState(item: ActivityItem) {
   return item.rewardStatus ?? "ready";
 }
 
-function rewardLabel(item: ActivityItem) {
+function rewardLabel(item: ActivityItem, isPreview: boolean) {
   switch (rewardState(item)) {
-    case "ready": return "Ready";
+    case "ready": return !item.rewardId ? (isPreview ? "Demo ready" : "Not issued yet") : item.rewardClaimedAt ? "Ready to use" : "Ready to claim";
     case "redeemed": return "Used";
     case "expired": return "Expired";
     case "cancelled": return "Cancelled";
@@ -67,10 +70,11 @@ export function WalletRewards({ state, balanceLabel = "Unavailable", fundingEnab
   const readyCount = state.source === "unavailable" ? null : ready.length;
   const singleReady = ready.length === 1 ? ready[0] : null;
   return <main className={overview.page} data-activity-source={state.source}>
+    <WalletLandingScroll key={view} target="ready-rewards" enabled={view === "all" || view === "ready"} />
     <div className={overview.shell}>
       <header className={overview.heading}>
         <div><h1>Gift Cards &amp; Rewards</h1><p>Everything you’ve earned, ready when you are.</p></div>
-        <nav aria-label="Wallet sections" className={overview.walletSections}><Link href="/account/wallet" aria-current="page">Gift Cards &amp; Rewards</Link><Link href={walletHistoryHref}>Funds &amp; history</Link></nav>
+        <nav aria-label="Wallet sections" className={overview.walletSections}><Link href="/account/wallet" aria-current="page">Gift Cards &amp; Rewards</Link><Link href={walletHistoryHref}>Funds &amp; history</Link><Link href={fulfillmentHref()}>Orders &amp; Fulfillment</Link></nav>
       </header>
       <section aria-label="Your account overview" className={`${stripStyles.row} ${overview.statusTickets}`}>
         <StatusTicket size="top" variant="wallet" label="Playable Wallet" value={balanceLabel} action="Add funds" href={walletHistoryHref} actionHref={fundingEnabled ? `${walletHistoryHref}#add-funds` : undefined} actionDisabled={!fundingEnabled} />
@@ -79,25 +83,25 @@ export function WalletRewards({ state, balanceLabel = "Unavailable", fundingEnab
       </section>
       {!focusedHistory ? <div className={overview.mainGrid}>
         <section id="ready-rewards" className={`${overview.ticketPanel} ${overview.readySection}`} aria-labelledby="ready-heading">
-          <div className={overview.sectionHeading}><h2 id="ready-heading">Ready to use</h2><p>Your available rewards are ready to open and use.</p></div>
+          <div className={overview.sectionHeading}><h2 id="ready-heading">Available rewards</h2><p>Claim a new reward or open one you’ve already claimed.</p></div>
           {state.source === "unavailable" ? <p role="status" className={overview.message}>Rewards unavailable. We can’t verify your account activity right now.</p> : ready.length === 0 ? <div className={overview.empty}>
             <h3>No ready gift cards yet</h3><p>Won and purchased retailer gift cards will appear here when they are ready.</p><Link href="/account/entries">View My Activity <AccountIcon name="arrow" /></Link>
           </div> : <div className={overview.readyGrid}>
             {ready.map(item => <Link key={item.rewardId ?? item.entryId ?? item.slug} href={walletRewardHref(item)} className={overview.rewardCard}>
-              <span className={overview.readyBadge}><AccountIcon name="prize" />Ready</span>
+              <span className={overview.readyBadge}><AccountIcon name="prize" />{rewardLabel(item, state.isPreview)}</span>
               <span className={overview.rewardImage}><Image src={item.image} alt="" fill sizes="(max-width: 640px) 100vw, (max-width: 1000px) 45vw, 20vw" /></span>
               <span className={overview.rewardTitle}>{item.title}</span>
               <span className={overview.rewardMeta}>{item.retailer} · {formatUsdFromCents(item.priceCents)}</span>
-              <span className={overview.delivered}>Delivered to wallet</span>
+              <span className={overview.delivered}>{item.rewardId && !item.rewardClaimedAt ? "Claim to open your gift card" : item.rewardClaimedAt ? "Saved in your wallet" : state.isPreview ? "Sample reward preview" : "Awaiting gift-card issuance"}</span>
               {state.isPreview ? <span className={overview.sample}>Sample · Not redeemable</span> : null}
-              <span className={overview.openReward}>Open reward <AccountIcon name="arrow" /></span>
+              <span className={overview.openReward}>{item.rewardId && !item.rewardClaimedAt ? "Claim reward" : "Open reward"} <AccountIcon name="arrow" /></span>
             </Link>)}
           </div>}
         </section>
         <aside className={`${overview.ticketPanel} ${overview.summary}`} aria-labelledby="summary-heading">
           <div className={overview.sectionHeading}><h2 id="summary-heading">Reward summary</h2><p>A quick look at your rewards activity.</p></div>
           <div className={overview.summaryRows}>
-            <WalletRewardLink href={rewardViewHrefs.ready} className={overview.summaryRow}><span className={overview.summaryIcon} data-tone="ready"><AccountIcon name="gift" /></span><span><strong>Ready</strong><small>Available to use</small></span><b>{readyCount === null ? "—" : ready.length}</b><AccountIcon name="chevron" /></WalletRewardLink>
+            <WalletRewardLink href={rewardViewHrefs.ready} className={overview.summaryRow}><span className={overview.summaryIcon} data-tone="ready"><AccountIcon name="gift" /></span><span><strong>Ready</strong><small>To claim or use</small></span><b>{readyCount === null ? "—" : ready.length}</b><AccountIcon name="chevron" /></WalletRewardLink>
             <WalletRewardLink href={rewardViewHrefs.used} className={overview.summaryRow}><span className={overview.summaryIcon} data-tone="used"><AccountIcon name="active" /></span><span><strong>Used</strong><small>Already redeemed</small></span><b>{state.source === "unavailable" ? "—" : used.length}</b><AccountIcon name="chevron" /></WalletRewardLink>
             <WalletRewardLink href={rewardViewHrefs.expired} className={overview.summaryRow}><span className={overview.summaryIcon} data-tone="expired"><AccountIcon name="completion" /></span><span><strong>Expired</strong><small>No longer available</small></span><b>{state.source === "unavailable" ? "—" : expired.length}</b><AccountIcon name="chevron" /></WalletRewardLink>
             {other.length > 0 ? <WalletRewardLink href={rewardViewHrefs.history} className={overview.summaryRow}><span className={overview.summaryIcon} data-tone="other"><AccountIcon name="bell" /></span><span><strong>Other updates</strong><small>See reward status</small></span><b>{other.length}</b><AccountIcon name="chevron" /></WalletRewardLink> : null}
@@ -120,9 +124,9 @@ export function WalletRewards({ state, balanceLabel = "Unavailable", fundingEnab
           {shown.length > 1 ? <p className={overview.historySwipeHint}>Swipe or drag to browse rewards</p> : null}
           <RewardHistoryCarousel key={view}>
           <div className={overview.tableHeader} aria-hidden="true"><span>Date</span><span>Reward</span><span>Type</span><span>Status</span><span>Value</span><span className={overview.visuallyHidden}>Open</span></div>
-          {shown.map(item => <Link key={item.rewardId ?? item.entryId ?? item.slug} href={isWalletReward(item) ? walletRewardHref(item) : activityHref(item)} draggable={false} aria-label={`Open ${item.title}, ${rewardLabel(item)}, ${formatUsdFromCents(item.priceCents)}`} className={overview.historyRow}>
+          {shown.map(item => <Link key={item.rewardId ?? item.entryId ?? item.slug} href={isWalletReward(item) ? walletRewardHref(item) : activityHref(item)} draggable={false} aria-label={`Open ${item.title}, ${rewardLabel(item, state.isPreview)}, ${formatUsdFromCents(item.priceCents)}`} className={overview.historyRow}>
             <span>{claimedDate(item.rewardClaimedAt)}</span><span className={overview.historyReward}><span className={overview.historyImage}><Image src={item.image} alt="" fill sizes="44px" draggable={false} /></span><strong>{item.title}</strong></span>
-            <span>{isWalletReward(item) ? "Gift Card" : "Purchase Option"}</span><span><span className={overview.historyStatus} data-status={rewardState(item)}>{rewardLabel(item)}</span></span><span className={overview.historyValue}>{formatUsdFromCents(item.priceCents)}</span><span><AccountIcon name="chevron" /></span>
+            <span>{isWalletReward(item) ? "Gift Card" : "Purchase Option"}</span><span><span className={overview.historyStatus} data-status={rewardState(item)}>{rewardLabel(item, state.isPreview)}</span></span><span className={overview.historyValue}>{formatUsdFromCents(item.priceCents)}</span><span><AccountIcon name="chevron" /></span>
           </Link>)}
           </RewardHistoryCarousel>
         </>}
@@ -179,6 +183,8 @@ export function WalletRewardDetail({ item, isPreview, claimedCode = null, overvi
   const rawCode = available && claimed ? (claimedCode?.trim() || fallbackSample?.raw || null) : null;
   const displayCode = rawCode?.replaceAll(/\s/g, "").match(/.{1,4}/g)?.join(" ") ?? rawCode;
   const rewardReady = available && claimed && Boolean(rawCode);
+  const isWin = item.rewardSource === "winner" || (item.rewardSource !== "purchase" && item.status === "prize");
+  const readyMessage = isWin ? "Your prize is ready!" : "Your gift card is ready.";
   const canClaim = available && !claimed && Boolean(item.rewardId);
   const unclaimedDemoPreview = isPreview && canClaim;
   const previewCode = unclaimedDemoPreview ? sampleRewardNumber(item.slug) : null;
@@ -188,7 +194,7 @@ export function WalletRewardDetail({ item, isPreview, claimedCode = null, overvi
     : status === "cancelled"
       ? { title: "Reward cancelled", message: "This reward was cancelled and is no longer available to use. Its history is preserved." }
       : status === "redeemed"
-        ? { title: "Reward redeemed", message: "This reward has already been redeemed. Its record remains here for your reference." }
+        ? { title: "Already used", message: "This gift card has already been used. Its record remains here for your reference." }
         : status === "issuance_pending"
           ? { title: "Reward being issued", message: "Your gift card is still being issued. Its number will be available once issuance is complete." }
           : status === "issuance_failed"
@@ -202,7 +208,7 @@ export function WalletRewardDetail({ item, isPreview, claimedCode = null, overvi
     ["Retailer", item.retailer],
     ["Value", formatUsdFromCents(item.priceCents)],
     ["Status", statusLabel],
-    ["Claim by", claimDeadline],
+    item.rewardClaimedAt ? ["Claimed on", claimedDate(item.rewardClaimedAt)] : ["Claim by", claimDeadline],
   ];
   const ready = accountOverview ? readyWalletRewards(accountOverview.activity) : [];
   const optionCount = accountOverview?.activity.source === "unavailable" ? null : accountOverview?.activity.activity.filter(activity => activity.status === "completion").length;
@@ -226,7 +232,7 @@ export function WalletRewardDetail({ item, isPreview, claimedCode = null, overvi
 
       <div className={styles.rewardSplit}>
         <article className={styles.rewardTicket}>
-          <p className={styles.ticketBadge}><AccountIcon name="prize" />{rewardReady ? "Your prize is ready" : canClaim ? "Ready to claim" : notice.title}</p>
+          <p className={styles.ticketBadge}><AccountIcon name="prize" />{rewardReady ? readyMessage : canClaim ? "Ready to claim" : notice.title}</p>
           <div className={styles.rewardContent}>
             <div className={styles.featuredProduct}>
               <div className={styles.featuredImage}><Image src={item.image} alt={item.title} fill priority sizes="(max-width: 760px) 85vw, 34vw" /></div>
@@ -236,7 +242,10 @@ export function WalletRewardDetail({ item, isPreview, claimedCode = null, overvi
             </div>
             <div id="reward-pass" className={styles.rewardPass}>
               <h2>{formatUsdFromCents(item.priceCents)} {item.retailer} gift card</h2>
-              <p className={styles.rewardIntro}>Your digital reward {rewardReady ? "is ready to use." : unclaimedDemoPreview ? "is shown in this sample preview. Claim it to open your saved reward." : canClaim ? "is ready to claim." : "is shown below."}</p>
+              <div className={styles.rewardIntroRow}>
+                <p className={styles.rewardIntro}>{rewardReady ? readyMessage : `Your digital reward ${unclaimedDemoPreview ? "is shown in this sample preview. Claim it to open your saved reward." : canClaim ? "is ready to claim." : "is shown below."}`}</p>
+                <ProductShareButton product={{ slug: item.slug, title: item.title, image: item.image, retailer: item.retailer, value: item.priceCents / 100, ...(rewardReady && isWin && item.rewardId ? { win: { rewardId: item.rewardId, demo: isPreview } } : {}) }} label={rewardReady && isWin ? "Share your win" : "Share"} className={styles.rewardShare} />
+              </div>
               {rewardReady || previewCode ? <div id="reward-barcode" className={styles.codePanel}>
                 {previewCode ? <p className={styles.previewCodeNotice}>Demo preview · Not claimed</p> : null}
                 {/^[0-9]+$/.test((visibleCode ?? "").replaceAll(/\s/g, "")) ? <SampleRewardBarcode value={visibleCode!.replaceAll(/\s/g, "")} /> : null}
@@ -275,6 +284,7 @@ export function WalletRewardDetail({ item, isPreview, claimedCode = null, overvi
         <Link href="/browse" className="mt-3 inline-flex min-h-11 items-center justify-center rounded-xl bg-[#31e800] px-5 py-2 text-sm font-black text-[#062218] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Try another demo offer</Link>
       </div> : null}
       <nav aria-label="Reward detail exits" className={styles.detailExitActions}>
+        {item.rewardId ? <Link href={fulfillmentHref(item.rewardId)} className={styles.backToRewards}>View fulfillment status</Link> : null}
         <Link href="/" className={styles.detailShoppingButton}>Continue shopping</Link>
         <Link href="/account/wallet" className={styles.backToRewards}>Back to Gift Cards &amp; Rewards</Link>
       </nav>

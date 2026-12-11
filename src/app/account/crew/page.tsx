@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { CrewHub } from "@/components/account/CrewHub";
+import { CrewInvitationPrompt } from "@/components/account/CrewInvitationPrompt";
 import { getAccountContext } from "@/lib/account/context";
 import { createClient } from "@/lib/supabase/server";
 import { authNavigationHref } from "@/lib/auth/entry-return";
@@ -22,7 +23,7 @@ export type OwnCrewEntry = { id: string; title: string; retailer: string; image:
 export type SharedCrewPick = { title: string; retailer: string; image: string; offeringSlug: string; sharedAt: string; shareKind?: "pick" | "win" };
 export type CrewMember = { memberId: string; name: string; avatarUrl: string | null };
 
-export default async function CrewPage({ searchParams }: { searchParams: Promise<{ member?: string; tab?: string; request?: string; invite?: string }> }) {
+export default async function CrewPage({ searchParams }: { searchParams: Promise<{ member?: string; tab?: string; request?: string; invite?: string; design?: string }> }) {
   const account = await getAccountContext();
   const params = await searchParams;
   if (!account) redirect(authNavigationHref("/login", accountPageReturnPath("/account/crew", params, params.tab === "picks" ? "#sharing" : params.tab === "requests" && params.request ? `#crew-request-${params.request}` : "")));
@@ -33,7 +34,7 @@ export default async function CrewPage({ searchParams }: { searchParams: Promise
     db.from("customer_entries").select("id,offering_slug,created_at").eq("customer_id", account.userId).order("created_at", { ascending: false }).limit(40),
     db.from("crew_entry_shares").select("entry_id").eq("owner_id", account.userId),
     db.rpc("get_crew_member_profiles"),
-    db.from("customer_profiles").select("crew_discoverable").eq("customer_id", account.userId).maybeSingle(),
+    db.from("customer_profiles").select("crew_discoverable,crew_find_real_name,crew_find_email,crew_find_phone").eq("customer_id", account.userId).maybeSingle(),
     db.rpc("get_or_create_crew_invite_link"),
     db.from("crew_visibility_settings").select("default_rule,groups,entry_rules").eq("owner_id", account.userId).maybeSingle(),
   ]);
@@ -64,7 +65,14 @@ export default async function CrewPage({ searchParams }: { searchParams: Promise
     };
   });
 
-  return <CrewHub
+  // Older invitation emails linked to the general Crew page. Surface received
+  // requests there too, while an exact request link must never reveal another's.
+  const incoming = invitations.find(invitation => invitation.recipient_id === account.userId
+    && (params.request ? invitation.id === params.request : invitation.status === "pending"));
+  return <><CrewInvitationPrompt key={`${account.userId}:${params.request ?? "incoming"}`}
+    invitation={incoming ? { id: incoming.id, name: incoming.requester_name, status: incoming.status } : null}
+    unavailable={Boolean(params.request) && (!incoming || Boolean(invitationsResult.error))} />
+  <CrewHub
     visibility={crewVisibilitySnapshot(settingsResult.data, new Set((membersResult.data ?? []).map((member: { member_id: string }) => member.member_id)))}
     visibilityAvailable={!settingsResult.error}
     key={`${params.tab ?? "crew"}-${params.request ?? ""}`}
@@ -75,14 +83,15 @@ export default async function CrewPage({ searchParams }: { searchParams: Promise
       name: member.name,
       avatarUrl: member.avatar_reference ? db.storage.from("profile-photos").getPublicUrl(member.avatar_reference).data.publicUrl : null,
     }))}
-    discoverable={Boolean(profileResult.data?.crew_discoverable)}
+    discoverable={profileResult.data?.crew_discoverable ?? true}
+    discovery={{ real: profileResult.data?.crew_find_real_name ?? true, email: profileResult.data?.crew_find_email ?? true, phone: profileResult.data?.crew_find_phone ?? true }}
     entries={entries}
     selectedMemberId={selectedMemberId}
     selectedPicks={(picksResult?.data ?? []) as SharedCrewPick[]}
     available={available && !picksResult?.error}
-    initialTab={params.tab === "requests" ? "requests" : params.tab === "picks" ? "picks" : "crew"}
+    initialTab={params.tab === "requests" || params.tab === "picks" || params.tab === "groups" || params.tab === "privacy" || params.tab === "add" ? params.tab : "crew"}
     overview={{ balanceLabel: account.balanceLabel, fundingEnabled: account.fundingEnabled, activity: account.activity }}
     ownInviteToken={inviteLinkResult.error ? null : typeof inviteLinkResult.data === "string" ? inviteLinkResult.data : null}
     incomingInviteToken={typeof params.invite === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(params.invite) ? params.invite : null}
-  />;
+  /></>;
 }

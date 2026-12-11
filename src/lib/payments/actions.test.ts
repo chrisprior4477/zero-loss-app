@@ -7,6 +7,23 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 import { completeDemoFunding, reconcileDemoFunding, saveDemoPaymentMethod, deleteDemoPaymentMethod } from "./actions";
 import { FundingFailure } from "./demo-provider";
+
+test.each(['"data:image/png;base64,private-photo"', '{"number":"4111111111111111"}', '[0,1,2,3]', '[0,1,2,3,4,5,6,99]'])("camera artwork rejects non-palette payload %s before database access", async artwork => {
+  const value = form(); value.set("artwork", artwork);
+  expect((await saveDemoPaymentMethod({ status: "idle" }, value)).status).toBe("error");
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+test("camera save submits only eight color indices with the existing sample token", async () => {
+  const artwork = [0, 1, 2, 3, 4, 5, 6, 7];
+  mocks.rpc.mockResolvedValue({ data: { token: "demo_card_4242", lastFour: "4242", isDefault: true, artwork } });
+  const value = form(); value.set("artwork", JSON.stringify(artwork));
+  // Use the normal account setup responses before the artwork RPC.
+  mocks.rpc.mockImplementation(async (name: string) => ({ data: name === "ensure_preview_customer" ? { walletAccountId: sid, scope: "demo", fundingAvailable: true }
+    : name === "get_wallet_snapshot" ? snapshot : { token: "demo_card_4242", lastFour: "4242", isDefault: true, artwork } }));
+  expect((await saveDemoPaymentMethod({ status: "idle" }, value)).status).toBe("succeeded");
+  expect(mocks.rpc).toHaveBeenCalledWith("save_demo_card_artwork", { p_payment_method: "demo_card_4242", p_make_default: true, p_artwork: artwork });
+});
 const sid = "99999999-9999-4999-8999-999999999999";
 const snapshot = { walletAccountId: sid, scope: "demo", currency: "USD", balanceCents: "0", transactionCount: "0", entries: [], fundingAvailable: true };
 function form() {
@@ -179,4 +196,12 @@ test("deleting a saved demo card is owner-scoped and does not touch wallet recor
 test("deleting a card rejects real or unknown card details before database access", async () => {
   expect((await deleteDemoPaymentMethod("4111111111111111")).status).toBe("error");
   expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+
+test("a confirmed $50.50 deposit reaches the provider as exactly 5050 cents", async () => {
+  const data = form(); data.set("amountCents", "5050");
+  expect((await completeDemoFunding({ status: "idle" }, data)).status).toBe("succeeded");
+  expect(authorization.confirmDemoFunding).toHaveBeenCalledWith(expect.anything(), data, 5050, "funding_review_check_001");
+  expect(mocks.rpc).toHaveBeenCalledWith("create_demo_card_funding_session", { p_amount: 5050, p_idempotency_key: "funding_review_check_001", p_payment_method: "demo_card_4242", p_make_default: true });
 });

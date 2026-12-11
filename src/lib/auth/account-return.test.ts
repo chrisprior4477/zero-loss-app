@@ -9,6 +9,7 @@ const destinations = [
   `/account/wallet?view=history&transaction=${id}#transaction-${id}`,
   "/account/entries?item=nike-court-shot-shoes&entry=ent_123&filter=completion",
   "/account/entries?filter=active", "/account/favorites", "/account/orders", "/account/security", "/account/profile", "/account/notifications",
+  `/account/favorites?tab=shared&share=${id}`, "/account/favorites?item=nike-court-shot-shoes", "/account/favorites#saved-items-heading",
   "/account/entries/ent_11111111111111111111111111111111", "/account/entries?viewed=ent_11111111111111111111111111111111",
   `/account/crew?tab=requests&request=${id}#crew-request-${id}`, "/account/crew?tab=picks#sharing",
   `/account/crew?member=${id}`, `/account/crew?invite=${id}`, `/support?case=${id}#conversation`, `/support?transaction=${id}`,
@@ -28,6 +29,7 @@ test.each([
   "/account/wallet?view=history&from=https%3A%2F%2Fevil.test", "/account/wallet#javascript:alert(1)",
   "/support?case=bad", "/support?view=admin", "/support?page=-1", "/support?page=1.5", "/support?token=secret",
   "/contact?next=https://evil.test", "/contact#unknown",
+  "/account/favorites?tab=other", "/account/favorites?share=bad", "/account/favorites?tab=shared&tab=favorites",
   "/account/entries?entry=%0A", "/account/entries?filter=unknown", "/account/favorites?next=https://evil.test", "/account/crew?tab=admin", "/account/crew?invite=bad", "/api/admin", "/auth/confirm",
   "/account/entries/ent_bad", "/account/entries/ent_11111111111111111111111111111111?next=evil",
   null, ["/account/wallet"], "javascript:alert(1)", "/account/wallet?constructor=x",
@@ -45,4 +47,12 @@ test("ticket count is carried only with a specific funding return", () => {
   for (const invalid of ["/account/wallet?quantity=4", "/account/wallet?from=samsung-m70h-tv&quantity=4", "/account/wallet?view=history&from=samsung-m70h-tv&quantity=2147483648", "/account/wallet?view=history&from=samsung-m70h-tv&entry=ent_11111111111111111111111111111111&quantity=4"]) {
     expect(signInReturnPath(invalid)).toBeNull();
   }
+});
+
+test("Crew review links survive sign-in only for one of the eight known designs", () => {
+  expect(accountPageReturnPath("/account/crew", { design: "8" })).toBe("/account/crew?design=8");
+  expect(accountReturnPath("/account/crew?design=1")).toBe("/account/crew?design=1");
+  expect(accountReturnPath("/account/crew?design=9")).toBeNull();
+  expect(accountReturnPath("/account/crew?design=1&design=8")).toBeNull();
+  expect(accountReturnPath("/account/crew?design=https://outside.test")).toBeNull();
 });
