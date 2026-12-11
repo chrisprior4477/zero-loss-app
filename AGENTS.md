@@ -21,3 +21,7 @@ Read and follow `.cursor/rules/demo-purchase-policy.mdc` for the owner's site-wi
 # Ticket geometry
 
 Read and follow `.cursor/rules/ticket-geometry.mdc` whenever creating or editing ticket-style UI. The approved shape has inward circular cutouts at all four corners, not 45-degree cuts.
+
+# Design walkthroughs
+
+Read and follow `.cursor/rules/design-walkthroughs.mdc` when showing proposed changes for review.
