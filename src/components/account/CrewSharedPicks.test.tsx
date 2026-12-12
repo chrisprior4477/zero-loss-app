@@ -48,7 +48,12 @@ test("trash reviews only the selected prize and group before clearing, with Undo
   fireEvent.click(trash);
   fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Stop sharing 42 entries" }));
   await waitFor(() => expect(actions.cleanupCrewShares).toHaveBeenCalledWith(expect.any(String), { scope: football, offeringSlug: "playstation-5-slim", reviewedEntryIds: entries.slice(0, 42).map(entry => entry.id) }));
-  fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+  const undo = await waitFor(() => {
+    const button = screen.getByRole("button", { name: "Undo" });
+    expect(button).toHaveProperty("disabled", false);
+    return button;
+  });
+  fireEvent.click(undo);
   await waitFor(() => expect(actions.undoCrewShareCleanup).toHaveBeenCalledWith("undo-id"));
 });
 test("age cleanup requires review and does not include a recently shared entry", async () => {
@@ -120,7 +125,12 @@ test("uncertain cleanup retries the same operation instead of starting another",
   fireEvent.click(screen.getByRole("button", { name: "Stop sharing all Samsung TV entries with Your Crew" }));
   const review = within(screen.getByRole("dialog"));
   fireEvent.click(review.getByRole("button", { name: "Stop sharing 2 entries" }));
-  fireEvent.click(await review.findByRole("button", { name: "Retry cleanup" }));
+  const retry = await waitFor(() => {
+    const button = review.getByRole("button", { name: "Retry cleanup" });
+    expect(button).toHaveProperty("disabled", false);
+    return button;
+  });
+  fireEvent.click(retry);
   await waitFor(() => expect(actions.cleanupCrewShares).toHaveBeenCalledTimes(2));
   expect(actions.cleanupCrewShares.mock.calls[0]).toEqual(actions.cleanupCrewShares.mock.calls[1]);
 });
