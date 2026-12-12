@@ -1,5 +1,6 @@
 "use client";
 
+import { onHistoryReturn } from "@/lib/account/history-return";
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { restoreDialogTrigger, tabbableControls } from "@/components/account/dialog-keyboard";
@@ -176,8 +177,7 @@ export function WalletRollerPicker({ id: providedId, label, placeholder, options
           focusAfterReturn.focus({ preventScroll: true });
         }
       });
-      window.addEventListener("popstate", restore, { once: true });
-      window.setTimeout(() => window.removeEventListener("popstate", restore), 650);
+      onHistoryReturn(restore);
     }
     if (restoreFocus) {
       const opener = desktop ? desktopSelect.current : trigger.current;
@@ -201,8 +201,7 @@ export function WalletRollerPicker({ id: providedId, label, placeholder, options
       };
       // A native history return can reset focus after the overlay has unmounted.
       const onReturn = () => requestAnimationFrame(restore);
-      window.addEventListener("popstate", onReturn, { once: true });
-      window.setTimeout(() => window.removeEventListener("popstate", onReturn), 650);
+      onHistoryReturn(onReturn);
       if (direction) requestAnimationFrame(() => {
         if (window.location.href === href) restoreDialogTrigger(destination, true);
       });

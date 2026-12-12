@@ -1,5 +1,6 @@
 "use client";
 
+import { onHistoryReturn } from "@/lib/account/history-return";
 import { useActionState, useEffect, useRef, type ReactNode } from "react";
 import { checkDemoDeposit, reconcileDemoFunding, type DepositCheck } from "@/lib/payments/actions";
 import { depositWarning } from "@/lib/payments/deposit-warning";
@@ -65,13 +66,11 @@ export function DepositRecovery({ requestKey, walletId, amount, date, initialSta
       frame = requestAnimationFrame(focusAction);
     }
     // Consuming the confirmation dialog history can restore the browser focus again.
-    window.addEventListener("popstate", afterHistory, { once: true });
+    const cancelReturn = onHistoryReturn(afterHistory);
     frame = requestAnimationFrame(afterHistory);
-    const timeout = window.setTimeout(() => window.removeEventListener("popstate", afterHistory), 650);
     return () => {
       cancelAnimationFrame(frame);
-      window.clearTimeout(timeout);
-      window.removeEventListener("popstate", afterHistory);
+      cancelReturn();
     };
   }, [embedded, sectionId, focusRecoveryAction]);
   useEffect(() => {

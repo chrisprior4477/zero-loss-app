@@ -1,5 +1,6 @@
 "use client";
 
+import { onHistoryReturn } from "@/lib/account/history-return";
 import { useId, useEffect, useRef, useState } from "react";
 import { useDialogBack } from "@/components/account/useDialogBack";
 import { DEMO_CARD_COLORS, demoCardFixture, type DemoCard, type DemoCardArtwork as Artwork, type DemoCardToken } from "@/lib/payments/demo-card";
@@ -131,8 +132,7 @@ export function MobileCardCamera({ token, walletId, savedCard, disabled, display
       if (opener?.isConnected && window.location.href === page && document.activeElement === document.body) opener.focus({ preventScroll: true });
     };
     const onReturn = () => requestAnimationFrame(restore);
-    window.addEventListener("popstate", onReturn, { once: true });
-    window.setTimeout(() => window.removeEventListener("popstate", onReturn), 650);
+    onHistoryReturn(onReturn);
     opener?.focus({ preventScroll: true });
     requestAnimationFrame(restore);
   }

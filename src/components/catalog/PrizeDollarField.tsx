@@ -1,5 +1,6 @@
 "use client";
 
+import { onHistoryReturn } from "@/lib/account/history-return";
 import { useCallback, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useDialogBack } from "@/components/account/useDialogBack";
 import { MAX_PRIZE_VALUE } from "@/lib/catalog/browse-filters";
@@ -144,8 +145,7 @@ export function PrizeDollarField({ name, value, issueId, onActivate, onChange }:
             && (document.activeElement === document.body || document.activeElement === trigger.current)) input.focus();
         };
         const onReturn = () => requestAnimationFrame(focus);
-        window.addEventListener("popstate", onReturn, { once: true });
-        window.setTimeout(() => window.removeEventListener("popstate", onReturn), 650);
+        onHistoryReturn(onReturn);
         setVisit(null);
         requestAnimationFrame(focus);
         window.setTimeout(focus, 150);

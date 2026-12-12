@@ -1,5 +1,6 @@
 "use client";
 
+import { onHistoryReturn } from "@/lib/account/history-return";
 import { authNavigationHref, signInReturnPath } from "@/lib/auth/entry-return";
 import { currentProductEntryHref } from "@/lib/entries/return-intent";
 import { fundingReturnPath } from "@/lib/wallet/funding-navigation";
@@ -114,8 +115,7 @@ export function AccountDrawer({ isSignedIn, personalDemo, ownerId, displayName, 
         restoreDialogTrigger(triggerRef.current);
       }
     });
-    window.addEventListener("popstate", restore, { once: true });
-    window.setTimeout(() => window.removeEventListener("popstate", restore), 650);
+    onHistoryReturn(restore);
     endDrawerHistory();
     setOpen(false);
   }, [endDrawerHistory]);
