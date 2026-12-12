@@ -645,12 +645,16 @@ describe("catalog search", () => {
     expect(searchCatalog(demoProducts, query).map(product => product.value).sort((a, b) => a - b)).toEqual(expected);
   });
 
-  test("every listed retailer remains searchable by its own name", () => {
-    for (const retailer of new Set(demoProducts.map(product => product.retailer))) {
-      expect(searchCatalog(demoProducts, retailer).some(product => product.retailer === retailer), retailer).toBe(true);
-    }
+  test.each([...new Set(demoProducts.map(product => product.retailer))])(
+    "finds the listed retailer %s by its own name",
+    retailer => {
+      expect(searchCatalog(demoProducts, retailer).some(product => product.retailer === retailer)).toBe(true);
+    },
+  );
+
+  test("an exact Best Buy search only returns Best Buy products", () => {
     expect(searchCatalog(demoProducts, "Best Buy").every(product => product.retailer === "Best Buy")).toBe(true);
-  }, 20_000);
+  });
 
   test.each(["TV", "televis", "televison"])("finds actual TVs and relevant gift cards for %s", query => {
     const matches = searchCatalogMatches(demoProducts, query);

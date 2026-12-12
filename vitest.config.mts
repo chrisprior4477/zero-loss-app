@@ -16,6 +16,8 @@ export default defineConfig({
     alias: { 'server-only': fileURLToPath(new URL('./node_modules/next/dist/compiled/server-only/empty.js', import.meta.url)) },
   },
   test: {
+    // Keep simultaneous jsdom instances bounded on high-core development PCs.
+    maxWorkers: 4,
     environment: 'jsdom',
     exclude: [...configDefaults.exclude, '**/.tmp-*/**'],
   },
