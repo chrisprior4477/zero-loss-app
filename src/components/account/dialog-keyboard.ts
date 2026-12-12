@@ -32,11 +32,14 @@ export function restoreDialogTrigger(trigger?: HTMLElement | null, reveal = fals
   const fragment = document.getElementById(window.location.hash.slice(1));
   trigger.focus({ preventScroll: true });
   function restoreIfLost() {
+    // Either callback can outlive the dialog's page or its trigger.
+    if (!trigger?.isConnected || typeof document === "undefined" ||
+        trigger.ownerDocument !== document || window.location.href !== href) return;
     const active = document.activeElement;
     // Native hash restoration can focus the containing section after popstate.
-    const focusWasLost = active === document.body || (active === fragment && fragment?.contains(trigger ?? null));
+    const focusWasLost = active === document.body || (active === fragment && fragment?.contains(trigger));
     const modal = document.querySelector("dialog[open], [role=dialog][aria-modal=true]");
-    if (!trigger?.isConnected || window.location.href !== href || (modal && !modal.contains(trigger))) return;
+    if (modal && !modal.contains(trigger)) return;
     if (focusWasLost) trigger.focus({ preventScroll: true });
     if (reveal && document.activeElement === trigger) {
       if (modal) trigger.scrollIntoView?.({ block: "nearest" });
