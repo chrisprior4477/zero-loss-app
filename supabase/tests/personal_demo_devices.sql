@@ -1,5 +1,11 @@
 -- Standalone rollback-only membership checks for the personal-demo RPC.
 begin;
+create extension if not exists pgtap;
+select plan(1);
+-- A fresh database starts with the preview disabled. Enable only this transaction.
+update demo_private.funding_config set preview_provisioning_enabled=true,
+  preview_issuer='https://ocgdfnvvjvutevgqzzgj.supabase.co/auth/v1'
+where singleton;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 do $test$
 declare
@@ -100,4 +106,7 @@ begin
    raise exception 'Old link still works' using errcode='XX000';
  exception when raise_exception then null; end;
 end $test$;
+reset role;
+select ok(current_setting('plpgsql.check_asserts')::boolean, 'Demo device membership and revocation completed with assertions enabled');
+select * from finish();
 rollback;

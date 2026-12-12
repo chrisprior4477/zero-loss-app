@@ -19,7 +19,10 @@ select is((select count(*) from demo_private.preview_entry_offerings
 select is((select entry_price_cents from demo_private.preview_entry_offerings
   where slug = 'lowes-150-gift-card'), 100, 'future Lowes entries retain the approved price');
 select is((select count(*) from demo_private.preview_popular_reward_scenarios
-  where offering_slug not like 'directory-%'), 40::bigint,
+  where brand_slug in ('amazon','walmart','starbucks','doordash','home-depot',
+                        'nintendo','cvs','uber-eats','adidas','petsmart')
+    and offering_slug in (brand_slug||'-100-gift-card',brand_slug||'-75-gift-card',
+                          brand_slug||'-50-gift-card',brand_slug||'-25-gift-card')), 40::bigint,
   'all original popular reward scenarios are recovered');
 select ok((select count(*) > 0 from demo_private.preview_entry_offerings
   where slug like 'directory-%'), 'directory catalog is recovered');

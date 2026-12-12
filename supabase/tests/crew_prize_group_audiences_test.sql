@@ -1,4 +1,6 @@
 begin;
+create extension if not exists pgtap;
+select plan(1);
 -- No fixtures or queued deliveries are committed.
 insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values
  ('ca190001-1111-4111-8111-111111111111','crew-audience-owner@example.test',now(),'{"legal_first_name":"Crew","legal_last_name":"Owner","date_of_birth":"1990-01-01"}'),
@@ -73,4 +75,7 @@ begin
   assert not (public.get_crew_prize_share_email_payload(stopped.id)->>'eligible')::boolean, 'Worker respects later opt-out';
 end;
 $$;
+reset role;
+select ok(current_setting('plpgsql.check_asserts')::boolean, 'Crew prize audiences completed with assertions enabled');
+select * from finish();
 rollback;

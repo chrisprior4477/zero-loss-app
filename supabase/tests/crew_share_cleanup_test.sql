@@ -1,4 +1,6 @@
 begin;
+create extension if not exists pgtap;
+select plan(1);
 update demo_private.funding_config set enabled=true,preview_provisioning_enabled=true,preview_entries_enabled=true,
  entry_undo_required=true,preview_issuer='https://ocgdfnvvjvutevgqzzgj.supabase.co/auth/v1' where singleton;
 insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values
@@ -31,7 +33,11 @@ select public.share_confirmed_entry_with_crew_groups((select (value->>'requestId
 
 reset role;
 select set_config('test.cleanup_entry',(select id::text from public.customer_entries where customer_id='ca330001-1111-4111-8111-111111111111' and entry_request_id=(select (value->>'requestId')::uuid from multi_group_request)),true);
-update public.crew_entry_shares set created_at=now()-interval '100 days' where entry_id=current_setting('test.cleanup_entry')::uuid;
+-- Age the second audience only. The first group's access is recent.
+update public.crew_entry_shares set created_at=now()-interval '100 days',
+  audience_shared_at=jsonb_set(audience_shared_at,'{ca330012-1111-4111-8111-111111111111}',
+    to_jsonb(now()-interval '100 days'),false)
+where entry_id=current_setting('test.cleanup_entry')::uuid;
 set local role authenticated;
 select public.cleanup_crew_shares('cc660001-1111-4111-8111-111111111111','ca330012-1111-4111-8111-111111111111',null,current_setting('test.cleanup_entry')::uuid,now()-interval '30 days');
 set local request.jwt.claim.sub='ca330002-1111-4111-8111-111111111111';
@@ -78,5 +84,7 @@ do $$ begin
  begin perform public.cleanup_crew_shares(gen_random_uuid(),'crew'); raise exception 'Anonymous cleanup accepted'; exception when insufficient_privilege then null; end;
 end $$;
 reset role;
+select ok(current_setting('plpgsql.check_asserts')::boolean, 'Crew cleanup, permissions and undo completed with assertions enabled');
+select * from finish();
 rollback;
 select 'PASS: cleanup scopes, recipient permissions, age filters, idempotency, Undo, concurrency and owner isolation; fixtures rolled back' as result;

@@ -1,5 +1,12 @@
 -- Run after the migration. Every fixture and financial fact rolls back.
 begin;
+create extension if not exists pgtap;
+select plan(1);
+-- A fresh database starts with the preview disabled. Enable only this transaction.
+update demo_private.funding_config set preview_provisioning_enabled=true,
+  preview_issuer='https://ocgdfnvvjvutevgqzzgj.supabase.co/auth/v1', enabled=true,
+  preview_entries_enabled=true, entry_undo_required=true, entry_recovery_required=true
+where singleton;
 create function pg_temp.fail_bulk_decline() returns trigger language plpgsql as $trigger$
 begin
   if new.event_type='declined' and current_setting('bulk_test.fail',true)='on' then raise exception 'Injected decline failure'; end if;
@@ -139,4 +146,7 @@ begin
 end;
 $$;
 select 'PASS: buy 2/decline 6; exact ledger/order totals; retry; revival replay; changed key/price; ownership; no funds; stale selection; 101 purchases; private grants' as result;
+reset role;
+select ok(current_setting('plpgsql.check_asserts')::boolean, 'Bulk checkout and decline completed with assertions enabled');
+select * from finish();
 rollback;

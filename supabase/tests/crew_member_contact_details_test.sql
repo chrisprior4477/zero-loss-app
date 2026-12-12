@@ -1,5 +1,7 @@
 -- Rollback-only owner isolation and contact editing checks.
 begin;
+create extension if not exists pgtap;
+select plan(1);
 insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values
 ('ca220001-1111-4111-8111-111111111111','member-label-owner@example.test',now(),'{"legal_first_name":"Label","legal_last_name":"Owner","date_of_birth":"1990-01-01"}'),
 ('ca220002-1111-4111-8111-111111111111','member-label-friend@example.test',now(),'{"legal_first_name":"Label","legal_last_name":"Friend","date_of_birth":"1990-01-01"}'),
@@ -38,5 +40,8 @@ reset role;
 do $$ begin
   assert (select display_name is distinct from 'Friend renamed' from public.customer_profiles where customer_id='ca220002-1111-4111-8111-111111111111'),'public identity unchanged';
 end $$;
+reset role;
+select ok(current_setting('plpgsql.check_asserts')::boolean, 'Private Crew contact details completed with assertions enabled');
+select * from finish();
 rollback;
 select 'PASS: owner-scoped labels, optional contact edits, RLS isolation and authorization' as result;

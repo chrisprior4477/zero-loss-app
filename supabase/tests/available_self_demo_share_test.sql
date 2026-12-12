@@ -1,5 +1,11 @@
 -- No fixture, share, availability or account changes survive this test.
 begin;
+create extension if not exists pgtap;
+select plan(1);
+-- A fresh database starts with the preview disabled. Enable only this transaction.
+update demo_private.funding_config set preview_provisioning_enabled=true, preview_entries_enabled=true,
+  preview_issuer='https://ocgdfnvvjvutevgqzzgj.supabase.co/auth/v1', enabled=true
+where singleton;
 insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data)
 values ('e5091111-2222-4333-8444-555555555551','available-self-share@example.test',now(),
   '{"legal_first_name":"Share","legal_last_name":"Test","date_of_birth":"1990-01-01"}');
@@ -46,4 +52,7 @@ begin
 end;
 $$;
 select 'available self-share, replay, closed pool, self-only and money invariants passed' as result;
+reset role;
+select ok(current_setting('plpgsql.check_asserts')::boolean, 'Self sharing and replay completed with assertions enabled');
+select * from finish();
 rollback;

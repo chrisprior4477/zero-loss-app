@@ -61,8 +61,9 @@ select is((select count(*)::integer from demo_private.funding_payment_methods wh
 select throws_ok($$update demo_private.funding_payment_methods set make_default=false where customer_id='98999999-9999-4999-8999-999999999991'$$,'55000',null,'financial request method snapshot immutable');
 select throws_ok($$delete from demo_private.funding_payment_methods where customer_id='98999999-9999-4999-8999-999999999991'$$,'55000',null,'financial method audit history cannot be deleted');
 select throws_ok($$insert into demo_private.funding_payment_methods(session_id,customer_id,provider_token,make_default)
-  select id,'98999999-9999-4999-8999-999999999992','demo_card_4242',false from public.demo_funding_sessions
-  where customer_id='98999999-9999-4999-8999-999999999991' limit 1$$,'22023',null,'duplicate session association rejected before constraint');
+  select id,customer_id,'demo_card_4242',false from public.demo_funding_sessions
+  where customer_id='98999999-9999-4999-8999-999999999991' and idempotency_key='card_request_key_01'$$,
+  '23505',null,'unique constraint rejects a duplicate session association');
 insert into demo_private.customer_payment_methods(customer_id) values('98999999-9999-4999-8999-999999999992');
 select set_config('request.jwt.claim.sub','98999999-9999-4999-8999-999999999991',true);
 select set_config('request.jwt.claims','{"sub":"98999999-9999-4999-8999-999999999991","iss":"https://ocgdfnvvjvutevgqzzgj.supabase.co/auth/v1"}',true);
@@ -72,7 +73,7 @@ insert into public.demo_funding_sessions(customer_id,wallet_account_id,amount,id
   where customer_id='98999999-9999-4999-8999-999999999991' and scope='demo' and closed_at is null;
 select throws_ok($$insert into demo_private.funding_payment_methods(session_id,customer_id,provider_token,make_default)
   select id,'98999999-9999-4999-8999-999999999992','demo_card_4242',false from public.demo_funding_sessions
-  where customer_id='98999999-9999-4999-8999-999999999991' and idempotency_key='card_legacy_key_05'$$,'22023',null,'confirmation prevents cross-customer association');
+  where customer_id='98999999-9999-4999-8999-999999999991' and idempotency_key='card_legacy_key_05'$$,'23503',null,'ownership constraint prevents cross-customer association');
 select is((select count(*)::integer from information_schema.columns where table_schema='demo_private'
   and table_name in ('customer_payment_methods','funding_payment_methods') and column_name in ('pan','card_number','cvc','cvv','security_code')),0,'no storage columns for PAN or security code');
 update auth.users set email_confirmed_at=null where id='98999999-9999-4999-8999-999999999992';

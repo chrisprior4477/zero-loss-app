@@ -1,5 +1,7 @@
 -- Isolated fixture regression check; every data change rolls back.
 begin;
+create extension if not exists pgtap;
+select plan(1);
 set local statement_timeout='15s';
 update demo_private.funding_config set enabled=true,preview_provisioning_enabled=true,preview_entries_enabled=true,
  entry_undo_required=true,preview_issuer='https://ocgdfnvvjvutevgqzzgj.supabase.co/auth/v1' where singleton;
@@ -121,4 +123,7 @@ begin
   assert after_save->'entryRules' = saved_rules - owned_entry, 'One edited pick can return to the default';
 end $$;
 select current_setting('audit.safe_patch_result')::jsonb as rollback_test;
+reset role;
+select ok(current_setting('plpgsql.check_asserts')::boolean, 'Scoped Crew settings changes completed with assertions enabled');
+select * from finish();
 rollback;

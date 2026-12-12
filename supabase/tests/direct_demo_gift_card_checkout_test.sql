@@ -1,5 +1,11 @@
 -- Run against demo data. The transaction rolls back every fixture and purchase.
 begin;
+create extension if not exists pgtap;
+select plan(1);
+-- A fresh database starts with the preview disabled. Enable only this transaction.
+update demo_private.funding_config set preview_provisioning_enabled=true, preview_entries_enabled=true,
+  preview_issuer='https://ocgdfnvvjvutevgqzzgj.supabase.co/auth/v1', enabled=true
+where singleton;
 
 do $$
 declare
@@ -84,4 +90,7 @@ begin
 end;
 $$;
 
+reset role;
+select ok(current_setting('plpgsql.check_asserts')::boolean, 'Direct demo gift card checkout completed with assertions enabled');
+select * from finish();
 rollback;

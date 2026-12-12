@@ -30,7 +30,7 @@ from public.wallet_accounts where customer_id='12121212-1212-4212-8212-121212121
 set local role anon;
 select is((select a->>'remaining' from jsonb_array_elements(public.get_preview_offering_availability()) a where a->>'slug'='availability-audit'),'2','anonymous visitors see the sample crowd in remaining capacity');
 select is((select count(*)::integer from jsonb_array_elements(public.get_preview_offering_availability()) a,
-  jsonb_object_keys(a) k where k not in ('slug','capacity','sold','remaining','entryPriceCents','repeatableScenario')),0,
+  jsonb_object_keys(a) k where k not in ('slug','capacity','sold','remaining','entryPriceCents','directPriceCents','repeatableScenario')),0,
   'public availability exposes only the approved aggregate fields');
 select throws_ok($$select * from demo_private.preview_entry_offerings$$,'42501',null,'anonymous users cannot read private offering configuration');
 select throws_ok($$select public.create_preview_entries('availability-audit',1,'availability_anon_key')$$,'42501',null,'anonymous users cannot purchase');

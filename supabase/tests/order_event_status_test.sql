@@ -1,5 +1,7 @@
 -- All customers, entries and transactions created here are rolled back.
 begin;
+create extension if not exists pgtap;
+select plan(1);
 update demo_private.funding_config set enabled=true, preview_provisioning_enabled=true,
   preview_entries_enabled=true, entry_undo_required=true, environment='development-test',
   preview_issuer='https://ocgdfnvvjvutevgqzzgj.supabase.co/auth/v1' where singleton;
@@ -61,4 +63,7 @@ begin
 end;
 $$;
 select 'PASS: two checkouts, exact debits, equal-time ordering, exception and later-event precedence, ownership' as result;
+reset role;
+select ok(current_setting('plpgsql.check_asserts')::boolean, 'Order events and status completed with assertions enabled');
+select * from finish();
 rollback;

@@ -1,5 +1,7 @@
 -- Verify retries as the caller. The suggestions and rate-limit usage roll back.
 begin;
+create extension if not exists pgtap;
+select plan(1);
 set local role anon;
 do $$
 declare
@@ -37,4 +39,7 @@ begin
   end;
 end;
 $$;
+reset role;
+select ok(current_setting('plpgsql.check_asserts')::boolean, 'Catalog request retries completed with assertions enabled');
+select * from finish();
 rollback;

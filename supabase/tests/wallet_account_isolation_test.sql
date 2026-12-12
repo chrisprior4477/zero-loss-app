@@ -60,7 +60,7 @@ select throws_ok($$ select public.create_demo_funding_session(null, 'test_fundin
   '22023', null, 'null amount rejected');
 select throws_ok($$ select public.create_demo_funding_session(99, 'test_funding_0002') $$,
   '22023', null, 'amount below minimum rejected');
-select lives_ok($$ select public.create_demo_funding_session(50001, 'test_funding_0002') $$,
+select lives_ok($$ select public.create_demo_funding_session(50100, 'test_funding_0002') $$,
   'amount above the retired $500 maximum is allowed');
 select throws_ok($$ select public.create_demo_funding_session(2500, null) $$,
   '22023', null, 'null request key rejected');

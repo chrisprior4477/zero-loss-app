@@ -1,4 +1,6 @@
 begin;
+create extension if not exists pgtap;
+select plan(1);
 -- Every fixture and assertion is rolled back; no messages are sent.
 create function pg_temp.assert_true(value boolean, message text) returns void language plpgsql as $$
 begin if value is distinct from true then raise exception 'Assertion failed: %', message; end if; end; $$;
@@ -84,4 +86,7 @@ set local role anon;
 select pg_temp.expect_error($q$select public.share_confirmed_entry_with_crew('ca110004-1111-4111-8111-111111111111',null)$q$,'42501');
 reset role;
 select 'Crew contact persistence, validation, private-by-default sharing, idempotency and owner isolation passed' as result;
+reset role;
+select ok(current_setting('plpgsql.check_asserts')::boolean, 'Crew contacts and sharing after entry completed with assertions enabled');
+select * from finish();
 rollback;

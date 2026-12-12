@@ -1,4 +1,6 @@
 begin;
+create extension if not exists pgtap;
+select plan(1);
 update demo_private.funding_config set enabled=true,preview_provisioning_enabled=true,preview_entries_enabled=true,
  entry_undo_required=true,preview_issuer='https://ocgdfnvvjvutevgqzzgj.supabase.co/auth/v1' where singleton;
 insert into auth.users(id,email,email_confirmed_at,raw_user_meta_data) values
@@ -51,5 +53,7 @@ do $$ begin
  begin perform public.share_confirmed_entry_with_crew_groups(gen_random_uuid(),array['ca330011-1111-4111-8111-111111111111']::uuid[]); raise exception 'Anonymous share accepted'; exception when insufficient_privilege then null; end;
 end $$;
 reset role;
+select ok(current_setting('plpgsql.check_asserts')::boolean, 'Multiple Crew groups completed with assertions enabled');
+select * from finish();
 rollback;
 select 'PASS: multi-group access, overlapping recipients, empty groups, retries and owner isolation; fixtures rolled back' as result;
