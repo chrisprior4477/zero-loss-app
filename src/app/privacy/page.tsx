@@ -15,7 +15,7 @@ export default async function PrivacyPage({ searchParams }: PolicyPageQuery) {
   return (
     <LegalPage fromSignup={fromSignup} current="/privacy" title="Privacy Policy" description="What the current preview collects and uses, where it is stored, and the choices available to you.">
       <HelpLandingScroll target="" focusAnchor="choices" focusAnchorPrefix="choices" />
-      <ReviewNotice />
+      <ReviewNotice suffix="." />
       <article className="mt-5 max-w-4xl">
         <LegalSection id="scope" title="1. Scope and operator">
           <p className={legalCopy.paragraph}>This draft describes the Zero Loss website and its demo account experience. The operator’s final legal name, mailing address, public privacy contact, and any state-specific notices must be confirmed before a live launch. It should be updated whenever the product or its service providers change.</p>
